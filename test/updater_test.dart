@@ -52,8 +52,15 @@ void main() {
     test('older master releases (before the Channel line) still count', () {
       final r = release(146)
         ..['body'] =
-            'Newest build from `master` @ `0c96532` (build #146).\n\nSigned with the Noor release key: installs.\n';
+            'Newest build from `master` @ `0c96532` (build #146).\n\nSigned with the Noor release key: installs.\n'
+                'SHA-256: `${'a' * 64}`\n';
       expect(newestStableUpdate([r], 142)!.build, 146);
+    });
+
+    test('a release without its checksum is never installed', () {
+      final r = release(150)
+        ..['body'] = 'Channel: stable\nSigned with the Noor release key.\n';
+      expect(newestStableUpdate([r], 142), isNull);
     });
 
     test('nothing newer, unsigned, or from elsewhere: no update', () {

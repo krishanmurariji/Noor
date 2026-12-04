@@ -503,6 +503,8 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> playFromSearch(String query,
       [Map<String, dynamic>? extras]) async {
+    // From other apps and links: a search, never more.
+    if (query.length > 200) query = query.substring(0, 200);
     nlog('[N] voice: "$query"');
     final r = await _voice.resolve(query);
     if (r == null) {

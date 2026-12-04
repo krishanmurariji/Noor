@@ -48,3 +48,8 @@ app.*.map.json
 *.bak
 *.bak_*
 /android/build/
+
+# Firebase rules tests
+firebase/rules-test/node_modules/
+firebase-debug.log
+database-debug.log

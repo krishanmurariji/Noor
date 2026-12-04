@@ -60,13 +60,14 @@ class MainActivity : AudioServiceActivity() {
     private fun playRequestOf(intent: Intent?): String? {
         if (intent == null) return null
         if (intent.action == MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) {
-            return intent.getStringExtra(SearchManager.QUERY) ?: ""
+            return (intent.getStringExtra(SearchManager.QUERY) ?: "").take(200)
         }
         val data = intent.data ?: return null
         if (data.scheme != "noor") return null
         return when (data.host) {
             "resume" -> ""
-            "play" -> data.getQueryParameter("q") ?: ""
+            // Any web page can open a noor:// link: keep it to a search.
+            "play" -> (data.getQueryParameter("q") ?: "").take(200)
             else -> null
         }
     }
@@ -97,6 +98,17 @@ class MainActivity : AudioServiceActivity() {
 
     /// A crash in Noor's own Android code is written down before the app
     /// goes, so the next start can show it in the Playback Log.
+    /// The update install Noor started (its status broadcast must match).
+    @Volatile private var installSession = -1
+
+    /// Whether [intent] opens a screen of Android itself (the package
+    /// installer's confirmation), not another app's or Noor's own.
+    private fun isSystemScreen(intent: Intent): Boolean = try {
+        val info = intent.resolveActivityInfo(packageManager, 0)
+        info != null && info.exported && info.packageName != packageName &&
+            (info.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+    } catch (ignored: Throwable) { false }
+
     private fun keepCrashes() {
         if (crashesKept) return
         crashesKept = true
@@ -379,14 +391,24 @@ class MainActivity : AudioServiceActivity() {
         val statusAction = "${packageName}.UPDATE_STATUS"
         val statusReceiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context?, i: Intent?) {
+                // Before Android 13 any app could send this: only the install
+                // Noor started counts.
+                val session = i?.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) ?: -1
+                if (session < 0 || session != installSession) return
                 val status = i?.getIntExtra(PackageInstaller.EXTRA_STATUS, -999) ?: -999
                 val msg = i?.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
                 when (status) {
                     PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                         @Suppress("DEPRECATION")
                         val confirm = i?.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-                        if (confirm != null) {
-                            confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        if (confirm != null && isSystemScreen(confirm)) {
+                            // Never pass on access to Noor's own files.
+                            confirm.flags = (confirm.flags and
+                                (Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                 Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                 Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                                 Intent.FLAG_GRANT_PREFIX_URI_PERMISSION).inv()) or
+                                Intent.FLAG_ACTIVITY_NEW_TASK
                             try { app.startActivity(confirm) } catch (_: Exception) {}
                         }
                         updater.invokeMethod("status", mapOf("status" to "pending_user"))
@@ -429,6 +451,7 @@ class MainActivity : AudioServiceActivity() {
                                     PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
                             }
                             val id = installer.createSession(params)
+                            installSession = id
                             installer.openSession(id).use { session ->
                                 file.inputStream().use { input ->
                                     session.openWrite("noor.apk", 0, file.length()).use { out ->
