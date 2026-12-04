@@ -32,7 +32,7 @@ class RoomCapsule {
 class RoomPill extends ConsumerStatefulWidget {
   const RoomPill({super.key});
 
-  static const height = 46.0;
+  static const height = 48.0; // Android's smallest comfortable touch size
 
   @override
   ConsumerState<RoomPill> createState() => _RoomPillState();

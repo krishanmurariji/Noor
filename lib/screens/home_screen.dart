@@ -565,9 +565,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ),
           child: Listener(
             onPointerDown: (e) => _pointerX = e.position.dx,
-            child: GestureDetector(
-              onTap: _arranging ? null : () => _select(c.id),
-              child: box,
+            child: Semantics(
+              button: true,
+              selected: active,
+              label: c.title,
+              hint: active ? null : 'Show ${c.title}',
+              child: GestureDetector(
+                onTap: _arranging ? null : () => _select(c.id),
+                child: box,
+              ),
             ),
           ),
         ),

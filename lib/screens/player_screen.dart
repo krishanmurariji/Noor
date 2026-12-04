@@ -475,66 +475,78 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       final size = min(box.maxWidth - 48, box.maxHeight - 24)
                           .clamp(160.0, 420.0);
                       return Center(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: song == null ? null : () => _togglePlay(ps),
-                          onDoubleTap: song == null
+                        child: Semantics(
+                          label: song == null
+                              ? 'Nothing playing'
+                              : '${song.title}${song.artist.isEmpty ? '' : ', ${song.artist}'}',
+                          hint: song == null
                               ? null
-                              : () => _toggleLike(song, liked),
-                          onHorizontalDragStart: swipeOn ? _dragStart : null,
-                          onHorizontalDragUpdate: swipeOn ? _dragUpdate : null,
-                          onHorizontalDragEnd: swipeOn ? _dragEnd : null,
-                          onHorizontalDragCancel: () {
-                            if (_dragging) {
-                              _dragging = false;
-                              _swipe.animateTo(0,
-                                  duration: const Duration(milliseconds: 300),
-                                  curve: Curves.easeOut);
-                            }
-                          },
-                          child: Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              AnimatedBuilder(
-                                animation: _swipe,
-                                builder: (context, _) {
-                                  _recordSize = size;
-                                  final v = _swipe.value;
-                                  final moving =
-                                      v != 0 || _dragging || _swapping;
-                                  final shift = v * _travel;
-                                  final step = v < 0 ? 1 : -1;
-                                  final incoming =
-                                      v == 0 ? null : _peekFor(step);
-                                  return NoorTurntable(
-                                    size: size,
-                                    artUrl: song?.thumbnailUrl ?? '',
-                                    spinning: playing && !loading && !moving,
-                                    armDown: playing && !loading && !moving,
-                                    discShift: shift,
-                                    incomingArtUrl: incoming?.thumbnailUrl,
-                                    incomingShift:
-                                        shift + (v < 0 ? _travel : -_travel),
-                                    volume: volume,
-                                    onVolume: volume == null
-                                        ? null
-                                        : (x) => ref
-                                            .read(phoneVolumeProvider.notifier)
-                                            .set(x),
-                                    onVolumeHold: (held) => ref
-                                        .read(phoneVolumeProvider.notifier)
-                                        .hold(held),
-                                    onKnob: () {
-                                      HapticFeedback.selectionClick();
-                                      showEqualizer(context);
-                                    },
-                                    knobTurn: knobTurnFor(eq),
-                                    eqOn: eq.on,
-                                  );
-                                },
-                              ),
-                              _heartBurst(),
-                            ],
+                              : '${playing ? 'Tap to pause' : 'Tap to play'}, '
+                                  'double tap to like'
+                                  '${swipeOn ? ', swipe for another song' : ''}',
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: song == null ? null : () => _togglePlay(ps),
+                            onDoubleTap: song == null
+                                ? null
+                                : () => _toggleLike(song, liked),
+                            onHorizontalDragStart: swipeOn ? _dragStart : null,
+                            onHorizontalDragUpdate:
+                                swipeOn ? _dragUpdate : null,
+                            onHorizontalDragEnd: swipeOn ? _dragEnd : null,
+                            onHorizontalDragCancel: () {
+                              if (_dragging) {
+                                _dragging = false;
+                                _swipe.animateTo(0,
+                                    duration: const Duration(milliseconds: 300),
+                                    curve: Curves.easeOut);
+                              }
+                            },
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                AnimatedBuilder(
+                                  animation: _swipe,
+                                  builder: (context, _) {
+                                    _recordSize = size;
+                                    final v = _swipe.value;
+                                    final moving =
+                                        v != 0 || _dragging || _swapping;
+                                    final shift = v * _travel;
+                                    final step = v < 0 ? 1 : -1;
+                                    final incoming =
+                                        v == 0 ? null : _peekFor(step);
+                                    return NoorTurntable(
+                                      size: size,
+                                      artUrl: song?.thumbnailUrl ?? '',
+                                      spinning: playing && !loading && !moving,
+                                      armDown: playing && !loading && !moving,
+                                      discShift: shift,
+                                      incomingArtUrl: incoming?.thumbnailUrl,
+                                      incomingShift:
+                                          shift + (v < 0 ? _travel : -_travel),
+                                      volume: volume,
+                                      onVolume: volume == null
+                                          ? null
+                                          : (x) => ref
+                                              .read(
+                                                  phoneVolumeProvider.notifier)
+                                              .set(x),
+                                      onVolumeHold: (held) => ref
+                                          .read(phoneVolumeProvider.notifier)
+                                          .hold(held),
+                                      onKnob: () {
+                                        HapticFeedback.selectionClick();
+                                        showEqualizer(context);
+                                      },
+                                      knobTurn: knobTurnFor(eq),
+                                      eqOn: eq.on,
+                                    );
+                                  },
+                                ),
+                                _heartBurst(),
+                              ],
+                            ),
                           ),
                         ),
                       );
@@ -1172,26 +1184,37 @@ class _WaveformState extends State<_Waveform>
   @override
   Widget build(BuildContext context) {
     final t = NoorTheme.byMode(widget.isDark);
+    final p = widget.progress.clamp(0.0, 1.0);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 22),
-      child: LayoutBuilder(
-        builder: (context, box) => GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (d) => _seek(d.localPosition.dx, box.maxWidth),
-          onHorizontalDragUpdate: (d) =>
-              _seek(d.localPosition.dx, box.maxWidth),
-          child: SizedBox(
-            height: 52,
-            width: double.infinity,
-            child: AnimatedBuilder(
-              animation: _anim,
-              builder: (context, _) => CustomPaint(
-                painter: _WavePainter(
-                  progress: widget.progress,
-                  phase: _anim.value,
-                  playing: widget.playing,
-                  active: t.ac,
-                  idle: t.ac.withOpacity(0.22),
+      // For TalkBack: a slider (swipe up / down moves 5 %).
+      child: Semantics(
+        slider: true,
+        label: 'Song position',
+        value: '${(p * 100).round()}%',
+        increasedValue: '${((p + 0.05).clamp(0.0, 1.0) * 100).round()}%',
+        decreasedValue: '${((p - 0.05).clamp(0.0, 1.0) * 100).round()}%',
+        onIncrease: () => widget.onSeek((p + 0.05).clamp(0.0, 1.0)),
+        onDecrease: () => widget.onSeek((p - 0.05).clamp(0.0, 1.0)),
+        child: LayoutBuilder(
+          builder: (context, box) => GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (d) => _seek(d.localPosition.dx, box.maxWidth),
+            onHorizontalDragUpdate: (d) =>
+                _seek(d.localPosition.dx, box.maxWidth),
+            child: SizedBox(
+              height: 52,
+              width: double.infinity,
+              child: AnimatedBuilder(
+                animation: _anim,
+                builder: (context, _) => CustomPaint(
+                  painter: _WavePainter(
+                    progress: widget.progress,
+                    phase: _anim.value,
+                    playing: widget.playing,
+                    active: t.ac,
+                    idle: t.ac.withOpacity(0.22),
+                  ),
                 ),
               ),
             ),
