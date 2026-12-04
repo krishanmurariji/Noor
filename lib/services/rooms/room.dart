@@ -465,7 +465,7 @@ class RoomController {
       // Alone (this phone's own room, as it is most of the time): nobody
       // needs to see it's still here, so far fewer trips to the server.
       final alone = (_state.room?.members.length ?? 1) <= 1;
-      final since = DateTime.now().millisecondsSinceEpoch - _lastBeatMs;
+      final since = _clock() - _lastBeatMs;
       if (alone && since < kRoomAloneBeatMs) return;
       unawaited(_heartbeat());
     });
@@ -484,7 +484,7 @@ class RoomController {
   Future<void> _heartbeat() async {
     final code = _state.code;
     if (!_state.inRoom || code == null) return;
-    _lastBeatMs = DateTime.now().millisecondsSinceEpoch;
+    _lastBeatMs = _clock();
     try {
       await _readClock('${_room(code)}/members/$uid/seen');
     } catch (_) {/* next beat */}

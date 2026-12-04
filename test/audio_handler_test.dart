@@ -6,9 +6,12 @@ import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio_platform_interface/just_audio_platform_interface.dart';
 import 'package:noor/models/song.dart';
+import 'package:noor/providers/player_provider.dart';
 import 'package:noor/services/audio_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -237,5 +240,35 @@ void main() {
     expect(platform.loads.last, contains('media/6'));
     expect(h.playbackState.value.processingState, AudioProcessingState.ready);
     expect(h.playbackState.value.playing, isTrue);
+  });
+
+  test("battery: the song's place stops ticking for the screen while Noor "
+      'is hidden, and picks up again when it comes back', () async {
+    await h.playSong(phone(1), queue: [phone(1)], index: 0);
+    await settle();
+    final binding = TestWidgetsFlutterBinding.instance;
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final c = ProviderContainer(
+        overrides: [audioHandlerProvider.overrideWithValue(h)]);
+    var ticks = 0;
+    final sub = c.listen(playbackProgressProvider, (_, __) => ticks++);
+    await Future<void>.delayed(const Duration(milliseconds: 800));
+    expect(ticks, greaterThan(2), reason: 'on screen it ticks');
+
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    ticks = 0;
+    await Future<void>.delayed(const Duration(milliseconds: 800));
+    expect(ticks, 0, reason: 'hidden: no ticks');
+
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await Future<void>.delayed(const Duration(milliseconds: 800));
+    expect(ticks, greaterThan(2), reason: 'back on screen');
+    sub.close();
+    c.dispose();
   });
 }
