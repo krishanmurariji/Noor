@@ -111,7 +111,9 @@ test('names stay short', async () => {
 test('knocking: for yourself, not when blocked, never answering it', async () => {
   await assertSucceeds(as('zaid').ref(`${R}/knocks/zaid`).set({ name: 'Zaid', at: 1 }));
   await assertSucceeds(as('zaid').ref(`${R}/knocks/zaid`).get());
-  await assertFails(as('rohan').ref(`${R}/knocks/zaid`).get());
+  // Members read the whole room (the knocker's name only); outsiders don't.
+  await assertSucceeds(as('rohan').ref(`${R}/knocks/zaid`).get());
+  await assertFails(as('omar').ref(`${R}/knocks/zaid`).get());
   await assertFails(as('zaid').ref(`${R}/knocks/omar`).set({ name: 'Omar', at: 1 }));
   await assertFails(
     as('zaid').ref(`${R}/knocks/zaid`).set({ name: 'Zaid', at: 1, answer: 'yes' }),
