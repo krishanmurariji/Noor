@@ -28,6 +28,8 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # Tests run the playback engine on a stand-in player (test/support).
+  just_audio_platform_interface: 4.6.0
   # Real-app tests on an Android emulator (.github/workflows/emulator.yml)
   integration_test:
     sdk: flutter
