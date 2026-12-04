@@ -198,30 +198,35 @@ class _NoorSongCardState extends State<NoorSongCard>
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(w.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: noorSongTitleStyle(t.ac)),
-                              const SizedBox(height: 2),
-                              if (w.loading)
-                                _Pulse(
-                                  child: Text('Loading…',
-                                      maxLines: 1,
-                                      style: noorArtistStyle(t.ac)),
-                                )
-                              else
-                                Text(
-                                    w.badge == null
-                                        ? w.artist
-                                        : '${w.artist}  ·  ${w.badge}',
+                          // Fixed-height card: the phone's text size counts up
+                          // to 1.5x here, so the two lines always fit.
+                          child: MediaQuery.withClampedTextScaling(
+                            maxScaleFactor: 1.5,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(w.title,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: noorArtistStyle(t.mute)),
-                            ],
+                                    style: noorSongTitleStyle(t.ac)),
+                                const SizedBox(height: 2),
+                                if (w.loading)
+                                  _Pulse(
+                                    child: Text('Loading…',
+                                        maxLines: 1,
+                                        style: noorArtistStyle(t.ac)),
+                                  )
+                                else
+                                  Text(
+                                      w.badge == null
+                                          ? w.artist
+                                          : '${w.artist}  ·  ${w.badge}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: noorArtistStyle(t.mute)),
+                              ],
+                            ),
                           ),
                         ),
                         if (!compact) ...[
@@ -276,19 +281,24 @@ class NoorLinedLabel extends StatelessWidget {
       child: Row(
         children: [
           line(Alignment.centerLeft),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
-              child: Text(text,
-                  key: ValueKey(text),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      color: t.ac,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.5)),
+          // A long name (or very large text) shortens with "…", never
+          // pushes off the screen.
+          Flexible(
+            flex: 4,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 250),
+                child: Text(text,
+                    key: ValueKey(text),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        color: t.ac,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.5)),
+              ),
             ),
           ),
           line(Alignment.centerRight),
