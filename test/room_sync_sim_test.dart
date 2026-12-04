@@ -94,13 +94,9 @@ class _Clock {
 }
 
 class _Net {
-  _Net(this.rng, this.minMs, this.maxMs, {this.spikes = 0, this.loss = 0});
+  _Net(this.rng, this.minMs, this.maxMs, {this.spikes = 0});
   final Random rng;
   final int minMs, maxMs;
-
-  /// Chance a message never arrives.
-  final double loss;
-  bool lost() => rng.nextDouble() < loss;
 
   /// Chance of a slow message (×4).
   final double spikes;
@@ -227,11 +223,9 @@ _Result simulate(int seed,
         for (final (from, to) in outages) {
           if (arrives >= from && arrives < to) arrives = to + lDown.delay();
         }
-        if (!lDown.lost()) {
-          arrives = max(arrives, lastArrival); // the store keeps the order
-          lastArrival = arrives;
-          inFlight.add((arrives, play));
-        }
+        arrives = max(arrives, lastArrival); // the store keeps the order
+        lastArrival = arrives;
+        inFlight.add((arrives, play));
       }
     }
     while (inFlight.isNotEmpty && inFlight.first.$1 <= w.t) {
