@@ -34,11 +34,23 @@ String guestName(String uid) {
   return 'Guest $tag';
 }
 
-/// A room name as stored: trimmed, at most [kRoomNameMax] letters.
-String cleanRoomName(String name) {
-  final r = name.trim().runes.toList();
-  return String.fromCharCodes(r.take(kRoomNameMax)).trim();
+/// Text from other phones as it may be shown: no control characters, no
+/// invisible or direction-flipping ones (they disguise names), on one
+/// line, trimmed, at most [max] letters.
+String cleanText(String text, int max) {
+  final kept = text.runes.where((c) =>
+      c >= 0x20 &&
+      !(c >= 0x7f && c <= 0x9f) &&
+      !(c >= 0x200b && c <= 0x200f) &&
+      !(c >= 0x202a && c <= 0x202e) &&
+      !(c >= 0x2066 && c <= 0x2069) &&
+      c != 0xfeff);
+  final r = String.fromCharCodes(kept).trim().runes.toList();
+  return String.fromCharCodes(r.take(max)).trim();
 }
+
+/// A room name as stored: trimmed, at most [kRoomNameMax] letters.
+String cleanRoomName(String name) => cleanText(name, kRoomNameMax);
 
 /// Room codes: six letters and digits that can't be mixed up when read
 /// aloud or typed (no 0/O, 1/I/L).
@@ -152,18 +164,50 @@ class RoomSnapshot {
   int get waiting => knocks.length + asks.length;
   bool has(String uid) => members.any((m) => m.uid == uid);
 
+  /// A song as another phone wrote it. Its picture is only fetched from
+  /// YouTube's image servers: any other address would make every phone in
+  /// the room contact a server the star chose (and show it who they are).
+  static Song roomSong(Map v) {
+    final song = Song.fromMap(v);
+    final pic = Uri.tryParse(song.thumbnailUrl);
+    final host = pic?.host ?? '';
+    final ok = pic != null &&
+        pic.scheme == 'https' &&
+        (host == 'i.ytimg.com' ||
+            host.endsWith('.ytimg.com') ||
+            host.endsWith('.ggpht.com') ||
+            host.endsWith('.googleusercontent.com'));
+    return ok
+        ? song
+        : Song(
+            videoId: song.videoId,
+            title: song.title,
+            artist: song.artist,
+            // YouTube's own picture of it instead (the id is checked).
+            thumbnailUrl: song.isPlayable
+                ? 'https://i.ytimg.com/vi/${song.videoId}/hqdefault.jpg'
+                : '',
+            isOfficial: song.isOfficial);
+  }
+
   static RoomSnapshot? parse(String code, Object? tree) {
     if (tree is! Map) return null;
     final info = tree['info'];
     if (info is! Map) return null;
     String s(Object? v) => v is String ? v : '';
-    int n(Object? v) => v is num ? v.toInt() : 0;
+    // Names are shown on every phone in the room: tidied and short.
+    String name(Object? v) => cleanRoomName(s(v));
+    int n(Object? v) => v is int
+        ? v
+        : v is double && v.isFinite
+            ? v.clamp(-9e15, 9e15).toInt()
+            : 0;
     Map m(Object? v) => v is Map ? v : const {};
 
     final members = <RoomMember>[];
     m(tree['members']).forEach((k, v) {
       if (v is Map) {
-        members.add(RoomMember('$k', s(v['name']), n(v['at']), n(v['seen'])));
+        members.add(RoomMember('$k', name(v['name']), n(v['at']), n(v['seen'])));
       }
     });
     members.sort((a, b) => a.joinedAt.compareTo(b.joinedAt));
@@ -171,7 +215,7 @@ class RoomSnapshot {
     final knocks = <RoomKnock>[];
     m(tree['knocks']).forEach((k, v) {
       if (v is Map && v['answer'] == null) {
-        knocks.add(RoomKnock('$k', s(v['name']), n(v['at'])));
+        knocks.add(RoomKnock('$k', name(v['name']), n(v['at'])));
       }
     });
     knocks.sort((a, b) => a.at.compareTo(b.at));
@@ -180,17 +224,17 @@ class RoomSnapshot {
     m(tree['asks']).forEach((k, v) {
       if (v is! Map) return;
       final kind = v['kind'] == 'star' ? 'star' : 'song';
-      final song = v['song'] is Map ? Song.fromMap(v['song'] as Map) : null;
+      final song = v['song'] is Map ? roomSong(v['song'] as Map) : null;
       if (kind == 'song' && (song == null || !song.isPlayable)) return;
       asks.add(
-          RoomAsk('$k', kind, s(v['uid']), s(v['name']), song, n(v['at'])));
+          RoomAsk('$k', kind, s(v['uid']), name(v['name']), song, n(v['at'])));
     });
     asks.sort((a, b) => a.at.compareTo(b.at));
 
     RoomPlay? play;
     final p = tree['play'];
     if (p is Map) {
-      final song = p['song'] is Map ? Song.fromMap(p['song'] as Map) : null;
+      final song = p['song'] is Map ? roomSong(p['song'] as Map) : null;
       play = RoomPlay(song, n(p['pos']), p['playing'] == true, n(p['at']),
           fromPhone: p['phone'] == true, sync: n(p['sync']));
     }
@@ -208,21 +252,21 @@ class RoomSnapshot {
             : const [];
     for (final v in items) {
       if (v is Map) {
-        final song = Song.fromMap(v);
+        final song = roomSong(v);
         if (song.isPlayable) queue.add(song);
       }
     }
 
     final notes = <String, (String, int)>{};
     m(tree['notes']).forEach((k, v) {
-      if (v is Map) notes['$k'] = (s(v['text']), n(v['at']));
+      if (v is Map) notes['$k'] = (cleanText(s(v['text']), 200), n(v['at']));
     });
 
     return RoomSnapshot(
       code: code,
-      name: s(info['name']),
+      name: name(info['name']),
       starUid: s(info['star']),
-      starName: s(info['starName']),
+      starName: name(info['starName']),
       members: members,
       knocks: knocks,
       asks: asks,
