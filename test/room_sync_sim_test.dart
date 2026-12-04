@@ -94,9 +94,13 @@ class _Clock {
 }
 
 class _Net {
-  _Net(this.rng, this.minMs, this.maxMs, {this.spikes = 0});
+  _Net(this.rng, this.minMs, this.maxMs, {this.spikes = 0, this.loss = 0});
   final Random rng;
   final int minMs, maxMs;
+
+  /// Chance a message never arrives.
+  final double loss;
+  bool lost() => rng.nextDouble() < loss;
 
   /// Chance of a slow message (×4).
   final double spikes;
@@ -131,7 +135,8 @@ _Result simulate(int seed,
     _Net? listenerUp,
     _Net? listenerDown,
     int seconds = 160,
-    bool script = true}) {
+    bool script = true,
+    List<(int, int)> outages = const []}) {
   final rng = Random(seed);
   final w = _World();
   final starClock =
@@ -183,6 +188,7 @@ _Result simulate(int seed,
       readClock(starSync, starClock, up, down);
       readClock(lisSync, lisClock, lUp, lDown);
     }
+    if (outages.any((o) => o.$2 == w.t)) disturb();
     // The star's script.
     if (script) {
       switch (w.t) {
@@ -216,9 +222,16 @@ _Result simulate(int seed,
         final play = RoomPlay(star.id == _songB.videoId ? _songB : _songA,
             pos.inMilliseconds, star.playing, starSync.serverNow(now));
         var arrives = w.t + up.delay() + lDown.delay();
-        arrives = max(arrives, lastArrival); // the store keeps the order
-        lastArrival = arrives;
-        inFlight.add((arrives, play));
+        // Cut off: what was sent meanwhile arrives when the connection is
+        // back (Firebase sends the latest state on reconnecting).
+        for (final (from, to) in outages) {
+          if (arrives >= from && arrives < to) arrives = to + lDown.delay();
+        }
+        if (!lDown.lost()) {
+          arrives = max(arrives, lastArrival); // the store keeps the order
+          lastArrival = arrives;
+          inFlight.add((arrives, play));
+        }
       }
     }
     while (inFlight.isNotEmpty && inFlight.first.$1 <= w.t) {
@@ -320,5 +333,60 @@ void main() {
         expect(r.pct(.5), lessThan(140), reason: 'seed $seed: ${r.describe()}');
       }
     });
+
+    test('a shaky connection (a 2 s drop-out every 20 s): still together',
+        () {
+      for (var seed = 400; seed < 420; seed++) {
+        final rng = Random(seed);
+        final r = simulate(seed,
+            up: _Net(rng, 15, 60),
+            down: _Net(rng, 15, 60),
+            outages: [for (var t = 20000; t < 160000; t += 20000) (t, t + 2000)]);
+        expect(r.pct(.95), lessThan(60), reason: 'seed $seed: ${r.describe()}');
+      }
+    });
+
+    test('20 s with no connection, then back: together again, no seek storm',
+        () {
+      for (var seed = 500; seed < 520; seed++) {
+        final rng = Random(seed);
+        final r = simulate(seed,
+            up: _Net(rng, 15, 60),
+            down: _Net(rng, 15, 60),
+            outages: [(60000, 80000)]);
+        expect(r.pct(.95), lessThan(60), reason: 'seed $seed: ${r.describe()}');
+        expect(r.seeks, lessThanOrEqualTo(16),
+            reason: 'seed $seed: ${r.describe()}');
+      }
+    });
+
+    // Delays this uneven can't be told apart from a clock difference, so
+    // up to ~230 ms is the limit of any timing scheme here.
+    test('a very unsteady network (10-800 ms, 10 % spikes): within ~250 ms',
+        () {
+      for (var seed = 600; seed < 620; seed++) {
+        final rng = Random(seed);
+        final r = simulate(seed,
+            up: _Net(rng, 10, 800, spikes: .1),
+            down: _Net(rng, 10, 800, spikes: .1));
+        expect(r.pct(.5), lessThan(250), reason: 'seed $seed: ${r.describe()}');
+      }
+    });
+
+    test('an hour together: no slow drift, seeks stay rare', () {
+      for (var seed = 700; seed < 705; seed++) {
+        final rng = Random(seed);
+        final r = simulate(seed,
+            up: _Net(rng, 15, 80, spikes: .02),
+            down: _Net(rng, 15, 80, spikes: .02),
+            seconds: 3600,
+            script: false);
+        expect(r.pct(.95), lessThan(45), reason: 'seed $seed: ${r.describe()}');
+        expect(r.pct(1), lessThan(200), reason: 'seed $seed: ${r.describe()}');
+        expect(r.seeks, lessThanOrEqualTo(8),
+            reason: 'seed $seed: ${r.describe()}');
+      }
+    });
+
   });
 }

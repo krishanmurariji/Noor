@@ -120,6 +120,12 @@ const kRoomMaxNudge = 0.06;
 /// getting the audio going).
 const kRoomSettleMs = 1500;
 
+/// Further off than this for [kRoomStuckForMs] in a row (a lost message,
+/// a stall): one jump into place, like "Sync now", instead of creeping
+/// there by speed for many seconds.
+const kRoomStuckMs = 250;
+const kRoomStuckForMs = 3000;
+
 /// What a listener's player should do to match the star's [play].
 ///
 /// [last] is the star's song and play/pause as last applied here: a
@@ -237,6 +243,7 @@ class RoomFollower {
     _syncSeen = null;
     _last = null;
     _settleUntil = null;
+    _offSince = null;
     _setSpeed(1.0);
   }
 
@@ -252,6 +259,8 @@ class RoomFollower {
     _settleUntil = nowMs + kRoomSettleMs;
     player.seek(to);
   }
+
+  int? _offSince;
 
   void tick(RoomPlay? play,
       {required int serverNow, required int nowMs, int? clockRtt}) {
@@ -280,6 +289,17 @@ class RoomFollower {
       log?.call('[R] sync now: ${step.driftMs ?? '?'}ms from the star');
     }
     driftMs = step.driftMs;
+    final off = step.driftMs;
+    if (off != null && off.abs() > kRoomStuckMs && !player.loading && !settling) {
+      _offSince ??= nowMs;
+      if (nowMs - _offSince! >= kRoomStuckForMs && !_force) {
+        _force = true;
+        _offSince = null;
+        log?.call('[R] sync: still ${off}ms off, jumping into place');
+      }
+    } else {
+      _offSince = null;
+    }
     // Just settled after a seek: how far off it landed teaches the lead.
     if (_settleUntil != null && !settling && !player.loading) {
       _settleUntil = null;
