@@ -11,7 +11,7 @@ import '../theme/noor_song_card.dart';
 import '../widgets/song_row.dart';
 
 /// Up next, rising from the bottom of the player. It lists the list the
-/// playing song belongs to: its playlist (with the playlist's name), else My
+/// playing song belongs to: the album being played, its playlist (with the playlist's name), else My
 /// Favorites, else My History (just the song itself when nothing has been
 /// played before). Hold a song and drag it to change the order.
 class UpNextScreen extends ConsumerWidget {
@@ -29,10 +29,17 @@ class UpNextScreen extends ConsumerWidget {
     final source = contextSourceFor(current,
         playlists: ref.read(playlistProvider),
         liked: ref.read(likedSongsProvider),
-        onDevice: ref.read(myMusicProvider));
+        onDevice: ref.read(myMusicProvider),
+        album: ref.read(albumQueueProvider));
     switch (source.kind) {
       case 'music':
         break; // the phone's own order stays; only what plays next moves
+      case 'album':
+        final album = ref.read(albumQueueProvider)!;
+        ref.read(albumQueueProvider.notifier).state = AlbumQueue(
+            id: album.id,
+            title: album.title,
+            songs: moveSongInList(list, id, to));
       case 'playlist':
         await ref
             .read(playlistProvider.notifier)
@@ -63,7 +70,8 @@ class UpNextScreen extends ConsumerWidget {
             playlists: playlists,
             liked: liked,
             history: history,
-            onDevice: ref.watch(myMusicProvider));
+            onDevice: ref.watch(myMusicProvider),
+            album: ref.watch(albumQueueProvider));
     final list = song == null ? const [] : ref.watch(playQueueProvider)(song);
 
     return Scaffold(

@@ -103,3 +103,40 @@ class SavedAlbumsNotifier extends StateNotifier<List<AlbumRef>> {
 final savedAlbumsProvider =
     StateNotifierProvider<SavedAlbumsNotifier, List<AlbumRef>>(
         (ref) => SavedAlbumsNotifier());
+
+const _kSavedSingers = 'noor_saved_singers';
+
+/// The singers the listener saved (newest first), kept on the phone.
+class SavedSingersNotifier extends StateNotifier<List<ArtistRef>> {
+  SavedSingersNotifier() : super(const []) {
+    loaded = _load();
+  }
+
+  late final Future<void> loaded;
+
+  Future<void> _load() async {
+    final p = await SharedPreferences.getInstance();
+    final raw = p.getString(_kSavedSingers);
+    final list = decodeList<ArtistRef>(raw, ArtistRef.fromMap,
+        onCorrupt: (_) =>
+            p.setString('${_kSavedSingers}_corrupt_backup', raw!));
+    if (!mounted) return;
+    final seen = <String>{for (final a in state) a.id};
+    state = [...state, ...list.where((a) => seen.add(a.id))];
+  }
+
+  bool isSaved(String id) => state.any((a) => a.id == id);
+
+  Future<void> toggle(ArtistRef singer) async {
+    state = isSaved(singer.id)
+        ? state.where((a) => a.id != singer.id).toList()
+        : [singer, ...state];
+    final p = await SharedPreferences.getInstance();
+    await p.setString(
+        _kSavedSingers, jsonEncode(state.map((a) => a.toMap()).toList()));
+  }
+}
+
+final savedSingersProvider =
+    StateNotifierProvider<SavedSingersNotifier, List<ArtistRef>>(
+        (ref) => SavedSingersNotifier());

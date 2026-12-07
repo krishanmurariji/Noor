@@ -3,8 +3,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/song.dart';
 import 'library_provider.dart';
 
+/// The album the listener last started (Play, Shuffle or a track on an
+/// album page, or a saved album's play ring), in the order it plays. It
+/// stays the playing songs' list until a song from outside it starts.
+class AlbumQueue {
+  const AlbumQueue(
+      {required this.id, required this.title, required this.songs});
+  final String id; // MPREb…
+  final String title;
+  final List<Song> songs;
+  bool has(Song song) => songs.any((s) => s.videoId == song.videoId);
+}
+
+final albumQueueProvider = StateProvider<AlbumQueue?>((ref) => null);
+
 /// The list a song "belongs to": what plays next, what swiping the record
 /// reaches, and what Up next shows. In priority order:
+///  0. the album being played ([album]), when the song is on it;
 ///  1. the playlist that contains it (a song lives in at most one playlist);
 ///  2. My Favorites (liked songs);
 ///  3. My Music, for a file on the phone ([onDevice]);
@@ -18,8 +33,10 @@ List<Song> contextListFor(
   required List<Song> liked,
   required List<Song> history,
   List<Song> onDevice = const [],
+  AlbumQueue? album,
 }) {
   bool has(List<Song> l) => l.any((s) => s.videoId == song.videoId);
+  if (album != null && album.has(song)) return album.songs;
   for (final p in playlists) {
     if (has(p.songs)) return p.songs;
   }
@@ -41,16 +58,21 @@ Song neighbourOf(
   required List<Song> liked,
   required List<Song> history,
   List<Song> onDevice = const [],
+  AlbumQueue? album,
 }) {
   final list = contextListFor(song,
-      playlists: playlists, liked: liked, history: history, onDevice: onDevice);
+      playlists: playlists,
+      liked: liked,
+      history: history,
+      onDevice: onDevice,
+      album: album);
   final i = list.indexWhere((s) => s.videoId == song.videoId);
   if (i < 0 || list.length < 2) return song;
   final n = list.length;
   return list[((i + step) % n + n) % n];
 }
 
-/// The name of the list [contextListFor] picks: the playlist's name,
+/// The name of the list [contextListFor] picks: the album's or playlist's name,
 /// "My Favorites", or "My History" (also when the song is alone).
 String contextTitleFor(
   Song song, {
@@ -58,8 +80,10 @@ String contextTitleFor(
   required List<Song> liked,
   required List<Song> history,
   List<Song> onDevice = const [],
+  AlbumQueue? album,
 }) {
   bool has(List<Song> l) => l.any((s) => s.videoId == song.videoId);
+  if (album != null && album.has(song)) return album.title;
   for (final p in playlists) {
     if (has(p.songs)) return p.name;
   }
@@ -69,14 +93,18 @@ String contextTitleFor(
 }
 
 /// Which list [contextListFor] picks for [song], as a kind and (for a
-/// playlist) its id, so Up next can rearrange that very list.
+/// playlist or album) its id, so Up next can rearrange that very list.
 ({String kind, String? playlistId}) contextSourceFor(
   Song song, {
   required List<Playlist> playlists,
   required List<Song> liked,
   List<Song> onDevice = const [],
+  AlbumQueue? album,
 }) {
   bool has(List<Song> l) => l.any((s) => s.videoId == song.videoId);
+  if (album != null && album.has(song)) {
+    return (kind: 'album', playlistId: album.id);
+  }
   for (final p in playlists) {
     if (has(p.songs)) return (kind: 'playlist', playlistId: p.id);
   }
@@ -94,6 +122,11 @@ final playQueueProvider = Provider<List<Song> Function(Song)>((ref) {
   final liked = ref.watch(likedSongsProvider);
   final history = ref.watch(historyProvider);
   final onDevice = ref.watch(myMusicProvider);
+  final album = ref.watch(albumQueueProvider);
   return (song) => contextListFor(song,
-      playlists: playlists, liked: liked, history: history, onDevice: onDevice);
+      playlists: playlists,
+      liked: liked,
+      history: history,
+      onDevice: onDevice,
+      album: album);
 });

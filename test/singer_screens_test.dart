@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:noor/models/song.dart';
 import 'package:noor/providers/player_provider.dart';
+import 'package:noor/providers/queue_rules.dart';
 import 'package:noor/providers/singer_provider.dart';
 import 'package:noor/screens/home_screen.dart';
 import 'package:noor/screens/player_screen.dart';
@@ -253,6 +254,89 @@ void main() {
 
     SharedPreferences.setMockInitialValues({'noor_saved_albums': '{oops'});
     final broken = SavedAlbumsNotifier();
+    await broken.loaded;
+    expect(broken.state, isEmpty);
+  });
+
+  testWidgets('playing an album makes it the list Up next shows', (t) async {
+    const album = AlbumRef(id: 'MPREb_p9UzAek29Dn', title: 'KING');
+    final (p, _) = await pump(t, const AlbumScreen(album: album));
+    await t.tap(find.text('Play'));
+    final c = ProviderScope.containerOf(t.element(find.byType(AlbumScreen)));
+    final q = c.read(albumQueueProvider)!;
+    expect(q.id, album.id);
+    expect(q.title, 'KING');
+    final (first, queue) = p.played.single;
+    expect(queue!.map((s) => s.videoId), q.songs.map((s) => s.videoId));
+    // The album's own order, whatever list the song is also in.
+    expect(c.read(playQueueProvider)(first), q.songs);
+    expect(c.read(playingAlbumProvider), album.id);
+  });
+
+  testWidgets('the singer card: its play ring plays their top songs',
+      (t) async {
+    final (p, _) =
+        await pump(t, const Scaffold(body: SingerSearchCard(query: 'arijit')));
+    await t.tap(find
+        .byKey(const ValueKey('singer-play-${'UCDxKh1gFWeYsqePvgVzmPoQ'}')));
+    await settle(t);
+    expect(find.byType(SingerScreen), findsNothing); // it plays, not opens
+    expect(p.played, hasLength(1));
+    expect(p.played.single.$2, isNotEmpty);
+    final c =
+        ProviderScope.containerOf(t.element(find.byType(SingerSearchCard)));
+    expect(c.read(albumQueueProvider), isNull);
+    expect(c.read(playingSingerProvider), arijit.id);
+  });
+
+  testWidgets('saving a singer: heart on their page, a card on Home',
+      (t) async {
+    await pump(t, const SingerScreen(artist: arijit));
+    expect(find.bySemanticsLabel('Save singer'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Save singer'));
+    await t.pump();
+    expect(find.bySemanticsLabel('Saved singer'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    final saved = jsonDecode(prefs.getString('noor_saved_singers')!) as List;
+    expect(saved.single['id'], arijit.id);
+
+    expect(
+        homeCategories(liked: [], history: [], onDevice: [], playlists: [])
+            .map((c) => c.id),
+        isNot(contains('singers')));
+    final cats = homeCategories(
+        liked: [],
+        history: [],
+        onDevice: [],
+        playlists: [],
+        savedSingers: [arijit]);
+    final singers = cats.firstWhere((c) => c.id == 'singers');
+    expect(singers.title, 'Saved Singers');
+    expect(singers.isEmpty, isFalse);
+    expect(kFixedHomeCards, contains('singers'));
+
+    await pump(t, const Scaffold(body: SavedSingersList(singers: [arijit])));
+    expect(find.text('Arijit Singh'), findsOneWidget);
+    await t.tap(find.text('Arijit Singh'));
+    await settle(t);
+    expect(find.text('Top Songs'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  test('saved singers survive a restart and a corrupt file', () async {
+    SharedPreferences.setMockInitialValues({});
+    final n = SavedSingersNotifier();
+    await n.loaded;
+    await n.toggle(arijit);
+    final again = SavedSingersNotifier();
+    await again.loaded;
+    expect(again.state.single.name, 'Arijit Singh');
+    await again.toggle(arijit);
+    expect(again.state, isEmpty);
+    expect(ArtistRef.fromMap({'id': 'nope', 'name': 'x'}), isNull);
+
+    SharedPreferences.setMockInitialValues({'noor_saved_singers': '{oops'});
+    final broken = SavedSingersNotifier();
     await broken.loaded;
     expect(broken.state, isEmpty);
   });

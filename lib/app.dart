@@ -80,7 +80,8 @@ final _queueContextKeyProvider = Provider<String>((ref) {
   final source = contextSourceFor(song,
       playlists: ref.watch(playlistProvider),
       liked: ref.watch(likedSongsProvider),
-      onDevice: ref.watch(myMusicProvider));
+      onDevice: ref.watch(myMusicProvider),
+      album: ref.watch(albumQueueProvider));
   if (source.kind == 'history') return '${song.videoId}|history';
   final list = ref.read(playQueueProvider)(song);
   return '${song.videoId}|${source.kind}|${source.playlistId}|'
@@ -94,8 +95,8 @@ class NebulaApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeProvider);
     // What Noor is up to, for the processor watchdog's log line.
-    CpuWatch.instance.playing = () =>
-        ref.read(playerProvider).status == NebulaPlayerStatus.playing;
+    CpuWatch.instance.playing =
+        () => ref.read(playerProvider).status == NebulaPlayerStatus.playing;
     CpuWatch.instance.describe = () {
       final p = ref.read(playerProvider).status.name;
       final r = ref.read(roomProvider);
@@ -108,6 +109,11 @@ class NebulaApp extends ConsumerWidget {
       if (song == null || prev?.videoId == song.videoId) return;
       ref.read(historyProvider.notifier).add(song);
       ref.read(lastPlayedProvider.notifier).set(song);
+      // A song from outside the album being played ends the album.
+      final album = ref.read(albumQueueProvider);
+      if (album != null && !album.has(song)) {
+        ref.read(albumQueueProvider.notifier).state = null;
+      }
     });
     // The queue follows the song's own list: when the playing song joins or
     // leaves a playlist or My Favorites (or that list changes), what plays

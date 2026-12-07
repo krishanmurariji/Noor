@@ -99,7 +99,8 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer>
       playlists: ref.read(playlistProvider),
       liked: ref.read(likedSongsProvider),
       history: ref.read(historyProvider),
-      onDevice: ref.read(myMusicProvider));
+      onDevice: ref.read(myMusicProvider),
+      album: ref.read(albumQueueProvider));
 
   void _openPlayer() => widget.onOpen != null
       ? widget.onOpen!()

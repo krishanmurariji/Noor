@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/song.dart';
 import '../providers/player_provider.dart';
+import '../providers/queue_rules.dart';
 import '../providers/search_provider.dart';
 import '../providers/singer_provider.dart';
 import '../services/ytmusic_service.dart';
@@ -19,8 +20,9 @@ import '../widgets/song_row.dart';
 import 'mini_player.dart';
 import 'search_screen.dart';
 
-/// The album last started with "Play album" (its record turns in lists).
-final playingAlbumProvider = StateProvider<String?>((ref) => null);
+/// The album being played (its record turns in lists).
+final playingAlbumProvider =
+    Provider<String?>((ref) => ref.watch(albumQueueProvider)?.id);
 
 /// Opens a singer's page. With only a [name] (the player's artist line), the
 /// page finds the singer first.
@@ -173,12 +175,19 @@ class _Pill extends StatelessWidget {
 }
 
 /// Play [songs] from [start] (or shuffled), as one queue.
+/// Plays [songs]. With an [album], that album becomes the songs' list:
+/// Up next shows it and it plays on through it (see [albumQueueProvider]).
+/// Without one, any album being played ends.
 void _play(WidgetRef ref, List<Song> songs,
-    {Song? start, bool shuffle = false}) {
+    {Song? start, bool shuffle = false, AlbumRef? album}) {
   if (songs.isEmpty) return;
   HapticFeedback.lightImpact();
   final queue = [...songs];
   if (shuffle) queue.shuffle(Random());
+  ref.read(playingSingerProvider.notifier).state = null;
+  ref.read(albumQueueProvider.notifier).state = album == null
+      ? null
+      : AlbumQueue(id: album.id, title: album.title, songs: queue);
   ref
       .read(playerProvider.notifier)
       .playSong(start ?? queue.first, queue: queue);
@@ -186,7 +195,7 @@ void _play(WidgetRef ref, List<Song> songs,
 
 /// Play all / Shuffle (and whatever else goes in the row).
 Widget _playRow(WidgetRef ref, List<Song> songs,
-        {String playLabel = 'Play all', Widget? extra, VoidCallback? onPlay}) =>
+        {String playLabel = 'Play all', Widget? extra, AlbumRef? album}) =>
     Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18),
       child: Row(children: [
@@ -194,12 +203,8 @@ Widget _playRow(WidgetRef ref, List<Song> songs,
           child: _Pill(playLabel,
               filled: true,
               icon: Icons.play_arrow_rounded,
-              onTap: songs.isEmpty
-                  ? null
-                  : () {
-                      onPlay?.call();
-                      _play(ref, songs);
-                    }),
+              onTap:
+                  songs.isEmpty ? null : () => _play(ref, songs, album: album)),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -207,10 +212,7 @@ Widget _playRow(WidgetRef ref, List<Song> songs,
               icon: Icons.shuffle_rounded,
               onTap: songs.isEmpty
                   ? null
-                  : () {
-                      onPlay?.call();
-                      _play(ref, songs, shuffle: true);
-                    }),
+                  : () => _play(ref, songs, shuffle: true, album: album)),
         ),
         if (extra != null) ...[const SizedBox(width: 12), extra],
       ]),
@@ -218,10 +220,10 @@ Widget _playRow(WidgetRef ref, List<Song> songs,
 
 /// One song card, played within [list].
 class _SongCard extends ConsumerWidget {
-  const _SongCard({required this.song, required this.list, this.onPlay});
+  const _SongCard({required this.song, required this.list, this.album});
   final Song song;
   final List<Song> list;
-  final VoidCallback? onPlay;
+  final AlbumRef? album;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -232,8 +234,7 @@ class _SongCard extends ConsumerWidget {
       if (ps.song?.videoId == song.videoId) {
         ref.read(playerProvider.notifier).togglePlay();
       } else {
-        onPlay?.call();
-        _play(ref, list, start: song);
+        _play(ref, list, start: song, album: album);
       }
     }
 
@@ -375,7 +376,16 @@ class _SingerPage extends ConsumerWidget {
             style: TextStyle(color: t.mute, fontSize: 14)),
         if (page.bio.isNotEmpty) _Bio(page.bio),
         const SizedBox(height: 18),
-        _playRow(ref, page.topSongs),
+        _playRow(ref, page.topSongs,
+            extra: SaveSingerButton(
+                saved: ref.watch(savedSingersProvider
+                    .select((l) => l.any((a) => a.id == page.id))),
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  ref.read(savedSingersProvider.notifier).toggle(ArtistRef(
+                      id: page.id, name: page.name, photoUrl: page.photoUrl));
+                },
+                size: 50)),
         if (page.topSongs.isNotEmpty) ...[
           const SizedBox(height: 20),
           const NoorLinedLabel('Top Songs'),
@@ -684,8 +694,6 @@ class AlbumScreen extends ConsumerWidget {
     final playingHere = ps.status == NebulaPlayerStatus.playing &&
         tracks.any((s) => s.videoId == ps.song?.videoId);
     final info = page.valueOrNull?.album ?? album;
-    void markPlaying() =>
-        ref.read(playingAlbumProvider.notifier).state = album.id;
     void toggleSave() {
       HapticFeedback.selectionClick();
       ref.read(savedAlbumsProvider.notifier).toggle(info);
@@ -746,7 +754,7 @@ class AlbumScreen extends ConsumerWidget {
           const SizedBox(height: 16),
           _playRow(ref, tracks,
               playLabel: 'Play',
-              onPlay: markPlaying,
+              album: info,
               extra:
                   SaveAlbumButton(saved: saved, onTap: toggleSave, size: 50)),
           const SizedBox(height: 14),
@@ -765,7 +773,7 @@ class AlbumScreen extends ConsumerWidget {
             ],
             data: (p) => [
               for (final s in p.tracks)
-                _SongCard(song: s, list: p.tracks, onPlay: markPlaying),
+                _SongCard(song: s, list: p.tracks, album: p.album),
             ],
           ),
         ],
@@ -774,8 +782,9 @@ class AlbumScreen extends ConsumerWidget {
   }
 }
 
-/// The singer card at the top of search results, when the search clearly
-/// names a singer.
+/// Search's singer card: shown above the songs when the search clearly
+/// names a singer. Tapping the card opens their page; the play ring plays
+/// their top songs.
 class SingerSearchCard extends ConsumerWidget {
   const SingerSearchCard({super.key, required this.query});
   final String query;
@@ -784,72 +793,160 @@ class SingerSearchCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final a = ref.watch(singerForQueryProvider(query)).valueOrNull;
     if (a == null) return const SizedBox.shrink();
-    final t = NoorTheme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-      child: Semantics(
-        button: true,
-        label: '${a.name}, singer. Open their page',
-        child: GestureDetector(
+      child: SingerPill(
           key: const ValueKey('singer-card'),
-          behavior: HitTestBehavior.opaque,
-          onTap: () => openSinger(context, artist: a),
-          child: Container(
-            height: 96,
-            padding: const EdgeInsets.fromLTRB(10, 0, 14, 0),
-            decoration: BoxDecoration(
-              color: t.wash.withOpacity(0.06),
-              borderRadius: BorderRadius.circular(48),
-              border: Border.all(color: t.ac, width: 1),
-            ),
-            child: Row(children: [
-              Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                    shape: BoxShape.circle, border: Border.all(color: t.faint)),
-                child: Container(
-                  width: 70,
-                  height: 70,
-                  decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: t.tint(0.2),
-                      border: Border.all(color: t.ac, width: 1.2)),
-                  child: ClipOval(
-                      child: a.photoUrl.isEmpty
-                          ? Icon(Icons.person_rounded, color: t.ac)
-                          : NoorArtwork(url: sizedImage(a.photoUrl, 226))),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: ExcludeSemantics(
-                  child: MediaQuery.withClampedTextScaling(
-                    maxScaleFactor: 1.5,
-                    child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(a.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: noorSongTitleStyle(t.ac, size: 26)),
-                          const SizedBox(height: 2),
-                          Text('Singer · songs, albums and more',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: noorArtistStyle(t.mute, size: 13)),
-                        ]),
-                  ),
-                ),
-              ),
-              NoorPlayPauseButton(
-                  playing: false, onTap: () => openSinger(context, artist: a)),
-            ]),
-          ),
-        ),
-      ),
+          singer: a,
+          subtitle: 'Singer · songs, albums and more'),
     );
   }
+}
+
+/// The singer whose top songs were last started from a singer pill.
+final playingSingerProvider = StateProvider<String?>((ref) => null);
+
+/// A singer as a round photo pill: tap it to open their page; the play
+/// ring plays their top songs (and pauses them again).
+class SingerPill extends ConsumerStatefulWidget {
+  const SingerPill({super.key, required this.singer, required this.subtitle});
+  final ArtistRef singer;
+  final String subtitle;
+
+  @override
+  ConsumerState<SingerPill> createState() => _SingerPillState();
+}
+
+class _SingerPillState extends ConsumerState<SingerPill> {
+  bool _loading = false;
+
+  bool _isCurrent(NebulaPlayerState ps) {
+    if (ref.read(playingSingerProvider) != widget.singer.id) return false;
+    final page = ref.read(singerPageProvider(widget.singer.id)).valueOrNull;
+    final id = ps.song?.videoId;
+    return id != null && (page?.topSongs.any((s) => s.videoId == id) ?? false);
+  }
+
+  Future<void> _playTop() async {
+    final ps = ref.read(playerProvider);
+    if (_isCurrent(ps)) {
+      ref.read(playerProvider.notifier).togglePlay();
+      return;
+    }
+    setState(() => _loading = true);
+    try {
+      final page = await ref.read(singerPageProvider(widget.singer.id).future);
+      if (!mounted) return;
+      if (page.topSongs.isEmpty) throw const YtMusicException('No songs.');
+      _play(ref, page.topSongs);
+      ref.read(playingSingerProvider.notifier).state = widget.singer.id;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Could not play this singer. Try again.')));
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoorTheme.of(context);
+    final a = widget.singer;
+    final ps = ref.watch(playerProvider);
+    ref.watch(playingSingerProvider);
+    final playing = ps.status == NebulaPlayerStatus.playing && _isCurrent(ps);
+    return Container(
+      height: 96,
+      padding: const EdgeInsets.fromLTRB(10, 0, 14, 0),
+      decoration: BoxDecoration(
+        color: playing ? t.wash.withOpacity(0.12) : t.wash.withOpacity(0.06),
+        borderRadius: BorderRadius.circular(48),
+        border: Border.all(color: t.ac, width: 1),
+      ),
+      child: Row(children: [
+        Expanded(
+          child: Semantics(
+            button: true,
+            label: '${a.name}, singer. Open their page',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => openSinger(context, artist: a),
+              child: Row(children: [
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: t.faint)),
+                  child: Container(
+                    width: 70,
+                    height: 70,
+                    decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: t.tint(0.2),
+                        border: Border.all(color: t.ac, width: 1.2)),
+                    child: ClipOval(
+                        child: a.photoUrl.isEmpty
+                            ? Icon(Icons.person_rounded, color: t.ac)
+                            : NoorArtwork(url: sizedImage(a.photoUrl, 226))),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: ExcludeSemantics(
+                    child: MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.5,
+                      child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(a.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: noorSongTitleStyle(t.ac, size: 26)),
+                            const SizedBox(height: 2),
+                            Text(widget.subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: noorArtistStyle(t.mute, size: 13)),
+                          ]),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+        NoorPlayPauseButton(
+            key: ValueKey('singer-play-${a.id}'),
+            playing: playing,
+            loading: _loading,
+            onTap: _playTop),
+      ]),
+    );
+  }
+}
+
+/// Home's Saved Singers card: each saved singer as a pill.
+class SavedSingersList extends StatelessWidget {
+  const SavedSingersList({super.key, required this.singers});
+  final List<ArtistRef> singers;
+
+  @override
+  Widget build(BuildContext context) => ListView.builder(
+        padding: const EdgeInsets.only(top: 4, bottom: 130),
+        physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics()),
+        itemCount: singers.length,
+        itemBuilder: (context, i) => Padding(
+          padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+          child: SingerPill(
+              key: ValueKey('saved_singer_${singers[i].id}'),
+              singer: singers[i],
+              subtitle: 'Singer · top songs on play'),
+        ),
+      );
 }
 
 /// Home's Saved Albums card: the saved albums as sleeves. The play ring
@@ -875,8 +972,7 @@ class _SavedAlbumsListState extends ConsumerState<SavedAlbumsList> {
     try {
       final page = await ref.read(albumPageProvider(a).future);
       if (!mounted) return;
-      ref.read(playingAlbumProvider.notifier).state = a.id;
-      _play(ref, page.tracks);
+      _play(ref, page.tracks, album: page.album);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(

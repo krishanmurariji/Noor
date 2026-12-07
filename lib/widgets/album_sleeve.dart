@@ -206,3 +206,47 @@ class SaveAlbumButton extends StatelessWidget {
     );
   }
 }
+
+/// The heart that saves a singer (filled once saved).
+class SaveSingerButton extends StatelessWidget {
+  const SaveSingerButton(
+      {super.key, required this.saved, required this.onTap, this.size = 44});
+  final bool saved;
+  final VoidCallback onTap;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoorTheme.of(context);
+    return Semantics(
+      button: true,
+      toggled: saved,
+      label: saved ? 'Saved singer' : 'Save singer',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox.square(
+          dimension: size < 48 ? 48 : size,
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: saved ? t.ac : Colors.transparent,
+                border: Border.all(color: t.ac, width: 1),
+              ),
+              child: Icon(
+                  saved
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                  size: size * 0.45,
+                  color: saved ? t.bg : t.ac),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

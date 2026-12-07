@@ -13,6 +13,20 @@ class ArtistRef {
   final String photoUrl;
 
   Map<String, dynamic> toMap() => {'id': id, 'name': name, 'photo': photoUrl};
+
+  /// A saved singer read back; null for anything that is not one.
+  static ArtistRef? fromMap(Map<dynamic, dynamic> m) {
+    String s(String k) => m[k] is String ? m[k] as String : '';
+    final id = s('id');
+    final name = _short(s('name'));
+    if (!isArtistId(id) || name.isEmpty) return null;
+    return ArtistRef(id: id, name: name, photoUrl: safeImage(s('photo')));
+  }
+
+  @override
+  bool operator ==(Object other) => other is ArtistRef && other.id == id;
+  @override
+  int get hashCode => id.hashCode;
 }
 
 /// An album, single or EP.
@@ -242,7 +256,10 @@ String sizedImage(String url, int size) {
 }
 
 String _short(String v, [int max = 200]) {
-  final clean = v.replaceAll(RegExp(r'[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]'), '');
+  final clean = v.replaceAll(
+      RegExp(
+          r'[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]'),
+      '');
   final r = clean.runes;
   return r.length <= max ? clean : String.fromCharCodes(r.take(max));
 }

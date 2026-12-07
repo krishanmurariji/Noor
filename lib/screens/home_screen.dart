@@ -37,7 +37,8 @@ final homeSearchRequestProvider = StateProvider<int>((ref) => 0);
 
 /// One card of the Home slider.
 class HomeCategory {
-  const HomeCategory(this.id, this.title, this.songs, {this.albums = const []});
+  const HomeCategory(this.id, this.title, this.songs,
+      {this.albums = const [], this.singers = const []});
   final String id;
   final String title;
   final List<Song> songs;
@@ -45,7 +46,10 @@ class HomeCategory {
   /// Saved Albums: albums instead of songs.
   final List<AlbumRef> albums;
 
-  bool get isEmpty => songs.isEmpty && albums.isEmpty;
+  /// Saved Singers: singers instead of songs.
+  final List<ArtistRef> singers;
+
+  bool get isEmpty => songs.isEmpty && albums.isEmpty && singers.isEmpty;
 }
 
 /// The Home slider: My History, My Favorites and My Music are always there
@@ -57,6 +61,7 @@ List<HomeCategory> homeCategories({
   required List<Song> onDevice,
   required List<Playlist> playlists,
   List<AlbumRef> savedAlbums = const [],
+  List<ArtistRef> savedSingers = const [],
   List<String> order = const [],
 }) {
   final seen = <String>{};
@@ -67,13 +72,17 @@ List<HomeCategory> homeCategories({
     // Only once an album has been saved.
     if (savedAlbums.isNotEmpty)
       HomeCategory('albums', 'Saved Albums', const [], albums: savedAlbums),
+    // Only once a singer has been saved.
+    if (savedSingers.isNotEmpty)
+      HomeCategory('singers', 'Saved Singers', const [], singers: savedSingers),
     HomeCategory('music', 'My Music', onDevice),
     for (final p in playlists) HomeCategory(p.id, p.name, p.songs),
   ], (c) => c.id, order);
 }
 
-/// The three cards that are always there (the rest are playlists).
-const kFixedHomeCards = {'hist', 'fav', 'music', 'albums'};
+/// The cards that are not playlists (History, Favorites, My Music, and the
+/// saved albums and singers once there are some).
+const kFixedHomeCards = {'hist', 'fav', 'music', 'albums', 'singers'};
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -135,6 +144,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 
   String _artFor(HomeCategory c) {
+    if (c.singers.isNotEmpty) {
+      final photos = [
+        for (final a in c.singers)
+          if (a.photoUrl.isNotEmpty) a.photoUrl
+      ];
+      return photos.isEmpty
+          ? ''
+          : photos[(_artSeed + c.id.hashCode).abs() % photos.length];
+    }
     if (c.albums.isNotEmpty) {
       final covers = [
         for (final a in c.albums)
@@ -804,6 +822,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         onDevice: onDevice,
         playlists: playlists,
         savedAlbums: ref.watch(savedAlbumsProvider),
+        savedSingers: ref.watch(savedSingersProvider),
         order: ref.watch(homeOrderProvider));
 
     // Start on the first card that has songs; keep the user's own choice.
@@ -989,16 +1008,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                                     onNotification:
                                                         _onListScroll,
                                                     child: current
-                                                            .albums.isNotEmpty
-                                                        ? SavedAlbumsList(
-                                                            albums:
-                                                                current.albums)
-                                                        : _songList(
-                                                            context,
-                                                            t,
-                                                            ps,
-                                                            current,
-                                                            askPhone),
+                                                            .singers.isNotEmpty
+                                                        ? SavedSingersList(
+                                                            singers:
+                                                                current.singers)
+                                                        : current.albums
+                                                                .isNotEmpty
+                                                            ? SavedAlbumsList(
+                                                                albums: current
+                                                                    .albums)
+                                                            : _songList(
+                                                                context,
+                                                                t,
+                                                                ps,
+                                                                current,
+                                                                askPhone),
                                                   ),
                                       ),
                                     ),
@@ -1055,6 +1079,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         'hist' => Icons.history_rounded,
         'music' => Icons.download_done_rounded,
         'albums' => Icons.album_rounded,
+        'singers' => Icons.mic_external_on_rounded,
         _ => Icons.queue_music_rounded,
       };
 
