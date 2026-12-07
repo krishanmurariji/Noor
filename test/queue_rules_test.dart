@@ -109,7 +109,7 @@ void main() {
     final pls = [
       Playlist(id: 'p', name: 'Road trip', songs: [a, b])
     ];
-    final album = AlbumQueue(id: 'MPREb_x', title: 'KING', songs: [c, b, d]);
+    final album = PlayingList(id: 'MPREb_x', title: 'KING', songs: [c, b, d]);
 
     test('album > playlist > favorites > history', () {
       expect(
@@ -121,7 +121,7 @@ void main() {
               playlists: pls, liked: [b], history: [b], album: album),
           'KING');
       expect(contextSourceFor(b, playlists: pls, liked: [b], album: album).kind,
-          'album');
+          'list');
       expect(
           neighbourOf(b, 1,
               playlists: pls, liked: [b], history: [], album: album),

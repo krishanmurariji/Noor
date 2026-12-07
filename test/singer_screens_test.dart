@@ -263,7 +263,7 @@ void main() {
     final (p, _) = await pump(t, const AlbumScreen(album: album));
     await t.tap(find.text('Play'));
     final c = ProviderScope.containerOf(t.element(find.byType(AlbumScreen)));
-    final q = c.read(albumQueueProvider)!;
+    final q = c.read(playingListProvider)!;
     expect(q.id, album.id);
     expect(q.title, 'KING');
     final (first, queue) = p.played.single;
@@ -271,6 +271,31 @@ void main() {
     // The album's own order, whatever list the song is also in.
     expect(c.read(playQueueProvider)(first), q.songs);
     expect(c.read(playingAlbumProvider), album.id);
+  });
+
+  testWidgets('playing a singer\'s songs makes them the Up next list',
+      (t) async {
+    final (p, _) = await pump(t, const SingerScreen(artist: arijit));
+    await t.tap(find.text('Play all'));
+    final c = ProviderScope.containerOf(t.element(find.byType(SingerScreen)));
+    final list = c.read(playingListProvider)!;
+    expect(list.title, 'Arijit Singh');
+    expect(c.read(playingSingerProvider), list.id);
+    final (first, queue) = p.played.single;
+    expect(c.read(playQueueProvider)(first), queue);
+    expect(
+        contextTitleFor(first,
+            playlists: [], liked: [first], history: [], album: list),
+        'Arijit Singh');
+    // An album started afterwards takes over.
+    await pump(
+        t,
+        const AlbumScreen(
+            album: AlbumRef(id: 'MPREb_p9UzAek29Dn', title: 'KING')));
+    await t.tap(find.text('Play'));
+    final c2 = ProviderScope.containerOf(t.element(find.byType(AlbumScreen)));
+    expect(c2.read(playingListProvider)!.title, 'KING');
+    expect(c2.read(playingSingerProvider), isNull);
   });
 
   testWidgets('the singer card: its play ring plays their top songs',
@@ -285,8 +310,11 @@ void main() {
     expect(p.played.single.$2, isNotEmpty);
     final c =
         ProviderScope.containerOf(t.element(find.byType(SingerSearchCard)));
-    expect(c.read(albumQueueProvider), isNull);
     expect(c.read(playingSingerProvider), arijit.id);
+    expect(c.read(playingAlbumProvider), isNull);
+    final list = c.read(playingListProvider)!;
+    expect(list.title, 'Arijit Singh');
+    expect(c.read(playQueueProvider)(p.played.single.$1), list.songs);
   });
 
   testWidgets('saving a singer: heart on their page, a card on Home',

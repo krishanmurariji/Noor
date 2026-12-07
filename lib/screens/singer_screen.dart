@@ -21,8 +21,22 @@ import 'mini_player.dart';
 import 'search_screen.dart';
 
 /// The album being played (its record turns in lists).
-final playingAlbumProvider =
-    Provider<String?>((ref) => ref.watch(albumQueueProvider)?.id);
+final playingAlbumProvider = Provider<String?>((ref) {
+  final id = ref.watch(playingListProvider)?.id;
+  return id != null && AlbumRef.isAlbumId(id) ? id : null;
+});
+
+/// The singer whose songs are being played.
+final playingSingerProvider = Provider<String?>((ref) {
+  final id = ref.watch(playingListProvider)?.id;
+  return id != null && isArtistId(id) ? id : null;
+});
+
+/// Where songs are played from: an album or a singer, which then becomes
+/// their list in Up next.
+typedef _From = ({String id, String title});
+_From _ofAlbum(AlbumRef a) => (id: a.id, title: a.title);
+_From _ofSinger(String id, String name) => (id: id, title: name);
 
 /// Opens a singer's page. With only a [name] (the player's artist line), the
 /// page finds the singer first.
@@ -175,19 +189,18 @@ class _Pill extends StatelessWidget {
 }
 
 /// Play [songs] from [start] (or shuffled), as one queue.
-/// Plays [songs]. With an [album], that album becomes the songs' list:
-/// Up next shows it and it plays on through it (see [albumQueueProvider]).
-/// Without one, any album being played ends.
+/// Plays [songs]. With [from] (an album or singer), that becomes the songs'
+/// list: Up next shows it and it plays on through it (see
+/// [playingListProvider]). Without it, any album or singer being played ends.
 void _play(WidgetRef ref, List<Song> songs,
-    {Song? start, bool shuffle = false, AlbumRef? album}) {
+    {Song? start, bool shuffle = false, _From? from}) {
   if (songs.isEmpty) return;
   HapticFeedback.lightImpact();
   final queue = [...songs];
   if (shuffle) queue.shuffle(Random());
-  ref.read(playingSingerProvider.notifier).state = null;
-  ref.read(albumQueueProvider.notifier).state = album == null
+  ref.read(playingListProvider.notifier).state = from == null
       ? null
-      : AlbumQueue(id: album.id, title: album.title, songs: queue);
+      : PlayingList(id: from.id, title: from.title, songs: queue);
   ref
       .read(playerProvider.notifier)
       .playSong(start ?? queue.first, queue: queue);
@@ -195,7 +208,7 @@ void _play(WidgetRef ref, List<Song> songs,
 
 /// Play all / Shuffle (and whatever else goes in the row).
 Widget _playRow(WidgetRef ref, List<Song> songs,
-        {String playLabel = 'Play all', Widget? extra, AlbumRef? album}) =>
+        {String playLabel = 'Play all', Widget? extra, _From? from}) =>
     Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18),
       child: Row(children: [
@@ -204,7 +217,7 @@ Widget _playRow(WidgetRef ref, List<Song> songs,
               filled: true,
               icon: Icons.play_arrow_rounded,
               onTap:
-                  songs.isEmpty ? null : () => _play(ref, songs, album: album)),
+                  songs.isEmpty ? null : () => _play(ref, songs, from: from)),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -212,7 +225,7 @@ Widget _playRow(WidgetRef ref, List<Song> songs,
               icon: Icons.shuffle_rounded,
               onTap: songs.isEmpty
                   ? null
-                  : () => _play(ref, songs, shuffle: true, album: album)),
+                  : () => _play(ref, songs, shuffle: true, from: from)),
         ),
         if (extra != null) ...[const SizedBox(width: 12), extra],
       ]),
@@ -220,10 +233,10 @@ Widget _playRow(WidgetRef ref, List<Song> songs,
 
 /// One song card, played within [list].
 class _SongCard extends ConsumerWidget {
-  const _SongCard({required this.song, required this.list, this.album});
+  const _SongCard({required this.song, required this.list, this.from});
   final Song song;
   final List<Song> list;
-  final AlbumRef? album;
+  final _From? from;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -234,7 +247,7 @@ class _SongCard extends ConsumerWidget {
       if (ps.song?.videoId == song.videoId) {
         ref.read(playerProvider.notifier).togglePlay();
       } else {
-        _play(ref, list, start: song, album: album);
+        _play(ref, list, start: song, from: from);
       }
     }
 
@@ -377,6 +390,7 @@ class _SingerPage extends ConsumerWidget {
         if (page.bio.isNotEmpty) _Bio(page.bio),
         const SizedBox(height: 18),
         _playRow(ref, page.topSongs,
+            from: _ofSinger(page.id, page.name),
             extra: SaveSingerButton(
                 saved: ref.watch(savedSingersProvider
                     .select((l) => l.any((a) => a.id == page.id))),
@@ -391,7 +405,10 @@ class _SingerPage extends ConsumerWidget {
           const NoorLinedLabel('Top Songs'),
           const SizedBox(height: 6),
           for (final s in page.topSongs)
-            _SongCard(song: s, list: page.topSongs),
+            _SongCard(
+                song: s,
+                list: page.topSongs,
+                from: _ofSinger(page.id, page.name)),
         ],
         if (page.songsListId.isNotEmpty) ...[
           const SizedBox(height: 6),
@@ -617,7 +634,9 @@ class _SingerSongsScreenState extends ConsumerState<SingerSongsScreen> {
                   NoorCircleIconButton(
                       icon: Icons.shuffle_rounded,
                       label: 'Shuffle all',
-                      onTap: () => _play(ref, shown, shuffle: true)),
+                      onTap: () => _play(ref, shown,
+                          shuffle: true,
+                          from: _ofSinger(widget.page.id, widget.page.name))),
                 ]),
               );
             }
@@ -634,7 +653,10 @@ class _SingerSongsScreenState extends ConsumerState<SingerSongsScreen> {
               );
             }
             final s = shown[i - 1];
-            return _SongCard(song: s, list: shown);
+            return _SongCard(
+                song: s,
+                list: shown,
+                from: _ofSinger(widget.page.id, widget.page.name));
           },
         ),
       ),
@@ -754,7 +776,7 @@ class AlbumScreen extends ConsumerWidget {
           const SizedBox(height: 16),
           _playRow(ref, tracks,
               playLabel: 'Play',
-              album: info,
+              from: _ofAlbum(info),
               extra:
                   SaveAlbumButton(saved: saved, onTap: toggleSave, size: 50)),
           const SizedBox(height: 14),
@@ -773,7 +795,7 @@ class AlbumScreen extends ConsumerWidget {
             ],
             data: (p) => [
               for (final s in p.tracks)
-                _SongCard(song: s, list: p.tracks, album: p.album),
+                _SongCard(song: s, list: p.tracks, from: _ofAlbum(p.album)),
             ],
           ),
         ],
@@ -803,9 +825,6 @@ class SingerSearchCard extends ConsumerWidget {
   }
 }
 
-/// The singer whose top songs were last started from a singer pill.
-final playingSingerProvider = StateProvider<String?>((ref) => null);
-
 /// A singer as a round photo pill: tap it to open their page; the play
 /// ring plays their top songs (and pauses them again).
 class SingerPill extends ConsumerStatefulWidget {
@@ -821,10 +840,9 @@ class _SingerPillState extends ConsumerState<SingerPill> {
   bool _loading = false;
 
   bool _isCurrent(NebulaPlayerState ps) {
-    if (ref.read(playingSingerProvider) != widget.singer.id) return false;
-    final page = ref.read(singerPageProvider(widget.singer.id)).valueOrNull;
-    final id = ps.song?.videoId;
-    return id != null && (page?.topSongs.any((s) => s.videoId == id) ?? false);
+    final list = ref.read(playingListProvider);
+    final song = ps.song;
+    return song != null && list?.id == widget.singer.id && list!.has(song);
   }
 
   Future<void> _playTop() async {
@@ -838,8 +856,7 @@ class _SingerPillState extends ConsumerState<SingerPill> {
       final page = await ref.read(singerPageProvider(widget.singer.id).future);
       if (!mounted) return;
       if (page.topSongs.isEmpty) throw const YtMusicException('No songs.');
-      _play(ref, page.topSongs);
-      ref.read(playingSingerProvider.notifier).state = widget.singer.id;
+      _play(ref, page.topSongs, from: _ofSinger(page.id, page.name));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -855,7 +872,7 @@ class _SingerPillState extends ConsumerState<SingerPill> {
     final t = NoorTheme.of(context);
     final a = widget.singer;
     final ps = ref.watch(playerProvider);
-    ref.watch(playingSingerProvider);
+    ref.watch(playingListProvider);
     final playing = ps.status == NebulaPlayerStatus.playing && _isCurrent(ps);
     return Container(
       height: 96,
@@ -972,7 +989,7 @@ class _SavedAlbumsListState extends ConsumerState<SavedAlbumsList> {
     try {
       final page = await ref.read(albumPageProvider(a).future);
       if (!mounted) return;
-      _play(ref, page.tracks, album: page.album);
+      _play(ref, page.tracks, from: _ofAlbum(page.album));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
