@@ -555,7 +555,7 @@ class SongSingers extends ConsumerWidget {
         children: [
           for (final a in singers)
             pills
-                ? _SingerChip(key: ValueKey('song-singer-${a.id}'), artist: a)
+                ? SingerChip(key: ValueKey('song-singer-${a.id}'), artist: a)
                 : _SimilarSinger(
                     key: ValueKey('song-singer-${a.id}'), artist: a),
         ],
@@ -564,23 +564,77 @@ class SongSingers extends ConsumerWidget {
   }
 }
 
-/// A singer as a small pill: photo and name.
-class _SingerChip extends StatelessWidget {
-  const _SingerChip({super.key, required this.artist});
+/// A singer (or lyricist) as a small pill: photo, name and what they did
+/// ([role]: "Singer", "Lyrics", "Singer · Lyrics"). Opens their page.
+class SingerChip extends StatelessWidget {
+  const SingerChip({super.key, required this.artist, this.role = 'Singer'});
   final ArtistRef artist;
+  final String role;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoorTheme.of(context);
+    return _Chip2(
+      label: '${artist.name}, $role. Open their page',
+      onTap: () => openSinger(context, artist: artist),
+      picture: ClipOval(
+          child: artist.photoUrl.isEmpty
+              ? Icon(Icons.person_rounded, size: 20, color: t.ac)
+              : NoorArtwork(url: sizedImage(artist.photoUrl, 120))),
+      round: true,
+      title: artist.name,
+      role: role,
+    );
+  }
+}
+
+/// An album as a small pill: cover, title and "Album". Opens the album.
+class AlbumChip extends StatelessWidget {
+  const AlbumChip({super.key, required this.album});
+  final AlbumRef album;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoorTheme.of(context);
+    return _Chip2(
+      label: '${album.title}, ${album.kind.toLowerCase()}. Open it',
+      onTap: () => openAlbum(context, album),
+      picture: album.coverUrl.isEmpty
+          ? Icon(Icons.album_rounded, size: 20, color: t.ac)
+          : NoorArtwork(url: sizedImage(album.coverUrl, 120)),
+      round: false,
+      title: album.title,
+      role: album.kind,
+    );
+  }
+}
+
+class _Chip2 extends StatelessWidget {
+  const _Chip2({
+    required this.label,
+    required this.onTap,
+    required this.picture,
+    required this.round,
+    required this.title,
+    required this.role,
+  });
+  final String label, title, role;
+  final VoidCallback onTap;
+  final Widget picture;
+  final bool round;
 
   @override
   Widget build(BuildContext context) {
     final t = NoorTheme.of(context);
     return Semantics(
       button: true,
-      label: '${artist.name}, singer. Open their page',
+      label: label,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => openSinger(context, artist: artist),
+        onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.fromLTRB(5, 5, 14, 5),
+          padding: const EdgeInsets.fromLTRB(5, 5, 12, 5),
           decoration: BoxDecoration(
             color: t.bg.withOpacity(0.6),
             borderRadius: BorderRadius.circular(30),
@@ -590,29 +644,44 @@ class _SingerChip extends StatelessWidget {
             Container(
               width: 38,
               height: 38,
+              clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
-                  shape: BoxShape.circle,
+                  shape: round ? BoxShape.circle : BoxShape.rectangle,
+                  borderRadius: round ? null : BorderRadius.circular(8),
                   color: t.tint(0.2),
                   border: Border.all(color: t.ac, width: 0.8)),
-              child: ClipOval(
-                  child: artist.photoUrl.isEmpty
-                      ? Icon(Icons.person_rounded, size: 20, color: t.ac)
-                      : NoorArtwork(url: sizedImage(artist.photoUrl, 120))),
+              child: picture,
             ),
             const SizedBox(width: 8),
             ExcludeSemantics(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 180),
-                child: Text(artist.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        color: t.ac,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600)),
+                constraints: const BoxConstraints(maxWidth: 170),
+                child: MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.4,
+                  child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                color: t.ac,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600)),
+                        Text(role,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                color: t.mute,
+                                fontSize: 11,
+                                letterSpacing: 0.3,
+                                fontWeight: FontWeight.w600)),
+                      ]),
+                ),
               ),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: 2),
             Icon(Icons.chevron_right_rounded, size: 18, color: t.mute),
           ]),
         ),

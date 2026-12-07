@@ -155,6 +155,7 @@ class YtMusicService {
     }
   };
   static const _artistsOnly = 'EgWKAQIgAWoKEAkQChAFEAMQBA==';
+  static const _albumsOnly = 'EgWKAQIYAWoKEAkQChAFEAMQBA==';
 
   Future<Map<String, dynamic>> _post(
       String path, Map<String, dynamic> body) async {
@@ -190,6 +191,14 @@ class YtMusicService {
     if (q.isEmpty) return const [];
     return parseArtistSearch(
         await _post('search', {'query': q, 'params': _artistsOnly}));
+  }
+
+  /// Albums, singles and EPs matching [query], best first.
+  Future<List<AlbumRef>> searchAlbums(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) return const [];
+    return parseAlbumSearch(
+        await _post('search', {'query': q, 'params': _albumsOnly}));
   }
 
   Future<ArtistPage> artist(String id) async {
@@ -328,6 +337,42 @@ List<ArtistRef> parseArtistSearch(Map<String, dynamic> d) {
     ]));
     if (name.isEmpty || out.any((a) => a.id == id)) continue;
     out.add(ArtistRef(id: id, name: name, photoUrl: _thumb(it)));
+  }
+  return out;
+}
+
+/// The albums of an albums-only search: "Single • Honey Dhillon & Sandeep
+/// Aulakh • 2026" under each title gives its kind, artist and year.
+List<AlbumRef> parseAlbumSearch(Map<String, dynamic> d) {
+  final out = <AlbumRef>[];
+  for (final it in _all(d, 'musicResponsiveListItemRenderer')) {
+    final id = _browseId(_at(it, ['navigationEndpoint']));
+    if (!AlbumRef.isAlbumId(id) || out.any((a) => a.id == id)) continue;
+    String col(int i) => _text(_at(it, [
+          'flexColumns',
+          i,
+          'musicResponsiveListItemFlexColumnRenderer',
+          'text'
+        ]));
+    final title = _short(col(0));
+    if (title.isEmpty) continue;
+    final parts = col(1).split(' • ').map((p) => p.trim()).toList();
+    final year = parts.length > 1 && RegExp(r'^\d{4}$').hasMatch(parts.last)
+        ? parts.last
+        : '';
+    out.add(AlbumRef(
+      id: id,
+      title: title,
+      kind: parts.isNotEmpty &&
+              const {'Album', 'Single', 'EP'}.contains(parts.first)
+          ? parts.first
+          : 'Album',
+      year: year,
+      coverUrl: safeImage(_thumb(it)),
+      artist: _short(parts.length > 2
+          ? parts.sublist(1, parts.length - (year.isEmpty ? 0 : 1)).join(' • ')
+          : (parts.length == 2 && year.isEmpty ? parts[1] : '')),
+    ));
   }
   return out;
 }

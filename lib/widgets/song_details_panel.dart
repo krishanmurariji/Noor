@@ -4,7 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/song.dart';
 import '../providers/connection_provider.dart';
 import '../providers/singer_provider.dart';
-import '../screens/singer_screen.dart' show SongSingers;
+import '../screens/singer_screen.dart' show AlbumChip, SingerChip;
+import '../services/ytmusic_service.dart';
 import '../services/song_details.dart';
 import '../theme/noor_artwork.dart';
 import '../theme/noor_palette.dart';
@@ -12,13 +13,14 @@ import '../theme/noor_play_pause.dart';
 import '../theme/noor_song_card.dart';
 
 /// The part a search result shows when it is expanded: the thumbnail in
-/// full with how popular it is along its bottom (views, likes, date) and
-/// its length at the right; the whole title and who uploaded it; the play
-/// button in the middle under them; the singers as round photos (tap one
-/// for their page); and who else made the song (lyrics, music...) as far
-/// as YouTube's page tells.
+/// full with the play button in its middle, how popular it is along its
+/// bottom (views, likes, date) and its length at the right; the whole title
+/// and who uploaded it; then who made it as pills that open their pages
+/// (the singers, the lyricist and the album, when YouTube Music has them);
+/// and the rest of the credits as small text, two to a line when short.
+/// The record label is left out when it is the channel that uploaded it.
 ///
-/// Tap anywhere but the play button to fold it away again.
+/// Tap anywhere but the play button or a pill to fold it away again.
 class SongDetailsPanel extends ConsumerWidget {
   const SongDetailsPanel({
     super.key,
@@ -71,34 +73,36 @@ class SongDetailsPanel extends ConsumerWidget {
           ],
         );
 
-    Widget credit(String label, String value) => Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(_icons[label] ?? Icons.info_outline_rounded,
-                  size: 18, color: t.ac),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 64,
-                child: Text(label,
-                    style: TextStyle(
-                        color: t.mute,
-                        fontSize: 12,
-                        height: 1.5,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.3)),
+    // One credit, small: icon, what, who. Short ones sit two to a line.
+    Widget credit(String label, String value) => Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(_icons[label] ?? Icons.info_outline_rounded,
+                  size: 16, color: t.mute),
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                      text: '$label  ',
+                      style: TextStyle(
+                          color: t.mute,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.3)),
+                  TextSpan(
+                      text: value,
+                      style: TextStyle(
+                          color: t.ac,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600)),
+                ]),
               ),
-              Expanded(
-                child: Text(value,
-                    style: TextStyle(
-                        color: t.ac,
-                        fontSize: 14,
-                        height: 1.3,
-                        fontWeight: FontWeight.w600)),
-              ),
-            ],
-          ),
+            ),
+          ],
         );
 
     final note = TextStyle(color: t.mute, fontSize: 13, height: 1.3);
@@ -138,22 +142,82 @@ class SongDetailsPanel extends ConsumerWidget {
           ),
       ];
     } else {
-      final names = singerNamesFor(song, d);
-      final found = names.isEmpty
-          ? const []
-          : ref.watch(singersNamedProvider(names.join('\n'))).valueOrNull ??
-              const [];
-      // The singers show as photos above; the rest of who made it here.
+      // Who made it, as pills that open their pages: the singers, the
+      // lyricist (if YouTube Music has a page for them) and the album (if
+      // it has that very album).
+      final singerNames = singerNamesFor(song, d);
+      final singers = singerNames.isEmpty
+          ? const <ArtistRef>[]
+          : ref
+                  .watch(singersNamedProvider(singerNames.join('\n')))
+                  .valueOrNull ??
+              const <ArtistRef>[];
+      final lyricNames = lyricistNamesFor(d);
+      final lyricists = lyricNames.isEmpty
+          ? const <ArtistRef>[]
+          : ref
+                  .watch(singersNamedProvider(lyricNames.join('\n')))
+                  .valueOrNull ??
+              const <ArtistRef>[];
+      final albumName = albumNameFor(d);
+      final album = albumName == null
+          ? null
+          : ref
+              .watch(albumNamedProvider('$albumName\n${singerNames.join('|')}'))
+              .valueOrNull;
+      final singerIds = {for (final a in singers) a.id};
+      final pills = <Widget>[
+        for (final a in singers)
+          SingerChip(
+              key: ValueKey('song-singer-${a.id}'),
+              artist: a,
+              role: lyricists.any((l) => l.id == a.id)
+                  ? 'Singer · Lyrics'
+                  : 'Singer'),
+        for (final a in lyricists)
+          if (!singerIds.contains(a.id))
+            SingerChip(
+                key: ValueKey('song-lyricist-${a.id}'),
+                artist: a,
+                role: 'Lyrics'),
+        if (album != null)
+          AlbumChip(key: ValueKey('song-album-${album.id}'), album: album),
+      ];
+      // The rest stays as small text: what has no pill, and the label only
+      // when it is not the channel that put the video up.
+      String plain(String v) =>
+          v.toLowerCase().replaceAll(' - topic', '').trim();
       final credits = [
         for (final c in d.credits)
-          if (!(c.$1 == 'Singer' && found.isNotEmpty)) c
+          if (!(c.$1 == 'Singer' && singers.isNotEmpty) &&
+              !(c.$1 == 'Lyrics' && lyricists.isNotEmpty) &&
+              !(c.$1 == 'Album' && album != null) &&
+              !(c.$1 == 'Label' && plain(c.$2) == plain(d.channel)))
+            c
       ];
       body = [
+        if (pills.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: pills),
+        ],
         if (credits.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          for (final (label, value) in credits) credit(label, value),
-        ] else if (found.isEmpty) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
+          LayoutBuilder(builder: (context, box) {
+            final half = (box.maxWidth - 12) / 2;
+            return Wrap(spacing: 12, runSpacing: 8, children: [
+              for (final (label, value) in credits)
+                SizedBox(
+                    width:
+                        label.length + value.length <= 24 ? half : box.maxWidth,
+                    child: credit(label, value)),
+            ]);
+          }),
+        ] else if (pills.isEmpty) ...[
+          const SizedBox(height: 10),
           Text('The upload does not say who sang or wrote it.', style: note),
         ],
       ];
@@ -187,6 +251,28 @@ class SongDetailsPanel extends ConsumerWidget {
                     fit: StackFit.expand,
                     children: [
                       NoorArtwork(url: song.thumbnailUrl),
+                      // Play, in the middle of the picture.
+                      Center(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: t.bg.withOpacity(0.88),
+                            boxShadow: [
+                              BoxShadow(
+                                  color: Colors.black.withOpacity(0.25),
+                                  blurRadius: 12),
+                            ],
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: NoorPlayPauseButton(
+                              playing: current && playing,
+                              loading: loading,
+                              onTap: onPlayPause,
+                            ),
+                          ),
+                        ),
+                      ),
                       // Views, likes and date from the left, the
                       // length at the right, along the bottom.
                       Positioned(
@@ -274,19 +360,6 @@ class SongDetailsPanel extends ConsumerWidget {
                   ],
                 ],
               ),
-              const SizedBox(height: 10),
-              // Play, in the middle under the name.
-              Center(
-                child: NoorPlayPauseButton(
-                  playing: current && playing,
-                  loading: loading,
-                  onTap: onPlayPause,
-                ),
-              ),
-              if (d != null) ...[
-                const SizedBox(height: 10),
-                Center(child: SongSingers(song: song, details: d)),
-              ],
               ...body,
             ],
           ),

@@ -36,8 +36,13 @@ class FakeYtMusic {
     calls++;
     if (down) return http.Response('', 503);
     final b = jsonDecode(req.body) as Map<String, dynamic>;
-    if (req.url.path.endsWith('/search'))
-      return http.Response(fx('artist_search'), 200);
+    if (req.url.path.endsWith('/search')) {
+      return http.Response(
+          fx(b['params'] == 'EgWKAQIYAWoKEAkQChAFEAMQBA=='
+              ? 'album_search'
+              : 'artist_search'),
+          200);
+    }
     if (b['continuation'] != null)
       return http.Response(fx('artist_songs_more'), 200);
     final id = b['browseId'] as String;
@@ -435,13 +440,17 @@ void main() {
       expect(find.text('12.4M views'), findsOneWidget);
       expect(find.text('284K likes'), findsOneWidget);
       expect(find.text('Jul 2023'), findsOneWidget);
-      // The singer is the photo now, not a "Singer" line; lyrics stay.
-      expect(find.text('Singer'), findsNothing);
-      expect(find.text('Irshad Kamil'), findsOneWidget);
-      // Play sits in the middle, under the name.
+      // The singer is a pill now, not a "Singer" credit line; lyrics stay.
+      expect(find.text('Singer'), findsOneWidget); // the pill's role line
+      expect(find.textContaining('Singer  ', findRichText: true), findsNothing);
+      expect(find.textContaining('Irshad Kamil', findRichText: true),
+          findsOneWidget);
+      // Play sits in the middle of the thumbnail, above the name.
       final play = t.getCenter(find.byType(NoorPlayPauseButton));
-      expect(play.dx, closeTo(411 / 2, 2));
-      expect(play.dy, greaterThan(t.getRect(find.text('Tu Mil Jaaye')).bottom));
+      final pic = t.getRect(find.byType(AspectRatio).first);
+      expect(play.dx, closeTo(pic.center.dx, 1));
+      expect(play.dy, closeTo(pic.center.dy, 1));
+      expect(play.dy, lessThan(t.getRect(find.text('Tu Mil Jaaye')).top));
       await t.tap(singer);
       await settle(t);
       expect(find.byType(SingerScreen), findsOneWidget);
@@ -459,7 +468,8 @@ void main() {
             detailsOf(details(description: 'Singer: Nobody Known Here'))
           ]);
       expect(find.byKey(ValueKey('song-singer-${arijit.id}')), findsNothing);
-      expect(find.text('Nobody Known Here'), findsOneWidget);
+      expect(find.textContaining('Nobody Known Here', findRichText: true),
+          findsOneWidget);
     });
 
     testWidgets('player details: the record card and the singer pills',
@@ -492,6 +502,110 @@ void main() {
       await settle(t);
       expect(find.byType(SingerScreen), findsOneWidget);
       expect(t.takeException(), isNull);
+    });
+  });
+
+  group('album and lyricist pills', () {
+    test('album search: kind, artist, year and cover from the real answer', () {
+      final list = parseAlbumSearch(
+          jsonDecode(fx('album_search')) as Map<String, dynamic>);
+      expect(list, hasLength(greaterThan(5)));
+      final first = list.first;
+      expect(first.title, 'Zora Zori');
+      expect(first.kind, 'Single');
+      expect(first.year, '2026');
+      expect(first.artist, 'Honey Dhillon & Sandeep Aulakh');
+      expect(AlbumRef.isAlbumId(first.id), isTrue);
+      expect(first.coverUrl, startsWith('https://'));
+    });
+
+    test('only the very album counts: a near title is a cover', () async {
+      final yt = FakeYtMusic();
+      final c = ProviderContainer(overrides: [
+        ytMusicProvider.overrideWithValue(YtMusicService(client: yt.client)),
+      ]);
+      addTearDown(c.dispose);
+      final yaadan =
+          await c.read(albumNamedProvider('Yaadan\nSandeep Aulakh').future);
+      expect(yaadan?.id, 'MPREb_gs8HE6WyYy0');
+      // "Mohabbat Si Zamana Sa" by someone else is not this song's album.
+      expect(
+          await c.read(
+              albumNamedProvider('Mohabbat Si Zamaana Si\nSandeep Aulakh')
+                  .future),
+          isNull);
+      // The right title by another artist is not it either.
+      expect(await c.read(albumNamedProvider('Yaadan\nArijit Singh').future),
+          isNull);
+    });
+
+    testWidgets(
+        'the open card: play on the picture, album pill, the label left out',
+        (t) async {
+      const song = Song(
+          videoId: 'XPDec1vxj6s',
+          title: 'Yaadan',
+          artist: 'Sandeep Aulakh - Topic',
+          thumbnailUrl: '');
+      await pump(
+          t,
+          Scaffold(
+              body: SingleChildScrollView(
+                  child: SongDetailsPanel(
+                      song: song, onPlayPause: () {}, onCollapse: () {}))),
+          overrides: [
+            songDetailsProvider.overrideWith((ref, id) async => SongDetails(
+                videoId: id,
+                channel: 'C Town',
+                description: 'Lyrics: Someone Unknown\nMusic: Honey Dhillon\n'
+                    'Album: Yaadan\nLabel: C Town',
+                views: 2100000))
+          ]);
+      // Play sits in the middle of the thumbnail.
+      final pic = t.getRect(find.byType(AspectRatio).first);
+      expect(t.getCenter(find.byType(NoorPlayPauseButton)).dx,
+          closeTo(pic.center.dx, 1));
+      expect(t.getCenter(find.byType(NoorPlayPauseButton)).dy,
+          closeTo(pic.center.dy, 1));
+      // The album as a pill under the name, opening the album.
+      final pill = find.byKey(const ValueKey('song-album-MPREb_gs8HE6WyYy0'));
+      expect(pill, findsOneWidget);
+      expect(t.getRect(pill).top,
+          greaterThan(t.getRect(find.text('Yaadan').first).bottom));
+      // The rest as small text; the label is the channel, so it is left out.
+      expect(find.textContaining('Honey Dhillon', findRichText: true),
+          findsOneWidget);
+      expect(find.textContaining('Someone Unknown', findRichText: true),
+          findsOneWidget);
+      expect(find.textContaining('Label', findRichText: true), findsNothing);
+      await t.tap(pill);
+      await settle(t);
+      expect(find.byType(AlbumScreen), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('a singer who also wrote the words is one pill', (t) async {
+      const song = Song(
+          videoId: 'XPDec1vxj6s',
+          title: 'Tu Mil Jaaye',
+          artist: 'T-Series',
+          thumbnailUrl: '');
+      await pump(
+          t,
+          Scaffold(
+              body: SingleChildScrollView(
+                  child: SongDetailsPanel(
+                      song: song, onPlayPause: () {}, onCollapse: () {}))),
+          overrides: [
+            songDetailsProvider.overrideWith((ref, id) async => SongDetails(
+                videoId: id,
+                channel: 'T-Series',
+                description: 'Singer: Arijit Singh\nLyrics: Arijit Singh'))
+          ]);
+      expect(find.byKey(ValueKey('song-singer-${arijit.id}')), findsOneWidget);
+      expect(find.byKey(ValueKey('song-lyricist-${arijit.id}')), findsNothing);
+      expect(find.text('Singer · Lyrics'), findsOneWidget);
+      expect(find.textContaining('Lyrics  ', findRichText: true), findsNothing);
     });
   });
 

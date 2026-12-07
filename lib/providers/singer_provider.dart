@@ -70,33 +70,42 @@ Future<ArtistRef?> findSinger(YtMusicService s, String name) async {
       : null;
 }
 
-/// The singers a song names, at most four, in the order given: the
-/// "Singer:" line of its description, YouTube's music tag, and an
-/// artist's own "… - Topic" channel. "A, B & C" is three singers.
-List<String> singerNamesFor(Song song, SongDetails? d) {
-  final raw = <String>[
-    if (d != null) ...[
-      if (SongDetails.parseCredits(d.description)['Singer'] case final v?) v,
-      if ((d.artistName ?? '').trim().isNotEmpty) d.artistName!,
-    ],
-    for (final c in [d?.channel ?? '', song.artist])
-      if (RegExp(r'\s-\s*topic$', caseSensitive: false).hasMatch(c))
-        c.replaceAll(RegExp(r'\s*-\s*topic$', caseSensitive: false), ''),
-  ];
+/// "A, B & C feat. D" → ["A", "B", "C", "D"] (trimmed, no repeats, names
+/// of a sensible length), at most [max].
+List<String> splitNames(Iterable<String> lines, {int max = 4}) {
   final seen = <String>{};
   final out = <String>[];
-  for (final line in raw) {
+  for (final line in lines) {
     for (var n in line.split(RegExp(
         r',|&|\band\b|\s[xX]\s|\bfeat\.?|\bft\.?|/|\|',
         caseSensitive: false))) {
       n = n.replaceAll(RegExp(r'[()\[\]"]'), '').trim();
       if (n.length < 2 || n.length > 40) continue;
       if (seen.add(n.toLowerCase())) out.add(n);
-      if (out.length == 4) return out;
+      if (out.length == max) return out;
     }
   }
   return out;
 }
+
+/// The singers a song names, at most four, in the order given: the
+/// "Singer:" line of its description, YouTube's music tag, and an
+/// artist's own "… - Topic" channel. "A, B & C" is three singers.
+List<String> singerNamesFor(Song song, SongDetails? d) => splitNames([
+      if (d != null) ...[
+        if (SongDetails.parseCredits(d.description)['Singer'] case final v?) v,
+        if ((d.artistName ?? '').trim().isNotEmpty) d.artistName!,
+      ],
+      for (final c in [d?.channel ?? '', song.artist])
+        if (RegExp(r'\s-\s*topic$', caseSensitive: false).hasMatch(c))
+          c.replaceAll(RegExp(r'\s*-\s*topic$', caseSensitive: false), ''),
+    ]);
+
+/// Who wrote the words, from the "Lyrics:" line (at most two).
+List<String> lyricistNamesFor(SongDetails? d) => splitNames([
+      if (d != null)
+        if (SongDetails.parseCredits(d.description)['Lyrics'] case final v?) v,
+    ], max: 2);
 
 /// The singers' pages for [names] (joined with "\n"), as far as YouTube
 /// Music clearly has them; the rest are left out. Never fails: no singers
@@ -116,6 +125,46 @@ final singersNamedProvider = FutureProvider.autoDispose
   ];
   ref.keepAlive();
   return out;
+});
+
+/// The album a song names ("Album:" line or YouTube's music tag), or null.
+String? albumNameFor(SongDetails? d) {
+  if (d == null) return null;
+  final v = SongDetails.parseCredits(d.description)['Album'] ??
+      (d.albumName ?? '').trim();
+  return v.isEmpty || v.length > 80 ? null : v;
+}
+
+String _plain(String v) =>
+    v.toLowerCase().replaceAll(RegExp(r'[^a-z0-9ऀ-ॿ]+'), '');
+
+/// The album called [key]'s first line, by one of the singers on the next
+/// line ("A|B"), as YouTube Music has it; null unless the title matches
+/// exactly (a near match is usually a cover or another song).
+final albumNamedProvider =
+    FutureProvider.autoDispose.family<AlbumRef?, String>((ref, key) async {
+  final lines = key.split('\n');
+  final name = lines.first.trim();
+  final by = lines.length > 1
+      ? lines[1].split('|').map(_plain).where((n) => n.isNotEmpty).toList()
+      : const <String>[];
+  if (name.isEmpty) return null;
+  try {
+    final list = await ref.read(ytMusicProvider).searchAlbums(sanitizeQuery(
+        [name, if (lines.length > 1) lines[1].split('|').first].join(' ')));
+    final want = _plain(name);
+    for (final a in list.take(8)) {
+      if (_plain(a.title) != want) continue;
+      final artist = _plain(a.artist);
+      if (by.isNotEmpty && !by.any(artist.contains)) continue;
+      ref.keepAlive();
+      return a;
+    }
+    ref.keepAlive();
+    return null;
+  } catch (_) {
+    return null; // no album pill is fine
+  }
 });
 
 const _kSavedAlbums = 'noor_saved_albums';
