@@ -242,7 +242,10 @@ void main() {
       expect(part, all.sublist(300000, 300010));
 
       await song.download!.completed;
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      // Saving finishes just after; give a slow machine up to 5 seconds.
+      for (var i = 0; i < 100 && !cache.contains(id); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
       expect(cache.contains(id), isTrue);
       expect(cache.kbpsOf(id), 160);
     });
