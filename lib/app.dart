@@ -199,6 +199,11 @@ class NebulaApp extends ConsumerWidget {
         scaffoldBackgroundColor: t.bg,
         canvasColor: t.bg,
         splashFactory: NoSplash.splashFactory,
+        // Back, everywhere: Android's predictive back. The page shrinks into
+        // a rounded card while the system's arrow pill follows the finger.
+        pageTransitionsTheme: const PageTransitionsTheme(builders: {
+          TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+        }),
         highlightColor: Colors.transparent,
         textTheme:
             ThemeData(brightness: t.isDark ? Brightness.dark : Brightness.light)

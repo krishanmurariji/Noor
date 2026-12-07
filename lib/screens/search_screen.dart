@@ -15,6 +15,7 @@ import '../widgets/search_filter_menu.dart';
 import '../widgets/search_suggestions.dart';
 import '../widgets/song_row.dart';
 import 'mini_player.dart';
+import 'singer_screen.dart';
 import '../theme/noor_search_button.dart';
 
 /// What sits under the search bar on Home: the Best match / Official only
@@ -146,14 +147,17 @@ class SearchPanel extends ConsumerWidget {
             ),
           );
         }
-        return _Results(songs: visible);
+        return _Results(songs: visible, query: search.query);
     }
   }
 }
 
 class _Results extends ConsumerWidget {
-  const _Results({required this.songs});
+  const _Results({required this.songs, this.query = ''});
   final List<Song> songs;
+
+  /// What was searched: a clear singer's name puts their card on top.
+  final String query;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -173,9 +177,10 @@ class _Results extends ConsumerWidget {
           bottom: 120 + MediaQuery.viewInsetsOf(context).bottom),
       physics: const BouncingScrollPhysics(),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      itemCount: songs.length,
+      itemCount: songs.length + 1,
       itemBuilder: (context, i) {
-        final s = songs[i];
+        if (i == 0) return SingerSearchCard(query: query);
+        final s = songs[i - 1];
         final targetId = ps.pendingSong?.videoId ?? ps.song?.videoId;
         final isCurrent = s.videoId == targetId;
         return NoorSongRow(
@@ -209,19 +214,23 @@ class _Results extends ConsumerWidget {
 /// Search as a page of its own, opened from the player's Search button, so
 /// back (or Cancel) returns to the player rather than to Home.
 class SearchPage extends ConsumerStatefulWidget {
-  const SearchPage({super.key});
+  const SearchPage({super.key, this.initialQuery});
+
+  /// Shown in the box (its search already started by the caller).
+  final String? initialQuery;
 
   @override
   ConsumerState<SearchPage> createState() => _SearchPageState();
 }
 
 class _SearchPageState extends ConsumerState<SearchPage> {
-  final _query = TextEditingController();
+  late final _query = TextEditingController(text: widget.initialQuery);
   final _focus = FocusNode();
 
   @override
   void initState() {
     super.initState();
+    if (widget.initialQuery != null) return;
     Future.delayed(const Duration(milliseconds: 300), () {
       if (mounted) _focus.requestFocus();
     });
