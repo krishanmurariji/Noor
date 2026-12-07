@@ -268,4 +268,22 @@ void main() {
       expect(find.text('No song available'), findsOneWidget);
     });
   });
+
+  group('NoorLinedLabel', () {
+    for (final label in [
+      'My History',
+      'Sound',
+      'A really long playlist name that has to shorten with dots'
+    ]) {
+      testWidgets('"$label" sits in the middle of the screen', (t) async {
+        await t.pumpWidget(MaterialApp(
+            home: Scaffold(
+                body: SizedBox(width: 400, child: NoorLinedLabel(label)))));
+        final text = t.getRect(find.text(label));
+        final row = t.getRect(find.byType(NoorLinedLabel));
+        expect(text.center.dx, closeTo(row.center.dx, 0.5));
+        expect(t.takeException(), isNull);
+      });
+    }
+  });
 }
