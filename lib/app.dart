@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'widgets/room_capsule.dart' show RoomZoom;
 import 'widgets/noor_toast.dart';
 import 'widgets/offline_pill.dart';
 import 'widgets/buds_popup.dart';
@@ -192,8 +193,8 @@ class NebulaApp extends ConsumerWidget {
       title: 'Noor',
       scaffoldMessengerKey: _messengerKey,
       navigatorKey: _navigatorKey,
-      builder: (context, child) =>
-          ResponsiveFrame(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => ResponsiveFrame(
+          child: RoomZoom(child: child ?? const SizedBox.shrink())),
       debugShowCheckedModeBanner: false,
       themeMode: themeMode,
       theme: _light(),

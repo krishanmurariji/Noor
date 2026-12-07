@@ -367,18 +367,31 @@ class _RoomPillState extends ConsumerState<RoomPill> {
 
     // Everyone but the star (who is on the right).
     final left = _Faces(members: others, away: s.away, me: me);
-    final pill = _frame(
-      Row(children: [
-        left,
-        const Spacer(),
-        _starName(room, me),
-        const SizedBox(width: 10),
-      ]),
-      onTap: () => showRoomSheet(context),
-    );
-
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth;
+      // Swiped right, only the pill's left edge shows: a sync mark there
+      // (centred in what's left in view) instead of one person's initial.
+      final peek = w * 0.1;
+      final pill = _frame(
+        Row(children: [
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            transitionBuilder: (c, a) => ScaleTransition(
+                scale: a, child: FadeTransition(opacity: a, child: c)),
+            child: _reveal
+                ? Transform.translate(
+                    key: const ValueKey('room-pill-sync'),
+                    offset: Offset(peek / 2 - 14 - 15, 0),
+                    child: _SyncMark(color: NoorTheme.of(context).ac))
+                : KeyedSubtree(
+                    key: const ValueKey('room-pill-faces'), child: left),
+          ),
+          const Spacer(),
+          _starName(room, me),
+          const SizedBox(width: 10),
+        ]),
+        onTap: () => showRoomSheet(context),
+      );
       return SizedBox(
         height: RoomPill.height + 8,
         child: Stack(clipBehavior: Clip.none, children: [
@@ -613,6 +626,118 @@ class RoomAvatar extends StatelessWidget {
               color: Colors.white,
               fontSize: size * 0.42,
               fontWeight: FontWeight.w700)),
+    );
+  }
+}
+
+/// The sync mark on the swiped-away pill: two arrows chasing each other,
+/// turning once when it appears.
+class _SyncMark extends StatelessWidget {
+  const _SyncMark({required this.color});
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'Listening in sync',
+        child: Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: color, width: 1.2)),
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: -0.5, end: 0),
+            duration: const Duration(milliseconds: 600),
+            curve: Curves.easeOutCubic,
+            builder: (_, v, child) =>
+                Transform.rotate(angle: v * 6.283, child: child),
+            child: Icon(Icons.sync_rounded, size: 18, color: color),
+          ),
+        ),
+      );
+}
+
+/// The whole app breathes out when the room's company changes: someone
+/// joins, leaves or is removed, or this phone joins or leaves a room. The
+/// app shrinks into a rounded card for a moment and springs back.
+///
+/// Only changes in who else is here count, so this phone getting its own
+/// (empty) room at start does nothing. Off when the system asks for less
+/// motion.
+class RoomZoom extends ConsumerStatefulWidget {
+  const RoomZoom({super.key, required this.child});
+  final Widget child;
+
+  static const duration = Duration(milliseconds: 720);
+
+  @override
+  ConsumerState<RoomZoom> createState() => _RoomZoomState();
+}
+
+class _RoomZoomState extends ConsumerState<RoomZoom>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: RoomZoom.duration);
+  late final Animation<double> _t = TweenSequence<double>([
+    TweenSequenceItem(
+        tween: Tween(begin: 0.0, end: 1.0)
+            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 35),
+    TweenSequenceItem(
+        tween: Tween(begin: 1.0, end: 0.0)
+            .chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 65),
+  ]).animate(_c);
+
+  /// Everyone in the room but this phone; empty when alone or not in one.
+  static Set<String> company(RoomState s, String me) {
+    final room = s.room;
+    if (!s.inRoom || room == null) return const {};
+    return {
+      for (final m in room.members)
+        if (m.uid != me) m.uid
+    };
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<RoomState>(roomProvider, (prev, next) {
+      final me = ref.read(roomProvider.notifier).uid;
+      final was = prev == null ? const <String>{} : company(prev, me);
+      final now = company(next, me);
+      if (was.length == now.length && was.containsAll(now)) return;
+      if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) return;
+      _c.forward(from: 0);
+    });
+    final bg = NoorTheme.of(context).isDark
+        ? const Color(0xFF000000)
+        : const Color(0xFF1F1914);
+    return AnimatedBuilder(
+      animation: _t,
+      child: widget.child,
+      builder: (context, child) {
+        // The same widgets at rest and while moving, so nothing in the
+        // app is rebuilt from scratch when it starts.
+        final v = _t.value;
+        final moving = v > 0.001;
+        return ColoredBox(
+          color: moving ? bg : const Color(0x00000000),
+          child: Transform.scale(
+            key: const ValueKey('room-zoom'),
+            scale: 1 - 0.08 * v,
+            child: ClipRRect(
+                clipBehavior: moving ? Clip.antiAlias : Clip.none,
+                borderRadius: BorderRadius.circular(32 * v.clamp(0, 1)),
+                child: child),
+          ),
+        );
+      },
     );
   }
 }

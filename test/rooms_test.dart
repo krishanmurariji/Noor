@@ -516,6 +516,7 @@ void main() {
           ],
           child: MaterialApp(
             theme: ThemeData(brightness: Brightness.light),
+            builder: (context, child) => RoomZoom(child: child!),
             home: Builder(
               builder: (context) => Scaffold(
                 backgroundColor: NoorTheme.light.bg,
@@ -596,7 +597,18 @@ void main() {
             {'name': 'Rohan', 'at': 9e12, 'seen': 9e15});
         await _settle();
       });
-      await tester.pump(const Duration(milliseconds: 400));
+      // Someone came in: the whole app breathes out and back.
+      double zoom() => tester
+          .widget<Transform>(find.byKey(const ValueKey('room-zoom')))
+          .transform
+          .storage[0]; // the x scale
+      expect(zoom(), 1.0);
+      await tester.pump(); // the room news arrives
+      await tester.pump(); // the pulse starts
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(zoom(), lessThan(0.95));
+      await tester.pump(const Duration(milliseconds: 800));
+      expect(zoom(), closeTo(1.0, 0.001));
       expect(find.text(code), findsNothing);
       expect(find.text('R'), findsOneWidget);
       expect(find.text('Aanya'), findsOneWidget); // ★ Aanya on the right
@@ -608,12 +620,23 @@ void main() {
       final everyone = find.byKey(const ValueKey('room-everyone'));
       expect(find.descendant(of: everyone, matching: find.text('A')),
           findsNothing);
+      // What is left of the pill shows a sync mark, not someone's initial,
+      // inside the part still on screen.
+      expect(find.text('R'), findsOneWidget); // only the circle behind
+      final sync = find.byKey(const ValueKey('room-pill-sync'));
+      expect(sync, findsOneWidget);
+      final pill = tester.getRect(find.byKey(const ValueKey('room-pill')));
+      final box = tester.getRect(find.byType(RoomPill));
+      expect(tester.getRect(sync).left, greaterThanOrEqualTo(pill.left));
+      expect(tester.getRect(sync).right, lessThanOrEqualTo(box.right));
       await tester.tap(find.descendant(of: everyone, matching: find.text('R')));
       await tester.pumpAndSettle();
       expect(find.text('Rohan'), findsOneWidget);
       await tester.fling(everyone, const Offset(-300, 0), 1000);
       await tester.pumpAndSettle();
       expect(everyone, findsNothing);
+      expect(sync, findsNothing);
+      expect(find.text('R'), findsOneWidget); // back on the pill
 
       // The panel: the name pill renames (ten letters at most)…
       await tester.tap(find.byKey(const ValueKey('room-pill')));
@@ -661,8 +684,7 @@ void main() {
       });
     });
 
-    testWidgets(
-        'a listener sees their own name in the panel and can change it',
+    testWidgets('a listener sees their own name in the panel and can change it',
         (tester) async {
       final db = MemoryRoomDb();
       await MemoryRoomStore(db, 'x').write('rooms/STAR42', {
@@ -680,9 +702,7 @@ void main() {
       await tester.pumpAndSettle();
       // Their own name, with edit and leave on the right.
       expect(
-          tester
-              .widget<Text>(find.byKey(const ValueKey('room-my-name')))
-              .data,
+          tester.widget<Text>(find.byKey(const ValueKey('room-my-name'))).data,
           'Rohan');
       expect(find.byKey(const ValueKey('room-leave')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('room-rename-edit')));
@@ -703,9 +723,7 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(
-          tester
-              .widget<Text>(find.byKey(const ValueKey('room-my-name')))
-              .data,
+          tester.widget<Text>(find.byKey(const ValueKey('room-my-name'))).data,
           'Rohan K');
       final members =
           ((db.tree.value as Map)['rooms']['STAR42'] as Map)['members'] as Map;
