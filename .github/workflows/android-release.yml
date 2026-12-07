@@ -14,7 +14,8 @@ on:
     tags: ["v*"]
     # The website alone is not a new version of the app (phones would
     # otherwise update to an identical build).
-    paths-ignore: ["website/**", ".github/workflows/pages.yml"]
+    paths-ignore: ["website/**", ".github/workflows/pages.yml", "tool/probes/**",
+                   ".github/workflows/artist-probe.yml"]
   workflow_dispatch:
 
 permissions:
