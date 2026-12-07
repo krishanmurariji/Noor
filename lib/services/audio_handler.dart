@@ -8,7 +8,8 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
-import 'package:flutter/foundation.dart' show ValueNotifier;
+import 'package:flutter/widgets.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
@@ -186,6 +187,11 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
     if (DateTime.now().isBefore(_upgradesPausedUntil)) return;
     if (_runner.isBusy || _acquirer.isBusy) return;
     if (_resolver.globalCooldownSeconds > 0 || _waitTok != null) return;
+    // Only while Noor is on screen: a better copy is a whole download (and
+    // YouTube's puzzle solved in a web view), not worth the battery while
+    // the phone is in a pocket.
+    final life = WidgetsBinding.instance.lifecycleState;
+    if (life != null && life != AppLifecycleState.resumed) return;
     final net = await _networkState();
     if (!net.wifi) return;
 
@@ -393,6 +399,11 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
           !_runner.isBusy &&
           _completedTok != _tok) {
         _completedTok = _tok;
+        if (following) {
+          // In a room the star decides what comes next.
+          nlog('[N] song ended: waiting for the star');
+          return;
+        }
         skipToNext();
       }
     });
@@ -492,6 +503,8 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> playFromSearch(String query,
       [Map<String, dynamic>? extras]) async {
+    // From other apps and links: a search, never more.
+    if (query.length > 200) query = query.substring(0, 200);
     nlog('[N] voice: "$query"');
     final r = await _voice.resolve(query);
     if (r == null) {
@@ -588,9 +601,13 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
     _acquirer.cancelAll();
     _current = song;
 
+    // Still "playing" while the next song loads: telling Android "not
+    // playing" takes away the music notification's protection, and in the
+    // background it can't come back, so Android treats Noor like any other
+    // background app and closes it (EXCESSIVE CPU).
     playbackState.add(playbackState.value.copyWith(
         processingState: AudioProcessingState.loading,
-        playing: false,
+        playing: true,
         queueIndex: _idx));
     mediaItem.add(MediaItem(
       id: song.videoId,
@@ -823,7 +840,7 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
     _consecutiveFailures++;
     final canSkip =
         _queue.length > 1 && _consecutiveFailures < min(_queue.length, 5);
-    if (canSkip && _advance(forced: true)) {
+    if (canSkip && !following && _advance(forced: true)) {
       _notices.add('Skipped "${song.title}" — unavailable');
       _midPlayRetries = 0;
       _requestLoad(_queue[_idx]);
@@ -1073,6 +1090,42 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
     _publishQueue();
   }
 
+  /// Listening in a room: the star picks every song, so this phone never
+  /// moves on by itself (a song ending, or failing, just waits).
+  bool following = false;
+
+  /// While following: what plays after this song in the room, so the next
+  /// one downloads ahead like any queue.
+  void followQueue(List<Song> upcoming) {
+    final cur = _current;
+    if (cur == null) return;
+    final next = [cur, ...upcoming.where((s) => s != cur && !s.isLocal)];
+    if (next.length == _queue.length &&
+        Iterable.generate(next.length).every((i) => next[i] == _queue[i])) {
+      return;
+    }
+    _queue = next;
+    _idx = 0;
+    _publishQueue();
+    _scheduleNextPrefetch(_tok);
+  }
+
+  /// Plays [song] after the current one (a room request accepted).
+  void insertNext(Song song) {
+    _queue.remove(song);
+    final current = _current;
+    if (current != null) _idx = max(0, _queue.indexOf(current));
+    _queue.insert(_queue.isEmpty ? 0 : _idx + 1, song);
+    _publishQueue();
+  }
+
+  /// Adds [song] at the end of what plays.
+  void append(Song song) {
+    if (_queue.contains(song)) return;
+    _queue.add(song);
+    _publishQueue();
+  }
+
   void reorderQueue(int oldIndex, int newIndex) {
     if (oldIndex < 0 || oldIndex >= _queue.length) return;
     final current = _current;
@@ -1125,8 +1178,11 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
 
   void _broadcast(PlaybackEvent e) {
     final switching = _switching;
-    final playing = !switching && _player.playing;
-    playbackState.add(playbackState.value.copyWith(
+    // Loading the next song counts as playing (see _requestLoad); waiting
+    // for YouTube doesn't.
+    final playing =
+        switching ? !isWaitingForYoutube : _player.playing;
+    final next = playbackState.value.copyWith(
       controls: [
         MediaControl.skipToPrevious,
         if (playing) MediaControl.pause else MediaControl.play,
@@ -1160,7 +1216,32 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
       bufferedPosition: _player.bufferedPosition,
       speed: _player.speed,
       queueIndex: _idx,
-    ));
+    );
+    if (sameForControls(playbackState.value, next)) return;
+    playbackState.add(next);
+  }
+
+  /// The player reports every half second while playing (its buffer grew).
+  /// Android's media controls work out the position by themselves, so
+  /// only real changes go to them: fewer wake-ups for the whole app.
+  @visibleForTesting
+  static bool sameForControls(PlaybackState was, PlaybackState now) {
+    if (was.playing != now.playing ||
+        was.processingState != now.processingState ||
+        was.queueIndex != now.queueIndex ||
+        was.speed != now.speed ||
+        was.controls.length != now.controls.length) {
+      return false;
+    }
+    for (var i = 0; i < was.controls.length; i++) {
+      if (was.controls[i].action != now.controls[i].action) return false;
+    }
+    // Where the controls think the song is vs where it is (a seek, a stall).
+    final drift = (was.position - now.updatePosition).inMilliseconds.abs();
+    if (drift > 1000) return false;
+    final buffered =
+        (was.bufferedPosition - now.bufferedPosition).inMilliseconds.abs();
+    return buffered < 10000;
   }
 
   @override

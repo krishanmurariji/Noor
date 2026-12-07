@@ -9,9 +9,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'app_version.dart';
 import 'providers/library_provider.dart';
 import 'theme/noor_palette.dart';
 import 'services/app_log.dart';
+import 'services/exit_reasons.dart';
+import 'services/cpu_watch.dart';
+import 'package:path_provider/path_provider.dart';
 import 'services/audio_handler.dart';
 import 'services/launch_requests.dart';
 
@@ -57,6 +61,15 @@ Future<void> main() async {
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.dark,
   ));
+
+  // The log lives on the phone too, so it survives Noor closing; then why
+  // Noor closed last time goes into it.
+  try {
+    await AppLog.instance.persistTo(await getApplicationSupportDirectory());
+  } catch (_) {}
+  nlog('[N] Noor ${AppVersion.label} started');
+  unawaited(logPastExits());
+  unawaited(CpuWatch.instance.start());
 
   unawaited(_removeLegacyApiKey());
   runApp(const _Bootstrap());

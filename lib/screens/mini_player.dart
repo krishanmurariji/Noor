@@ -294,24 +294,30 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer>
                           ),
                         ),
                         Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 250),
-                                child: Text(song.title,
-                                    key: ValueKey(song.videoId),
+                          // The card has a fixed height: the phone's text size
+                          // counts up to 1.5x here, so it always fits.
+                          child: MediaQuery.withClampedTextScaling(
+                            maxScaleFactor: 1.5,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 250),
+                                  child: Text(song.title,
+                                      key: ValueKey(song.videoId),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style:
+                                          noorSongTitleStyle(t.ac, size: 19)),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(subtitle,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: noorSongTitleStyle(t.ac, size: 19)),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(subtitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: noorArtistStyle(t.mute)),
-                            ],
+                                    style: noorArtistStyle(t.mute)),
+                              ],
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),

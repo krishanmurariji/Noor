@@ -73,6 +73,8 @@ UpdateInfo? newestStableUpdate(Object? releases, int currentBuild) {
       continue;
     }
     final sha = RegExp(r'SHA-256: `([0-9a-f]{64})`').firstMatch(body)?.group(1);
+    // No checksum, no install: the download must match what was published.
+    if (sha == null) continue;
     if (best == null || build > best.build) {
       best = UpdateInfo(build: build, apkUrl: uri, size: size, sha256: sha);
     }
@@ -273,7 +275,7 @@ class Updater extends StateNotifier<UpdateState> {
       sink = null;
       hasher.close();
       final hash = digest.events.single.toString();
-      if (got != info.size || (info.sha256 != null && hash != info.sha256)) {
+      if (got != info.size || hash != info.sha256) {
         await file.delete().catchError((_) => file);
         throw StateError('the download does not match the release');
       }

@@ -90,31 +90,39 @@ class _NoorPlayPauseButtonState extends State<NoorPlayPauseButton>
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
-        child: SizedBox(
-          width: s,
-          height: s,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Container(
-                decoration: BoxDecoration(shape: BoxShape.circle, color: t.bg),
+        // At least 48 dp to touch (Android's guide), however small it looks.
+        child: SizedBox.square(
+          dimension: s < 48 ? 48 : s,
+          child: Center(
+            child: SizedBox(
+              width: s,
+              height: s,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    decoration:
+                        BoxDecoration(shape: BoxShape.circle, color: t.bg),
+                  ),
+                  AnimatedBuilder(
+                    animation: _turn,
+                    builder: (_, __) => CustomPaint(
+                      size: Size(s, s),
+                      painter:
+                          NoorGapRingPainter(color: t.ac, turn: _turn.value),
+                    ),
+                  ),
+                  AnimatedBuilder(
+                    animation: _c,
+                    builder: (_, __) => CustomPaint(
+                      size: Size(s, s),
+                      painter: _BarsPainter(
+                          Curves.easeInOut.transform(_c.value), t.ac),
+                    ),
+                  ),
+                ],
               ),
-              AnimatedBuilder(
-                animation: _turn,
-                builder: (_, __) => CustomPaint(
-                  size: Size(s, s),
-                  painter: NoorGapRingPainter(color: t.ac, turn: _turn.value),
-                ),
-              ),
-              AnimatedBuilder(
-                animation: _c,
-                builder: (_, __) => CustomPaint(
-                  size: Size(s, s),
-                  painter:
-                      _BarsPainter(Curves.easeInOut.transform(_c.value), t.ac),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

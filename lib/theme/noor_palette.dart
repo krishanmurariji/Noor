@@ -42,8 +42,9 @@ class NoorTheme {
   /// Main text (the accent itself).
   Color get text => ac;
 
-  /// Secondary text.
-  Color get mute => Color.lerp(bg, ac, 0.62)!;
+  /// Secondary text: as light as it can be while still readable (WCAG
+  /// contrast 4.5 against [bg]; test/accessibility_test.dart checks it).
+  Color get mute => Color.lerp(bg, ac, isDark ? 0.70 : 0.85)!;
 
   /// Outline strength levels.
   Color get soft => ac.withOpacity(0.45);

@@ -4,7 +4,6 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../models/song.dart';
 import '../services/song_details.dart';
@@ -17,8 +16,7 @@ import '../theme/noor_song_card.dart';
 ///
 /// The page dims and softly blurs; the panel drops in like a record sleeve
 /// pulled from a shelf. Once it lands, the record slides half out of its
-/// sleeve and starts to turn, and the notes below come in one after
-/// another. Swipe it back up (it follows the finger), tap outside, or tap
+/// sleeve and starts to turn, and its numbers come in under it. Swipe it back up (it follows the finger), tap outside, or tap
 /// the handle to put it away.
 Future<void> showSongInfo(BuildContext context, Song song,
     {VoidCallback? onAddToPlaylist}) {
@@ -81,7 +79,6 @@ class _SongInfoSheetState extends ConsumerState<SongInfoSheet>
 
   /// How far the panel has been pulled back up by the finger (px).
   double _pull = 0;
-  bool _readMore = false;
 
   @override
   void dispose() {
@@ -90,6 +87,36 @@ class _SongInfoSheetState extends ConsumerState<SongInfoSheet>
   }
 
   void _close() => Navigator.of(context).maybePop();
+
+  /// How far the finger has pulled past the end of the details.
+  double _over = 0;
+  bool _closing = false;
+
+  bool _onScroll(ScrollNotification n) {
+    if (_closing) return false;
+    final m = n.metrics;
+    if (n is ScrollUpdateNotification && n.dragDetails != null) {
+      _over = math.max(0, m.pixels - m.maxScrollExtent);
+      if (_over > 70) {
+        _closing = true;
+        _close();
+      }
+    } else if (n is OverscrollNotification && n.dragDetails != null) {
+      _over += n.overscroll.clamp(0, double.infinity);
+      if (_over > 70) {
+        _closing = true;
+        _close();
+      }
+    } else if (n is ScrollEndNotification) {
+      final v = n.dragDetails?.primaryVelocity ?? 0;
+      if (v < -700 && m.pixels >= m.maxScrollExtent - 1) {
+        _closing = true;
+        _close();
+      }
+      _over = 0;
+    }
+    return false;
+  }
 
   /// 0→1 over [a, b] of the opening (the animation's own 0–1).
   double _step(double a, double b, [Curve curve = Curves.easeOutCubic]) {
@@ -185,7 +212,14 @@ class _SongInfoSheetState extends ConsumerState<SongInfoSheet>
                         ),
                       ),
                     ),
-                    _content(context, t, song, details, d, mq, sleeve, record),
+                    // The details scroll, so they take vertical swipes:
+                    // swiping up past their end (or when they fit) closes
+                    // the panel, the same as swiping up anywhere else.
+                    NotificationListener<ScrollNotification>(
+                      onNotification: _onScroll,
+                      child: _content(
+                          context, t, song, details, d, mq, sleeve, record),
+                    ),
                   ]),
                 ),
               ),
@@ -215,8 +249,6 @@ class _SongInfoSheetState extends ConsumerState<SongInfoSheet>
       if (d?.duration != null && d!.duration! > Duration.zero)
         (SongDetails.clock(d.duration!), 'length'),
     ];
-    final credits = d?.credits ?? const <(String, String)>[];
-    final about = d?.description.trim() ?? '';
 
     return ListView(
       shrinkWrap: true,
@@ -364,106 +396,7 @@ class _SongInfoSheetState extends ConsumerState<SongInfoSheet>
                 ],
               ])),
 
-        // ── Liner notes: who made it ───────────────────────────────────
-        if (credits.isNotEmpty || (d?.hasMusicTags ?? false)) ...[
-          const SizedBox(height: 22),
-          _enter(0.62, const _Heading('Liner notes')),
-          const SizedBox(height: 4),
-          for (final (label, value) in [
-            ...credits,
-            if (d?.albumName != null && !credits.any((c) => c.$1 == 'Album'))
-              ('Album', d!.albumName!),
-          ])
-            _enter(0.66, _Credit(label: label, value: value)),
-        ],
-
-        // ── Tags ───────────────────────────────────────────────────────
-        if ((d?.keywords ?? const []).isNotEmpty) ...[
-          const SizedBox(height: 18),
-          _enter(
-              0.7,
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final k in d!.keywords.take(8))
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: t.wash,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text('#${k.replaceAll(' ', '')}',
-                        style: TextStyle(
-                            color: t.mute,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600)),
-                  ),
-              ])),
-        ],
-
-        // ── About ──────────────────────────────────────────────────────
-        if (about.isNotEmpty) ...[
-          const SizedBox(height: 22),
-          _enter(0.72, const _Heading('About')),
-          const SizedBox(height: 6),
-          _enter(
-              0.74,
-              GestureDetector(
-                onTap: () => setState(() => _readMore = !_readMore),
-                child: AnimatedSize(
-                  duration: const Duration(milliseconds: 260),
-                  curve: Curves.easeOutCubic,
-                  alignment: Alignment.topCenter,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(about,
-                          maxLines: _readMore ? 40 : 4,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              color: t.ac, fontSize: 13, height: 1.45)),
-                      const SizedBox(height: 4),
-                      Text(_readMore ? 'Less' : 'More',
-                          style: TextStyle(
-                              color: t.mute,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700)),
-                    ],
-                  ),
-                ),
-              )),
-        ],
-
-        // ── What to do with it ─────────────────────────────────────────
-        const SizedBox(height: 22),
-        _enter(
-            0.78,
-            Row(children: [
-              if (widget.onAddToPlaylist != null)
-                Expanded(
-                  child: _Action(
-                    icon: Icons.playlist_add_rounded,
-                    label: 'Add to playlist',
-                    filled: true,
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      widget.onAddToPlaylist!();
-                    },
-                  ),
-                ),
-              if (widget.onAddToPlaylist != null && !song.isLocal)
-                const SizedBox(width: 10),
-              if (!song.isLocal)
-                Expanded(
-                  child: _Action(
-                    icon: Icons.open_in_new_rounded,
-                    label: 'YouTube',
-                    onTap: () => launchUrl(
-                        Uri.parse(
-                            'https://www.youtube.com/watch?v=${song.videoId}'),
-                        mode: LaunchMode.externalApplication),
-                  ),
-                ),
-            ])),
+        const SizedBox(height: 10),
 
         // ── Handle: tap, or swipe up anywhere, to close ────────────────
         GestureDetector(
@@ -485,25 +418,6 @@ class _SongInfoSheetState extends ConsumerState<SongInfoSheet>
         ),
       ],
     );
-  }
-}
-
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-  final String text;
-  @override
-  Widget build(BuildContext context) {
-    final t = NoorTheme.of(context);
-    return Row(children: [
-      Text(text.toUpperCase(),
-          style: TextStyle(
-              color: t.mute,
-              fontSize: 11,
-              letterSpacing: 2.2,
-              fontWeight: FontWeight.w800)),
-      const SizedBox(width: 10),
-      Expanded(child: Container(height: 0.8, color: t.faint)),
-    ]);
   }
 }
 
@@ -542,105 +456,6 @@ class _Stat extends StatelessWidget {
                     fontWeight: FontWeight.w600)),
           ]),
         ),
-      ),
-    );
-  }
-}
-
-/// "Singer ........ Arijit Singh": a role and a name joined by dots, like
-/// the credits on the back of a record.
-class _Credit extends StatelessWidget {
-  const _Credit({required this.label, required this.value});
-  final String label, value;
-  @override
-  Widget build(BuildContext context) {
-    final t = NoorTheme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Text(label.toUpperCase(),
-              style: TextStyle(
-                  color: const Color(0xFFB8893F),
-                  fontSize: 11.5,
-                  letterSpacing: 1.4,
-                  fontWeight: FontWeight.w800)),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-              child: CustomPaint(
-                  size: const Size(double.infinity, 2), painter: _Dots(t.soft)),
-            ),
-          ),
-          Flexible(
-            flex: 3,
-            child: Text(value,
-                textAlign: TextAlign.right,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    color: t.ac, fontSize: 14.5, fontWeight: FontWeight.w700)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Dots extends CustomPainter {
-  _Dots(this.color);
-  final Color color;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()..color = color;
-    for (var x = 0.0; x < size.width; x += 5) {
-      canvas.drawCircle(Offset(x, size.height / 2), 0.9, p);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Dots old) => old.color != color;
-}
-
-class _Action extends StatelessWidget {
-  const _Action(
-      {required this.icon,
-      required this.label,
-      required this.onTap,
-      this.filled = false});
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool filled;
-  @override
-  Widget build(BuildContext context) {
-    final t = NoorTheme.of(context);
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap();
-      },
-      child: Container(
-        height: 46,
-        decoration: BoxDecoration(
-          color: filled ? t.ac : Colors.transparent,
-          borderRadius: BorderRadius.circular(23),
-          border: Border.all(color: t.ac, width: 1),
-        ),
-        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(icon, size: 18, color: filled ? t.onAc : t.ac),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    color: filled ? t.onAc : t.ac,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13.5)),
-          ),
-        ]),
       ),
     );
   }

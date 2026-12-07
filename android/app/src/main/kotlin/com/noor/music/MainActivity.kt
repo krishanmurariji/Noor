@@ -44,6 +44,10 @@ import java.util.concurrent.Executors
  * plugin's activity, or the channel above never exists.
  */
 class MainActivity : AudioServiceActivity() {
+    companion object {
+        @Volatile private var crashesKept = false
+    }
+
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
@@ -56,13 +60,14 @@ class MainActivity : AudioServiceActivity() {
     private fun playRequestOf(intent: Intent?): String? {
         if (intent == null) return null
         if (intent.action == MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) {
-            return intent.getStringExtra(SearchManager.QUERY) ?: ""
+            return (intent.getStringExtra(SearchManager.QUERY) ?: "").take(200)
         }
         val data = intent.data ?: return null
         if (data.scheme != "noor") return null
         return when (data.host) {
             "resume" -> ""
-            "play" -> data.getQueryParameter("q") ?: ""
+            // Any web page can open a noor:// link: keep it to a search.
+            "play" -> (data.getQueryParameter("q") ?: "").take(200)
             else -> null
         }
     }
@@ -85,9 +90,106 @@ class MainActivity : AudioServiceActivity() {
     private var askedOnReturn = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        keepCrashes()
         pendingPlay = playRequestOf(intent)
         openedBy = describe(intent)
         super.onCreate(savedInstanceState)
+    }
+
+    /// A crash in Noor's own Android code is written down before the app
+    /// goes, so the next start can show it in the Playback Log.
+    /// The update install Noor started (its status broadcast must match).
+    @Volatile private var installSession = -1
+
+    /// Whether [intent] opens a screen of Android itself (the package
+    /// installer's confirmation), not another app's or Noor's own.
+    private fun isSystemScreen(intent: Intent): Boolean = try {
+        val info = intent.resolveActivityInfo(packageManager, 0)
+        info != null && info.exported && info.packageName != packageName &&
+            (info.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+    } catch (ignored: Throwable) { false }
+
+    private fun keepCrashes() {
+        if (crashesKept) return
+        crashesKept = true
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        val dir = filesDir
+        Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+            try {
+                val trace = android.util.Log.getStackTraceString(e)
+                File(dir, "last_crash.txt").writeText(
+                    "${java.util.Date()} on ${thread.name}: ${trace.take(6000)}")
+            } catch (ignored: Throwable) {}
+            before?.uncaughtException(thread, e)
+        }
+    }
+
+    /// Processor time Noor has used so far (ms), and each of its threads'
+    /// (clock ticks, from /proc), so a busy background can be traced to
+    /// its thread by name.
+    private fun cpuNow(): Map<String, Any?> {
+        val threads = mutableListOf<Map<String, Any?>>()
+        try {
+            File("/proc/self/task").listFiles()?.forEach { t ->
+                try {
+                    val stat = File(t, "stat").readText()
+                    val open = stat.indexOf('(')
+                    val close = stat.lastIndexOf(')')
+                    val name = stat.substring(open + 1, close)
+                    val rest = stat.substring(close + 2).split(' ')
+                    // utime and stime are fields 14 and 15 (rest starts at 3).
+                    val ticks = rest[11].toLong() + rest[12].toLong()
+                    threads.add(mapOf("id" to t.name, "name" to name, "ticks" to ticks))
+                } catch (ignored: Throwable) {}
+            }
+        } catch (ignored: Throwable) {}
+        // How Android ranks Noor now: 125 = kept alive by the music
+        // notification, 100 = on screen, higher = an ordinary background app.
+        val importance = try {
+            val info = android.app.ActivityManager.RunningAppProcessInfo()
+            android.app.ActivityManager.getMyMemoryState(info)
+            info.importance
+        } catch (ignored: Throwable) { 0 }
+        return mapOf(
+            "importance" to importance,
+            "totalMs" to android.os.Process.getElapsedCpuTime(),
+            "threads" to threads,
+        )
+    }
+
+    private fun recentExits(): List<Map<String, Any?>> {
+        if (Build.VERSION.SDK_INT < 30) return emptyList()
+        return try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            am.getHistoricalProcessExitReasons(packageName, 0, 8).map { x ->
+                val reason = when (x.reason) {
+                    android.app.ApplicationExitInfo.REASON_ANR -> "froze (not responding)"
+                    android.app.ApplicationExitInfo.REASON_CRASH -> "crashed"
+                    android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "crashed (native)"
+                    android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "closed by Android: low memory"
+                    android.app.ApplicationExitInfo.REASON_SIGNALED -> "killed by Android"
+                    android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "closed by Android: too much battery or CPU"
+                    android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "closed by you (force stop or swipe)"
+                    android.app.ApplicationExitInfo.REASON_USER_STOPPED -> "stopped by you"
+                    android.app.ApplicationExitInfo.REASON_EXIT_SELF -> "closed itself"
+                    android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "closed: something it needs stopped"
+                    android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "failed to start"
+                    android.app.ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "closed: a permission changed"
+                    android.app.ApplicationExitInfo.REASON_PACKAGE_UPDATED -> "closed for an update"
+                    else -> "closed (reason ${x.reason})"
+                }
+                mapOf(
+                    "time" to x.timestamp,
+                    "reason" to reason,
+                    "description" to x.description,
+                    "importance" to x.importance,
+                    "pssKb" to x.pss,
+                    "rssKb" to x.rss,
+                )
+            }
+        } catch (ignored: Throwable) {
+            emptyList()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -130,6 +232,38 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
         }
+        // Why Noor closed last time (Android keeps the reasons: a crash, a
+        // freeze, low memory, killed by the system…) and any crash it wrote
+        // down, for the Playback Log.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noor/exits")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "recent" -> result.success(recentExits())
+                    "cpu" -> result.success(cpuNow())
+                    "crash" -> {
+                        val f = File(filesDir, "last_crash.txt")
+                        val text = if (f.exists()) f.readText().take(4000) else null
+                        f.delete()
+                        result.success(text)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        // Rooms: the invite goes out through Android's share sheet.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noor/share")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "text") return@setMethodCallHandler result.notImplemented()
+                try {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, call.argument<String>("text") ?: "")
+                    }
+                    startActivity(Intent.createChooser(send, call.argument<String>("title")))
+                    result.success(true)
+                } catch (e: Exception) {
+                    result.success(false)
+                }
+            }
         val app = applicationContext
         // Network, for the "Auto" song quality: Wi-Fi (not metered) and
         // Android's Data Saver.
@@ -257,14 +391,24 @@ class MainActivity : AudioServiceActivity() {
         val statusAction = "${packageName}.UPDATE_STATUS"
         val statusReceiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context?, i: Intent?) {
+                // Before Android 13 any app could send this: only the install
+                // Noor started counts.
+                val session = i?.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) ?: -1
+                if (session < 0 || session != installSession) return
                 val status = i?.getIntExtra(PackageInstaller.EXTRA_STATUS, -999) ?: -999
                 val msg = i?.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
                 when (status) {
                     PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                         @Suppress("DEPRECATION")
                         val confirm = i?.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-                        if (confirm != null) {
-                            confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        if (confirm != null && isSystemScreen(confirm)) {
+                            // Never pass on access to Noor's own files.
+                            confirm.flags = (confirm.flags and
+                                (Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                 Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                 Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                                 Intent.FLAG_GRANT_PREFIX_URI_PERMISSION).inv()) or
+                                Intent.FLAG_ACTIVITY_NEW_TASK
                             try { app.startActivity(confirm) } catch (_: Exception) {}
                         }
                         updater.invokeMethod("status", mapOf("status" to "pending_user"))
@@ -307,6 +451,7 @@ class MainActivity : AudioServiceActivity() {
                                     PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
                             }
                             val id = installer.createSession(params)
+                            installSession = id
                             installer.openSession(id).use { session ->
                                 file.inputStream().use { input ->
                                     session.openWrite("noor.apk", 0, file.length()).use { out ->

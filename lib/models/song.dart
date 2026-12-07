@@ -47,10 +47,15 @@ class Song {
   /// anything on disk can be corrupted, so wrong types never throw.
   factory Song.fromMap(Map<dynamic, dynamic> m) {
     String str(Object? v, String fallback) => v is String ? v : fallback;
+    // Songs also arrive from other phones (rooms): keep titles sane.
+    String short(String v) {
+      final r = v.runes;
+      return r.length <= 200 ? v : String.fromCharCodes(r.take(200));
+    }
     return Song(
       videoId: str(m['videoId'], ''),
-      title: str(m['title'], 'Unknown'),
-      artist: str(m['artist'], ''),
+      title: short(str(m['title'], 'Unknown')),
+      artist: short(str(m['artist'], '')),
       thumbnailUrl: str(m['thumbnailUrl'], ''),
       isOfficial: m['isOfficial'] is bool ? m['isOfficial'] as bool : false,
       // Only Android media-library addresses are accepted for phone files.
