@@ -21,4 +21,6 @@ jobs:
       - run: >-
           python3 tool/probes/artist_probe.py "Arijit Singh" "Atif Aslam"
           "Taylor Swift" "AP Dhillon" "Nusrat Fateh Ali Khan" "Shreya Ghoshal"
-      - run: python3 tool/probes/artist_fixtures.py "Arijit Singh"
+      - run: >-
+          python3 tool/probes/artist_fixtures.py "Arijit Singh"
+          "Mohabbat Si Zamaana Si Sandeep Aulakh"

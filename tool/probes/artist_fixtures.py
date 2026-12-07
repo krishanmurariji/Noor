@@ -55,3 +55,9 @@ album = [b for b in walk(page, 'browseId') if b.startswith('MPREb')][0]
 dump('album', post('browse', {'browseId': album}))
 # A plain (not artist-only) search for the singer-card decision.
 dump('search_all', post('search', {'query': q}))
+# Album search (to find a song's album by name), e.g. "Mohabbat Si Zamaana Si
+# Sandeep Aulakh".
+if len(sys.argv) > 2:
+    dump('album_search',
+         post('search', {'query': sys.argv[2],
+                         'params': 'EgWKAQIYAWoKEAkQChAFEAMQBA=='}))
