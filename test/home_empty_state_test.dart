@@ -223,7 +223,7 @@ void main() {
   });
 
   testWidgets(
-      'a playlist let go over the wormhole at the top is swallowed and deleted; Undo brings it back',
+      'a playlist let go over the delete notch at the top is swallowed and deleted; Undo brings it back',
       (t) async {
     final c = await home(t);
     expect(find.text('Drag here to delete the playlist').hitTestable(),
@@ -234,11 +234,17 @@ void main() {
     final zone = find.text('Drag here to delete the playlist');
     expect(zone.hitTestable(), findsOneWidget); // faint, at the top
     expect(t.getRect(zone).top, lessThan(140));
+    // The drop hangs from the top with a real delete icon in it.
+    expect(find.byIcon(Icons.delete_outline_rounded), findsOneWidget);
+    expect(t.getRect(find.byIcon(Icons.delete_outline_rounded)).top,
+        lessThan(t.getRect(zone).top));
     await g.moveTo(t.getCenter(zone));
     await frames(t, 3);
     expect(find.text('Let go to delete'), findsOneWidget); // turned red
+    await frames(t, 6);
+    expect(find.byIcon(Icons.delete_rounded), findsOneWidget); // filled bin
     await g.up();
-    await frames(t, 12); // spirals in and vanishes
+    await frames(t, 12); // drawn up into the drop and gone
     expect(c.read(playlistProvider), isEmpty);
     // The message: a capsule at the top, with Undo.
     expect(find.text('"Road Trip" deleted'), findsOneWidget);
