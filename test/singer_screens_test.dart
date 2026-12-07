@@ -16,8 +16,12 @@ import 'package:noor/providers/singer_provider.dart';
 import 'package:noor/screens/home_screen.dart';
 import 'package:noor/screens/player_screen.dart';
 import 'package:noor/screens/singer_screen.dart';
+import 'package:noor/services/song_details.dart';
 import 'package:noor/services/ytmusic_service.dart';
+import 'package:noor/widgets/song_details_panel.dart';
+import 'package:noor/widgets/song_info_sheet.dart';
 import 'package:noor/theme/noor_artwork.dart';
+import 'package:noor/theme/noor_play_pause.dart';
 import 'package:noor/widgets/album_sleeve.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -63,7 +67,8 @@ const arijit = ArtistRef(id: 'UCDxKh1gFWeYsqePvgVzmPoQ', name: 'Arijit Singh');
 
 Future<(_Player, FakeYtMusic)> pump(WidgetTester t, Widget screen,
     {Map<String, Object> prefs = const {},
-    NebulaPlayerState player = const NebulaPlayerState()}) async {
+    NebulaPlayerState player = const NebulaPlayerState(),
+    List<Override> overrides = const []}) async {
   SharedPreferences.setMockInitialValues(prefs);
   NoorArtwork.debugImageFor = (_) => MemoryImage(_png);
   addTearDown(() => NoorArtwork.debugImageFor = null);
@@ -76,6 +81,7 @@ Future<(_Player, FakeYtMusic)> pump(WidgetTester t, Widget screen,
     overrides: [
       playerProvider.overrideWith((ref) => p),
       ytMusicProvider.overrideWithValue(YtMusicService(client: yt.client)),
+      ...overrides,
     ],
     child: MaterialApp(home: screen),
   ));
@@ -367,6 +373,126 @@ void main() {
     final broken = SavedSingersNotifier();
     await broken.loaded;
     expect(broken.state, isEmpty);
+  });
+
+  group('the singers of a song', () {
+    const song = Song(
+        videoId: 'XPDec1vxj6s',
+        title: 'Tu Mil Jaaye',
+        artist: 'T-Series',
+        thumbnailUrl: '');
+    SongDetails details({String description = 'Singer: Arijit Singh'}) =>
+        SongDetails(
+            videoId: song.videoId,
+            channel: 'T-Series',
+            description: '$description\nLyrics: Irshad Kamil',
+            views: 12400000,
+            likes: 284000,
+            published: DateTime(2023, 7));
+
+    test('names come from the credits, the music tag and Topic channels', () {
+      expect(
+          singerNamesFor(song,
+              details(description: 'Singers: Arijit Singh & Shreya Ghoshal')),
+          ['Arijit Singh', 'Shreya Ghoshal']);
+      expect(
+          singerNamesFor(
+              const Song(
+                  videoId: 'x',
+                  title: 't',
+                  artist: 'Arijit Singh - Topic',
+                  thumbnailUrl: ''),
+              null),
+          ['Arijit Singh']);
+      expect(
+          singerNamesFor(
+              song,
+              SongDetails(
+                  videoId: 'x',
+                  channel: 'T-Series',
+                  description:
+                      'Singer: A One, B Two, C Three feat. D Four, E Five',
+                  artistName: 'a one')),
+          ['A One', 'B Two', 'C Three', 'D Four']); // four at most, no repeats
+      // A label channel is not a singer.
+      expect(singerNamesFor(song, null), isEmpty);
+    });
+
+    Override detailsOf(SongDetails d) =>
+        songDetailsProvider.overrideWith((ref, id) async => d);
+
+    testWidgets('search: the open card shows the singer as a photo', (t) async {
+      await pump(
+          t,
+          Scaffold(
+              body: SingleChildScrollView(
+                  child: SongDetailsPanel(
+                      song: song, onPlayPause: () {}, onCollapse: () {}))),
+          overrides: [detailsOf(details())]);
+      final singer = find.byKey(ValueKey('song-singer-${arijit.id}'));
+      expect(singer, findsOneWidget);
+      // Views, likes and date ride on the thumbnail.
+      expect(find.text('12.4M views'), findsOneWidget);
+      expect(find.text('284K likes'), findsOneWidget);
+      expect(find.text('Jul 2023'), findsOneWidget);
+      // The singer is the photo now, not a "Singer" line; lyrics stay.
+      expect(find.text('Singer'), findsNothing);
+      expect(find.text('Irshad Kamil'), findsOneWidget);
+      // Play sits in the middle, under the name.
+      final play = t.getCenter(find.byType(NoorPlayPauseButton));
+      expect(play.dx, closeTo(411 / 2, 2));
+      expect(play.dy, greaterThan(t.getRect(find.text('Tu Mil Jaaye')).bottom));
+      await t.tap(singer);
+      await settle(t);
+      expect(find.byType(SingerScreen), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('search: no singer found keeps the Singer line', (t) async {
+      await pump(
+          t,
+          Scaffold(
+              body: SingleChildScrollView(
+                  child: SongDetailsPanel(
+                      song: song, onPlayPause: () {}, onCollapse: () {}))),
+          overrides: [
+            detailsOf(details(description: 'Singer: Nobody Known Here'))
+          ]);
+      expect(find.byKey(ValueKey('song-singer-${arijit.id}')), findsNothing);
+      expect(find.text('Nobody Known Here'), findsOneWidget);
+    });
+
+    testWidgets('player details: the record card and the singer pills',
+        (t) async {
+      await pump(
+          t,
+          Builder(
+              builder: (context) => Scaffold(
+                  body: Center(
+                      child: TextButton(
+                          onPressed: () => showSongInfo(context, song),
+                          child: const Text('open'))))),
+          overrides: [
+            detailsOf(details(
+                description: 'Singers: Arijit Singh, Nobody Known Here'))
+          ]);
+      await t.tap(find.text('open'));
+      await settle(t);
+      await settle(t);
+      // The numbers sit to the right of the sleeve and record.
+      final disc = t.getRect(find.byType(RotationTransition).last);
+      expect(t.getRect(find.text('12.4M')).left, greaterThan(disc.left));
+      expect(find.text('Jul 2023'), findsOneWidget);
+      // One pill per singer YouTube Music has a page for.
+      final pill = find.byKey(ValueKey('song-singer-${arijit.id}'));
+      expect(pill, findsOneWidget);
+      expect(t.getRect(pill).top,
+          greaterThan(t.getRect(find.text('Tu Mil Jaaye')).bottom));
+      await t.tap(pill);
+      await settle(t);
+      expect(find.byType(SingerScreen), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
   });
 
   test('back is the predictive back gesture everywhere', () {

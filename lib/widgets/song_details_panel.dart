@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/song.dart';
 import '../providers/connection_provider.dart';
+import '../providers/singer_provider.dart';
+import '../screens/singer_screen.dart' show SongSingers;
 import '../services/song_details.dart';
 import '../theme/noor_artwork.dart';
 import '../theme/noor_palette.dart';
@@ -10,8 +12,11 @@ import '../theme/noor_play_pause.dart';
 import '../theme/noor_song_card.dart';
 
 /// The part a search result shows when it is expanded: the thumbnail in
-/// full, the whole title, who uploaded it, how popular it is, and who made
-/// the song (singer, lyrics, music...) as far as YouTube's page tells.
+/// full with how popular it is along its bottom (views, likes, date) and
+/// its length at the right; the whole title and who uploaded it; the play
+/// button in the middle under them; the singers as round photos (tap one
+/// for their page); and who else made the song (lyrics, music...) as far
+/// as YouTube's page tells.
 ///
 /// Tap anywhere but the play button to fold it away again.
 class SongDetailsPanel extends ConsumerWidget {
@@ -52,14 +57,17 @@ class SongDetailsPanel extends ConsumerWidget {
     final d = details.valueOrNull;
     final offline = ref.watch(connectionProvider) == Connection.offline;
 
+    // On the thumbnail's dark bottom edge.
     Widget stat(IconData icon, String text) => Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 15, color: t.mute),
+            Icon(icon, size: 14, color: Colors.white.withOpacity(0.85)),
             const SizedBox(width: 4),
             Text(text,
-                style: TextStyle(
-                    color: t.ac, fontSize: 13, fontWeight: FontWeight.w600)),
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600)),
           ],
         );
 
@@ -130,28 +138,21 @@ class SongDetailsPanel extends ConsumerWidget {
           ),
       ];
     } else {
-      final credits = d.credits;
+      final names = singerNamesFor(song, d);
+      final found = names.isEmpty
+          ? const []
+          : ref.watch(singersNamedProvider(names.join('\n'))).valueOrNull ??
+              const [];
+      // The singers show as photos above; the rest of who made it here.
+      final credits = [
+        for (final c in d.credits)
+          if (!(c.$1 == 'Singer' && found.isNotEmpty)) c
+      ];
       body = [
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 16,
-          runSpacing: 6,
-          children: [
-            if (d.views != null)
-              stat(Icons.visibility_outlined,
-                  '${SongDetails.compactCount(d.views!)} views'),
-            if (d.likes != null)
-              stat(Icons.thumb_up_outlined,
-                  '${SongDetails.compactCount(d.likes!)} likes'),
-            if (d.published != null)
-              stat(Icons.calendar_today_outlined,
-                  SongDetails.monthYear(d.published!)),
-          ],
-        ),
         if (credits.isNotEmpty) ...[
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           for (final (label, value) in credits) credit(label, value),
-        ] else ...[
+        ] else if (found.isEmpty) ...[
           const SizedBox(height: 8),
           Text('The upload does not say who sang or wrote it.', style: note),
         ],
@@ -175,7 +176,7 @@ class SongDetailsPanel extends ConsumerWidget {
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // The thumbnail, whole and sharp.
               ClipRRect(
@@ -186,77 +187,106 @@ class SongDetailsPanel extends ConsumerWidget {
                     fit: StackFit.expand,
                     children: [
                       NoorArtwork(url: song.thumbnailUrl),
-                      if (duration != null && duration > Duration.zero)
-                        Positioned(
-                          right: 8,
-                          bottom: 8,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withOpacity(0.7),
-                              borderRadius: BorderRadius.circular(6),
+                      // Views, likes and date from the left, the
+                      // length at the right, along the bottom.
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(10, 18, 8, 8),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.black.withOpacity(0),
+                                Colors.black.withOpacity(0.72),
+                              ],
                             ),
-                            child: Text(SongDetails.clock(duration),
-                                style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600)),
                           ),
+                          child: Row(children: [
+                            Expanded(
+                              child: Wrap(
+                                spacing: 12,
+                                runSpacing: 2,
+                                children: [
+                                  if (d?.views != null)
+                                    stat(Icons.visibility_outlined,
+                                        '${SongDetails.compactCount(d!.views!)} views'),
+                                  if (d?.likes != null)
+                                    stat(Icons.thumb_up_outlined,
+                                        '${SongDetails.compactCount(d!.likes!)} likes'),
+                                  if (d?.published != null)
+                                    stat(Icons.calendar_today_outlined,
+                                        SongDetails.monthYear(d!.published!)),
+                                ],
+                              ),
+                            ),
+                            if (duration != null && duration > Duration.zero)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withOpacity(0.7),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(SongDetails.clock(duration),
+                                    style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600)),
+                              ),
+                          ]),
                         ),
+                      ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
+              Text(song.title,
+                  textAlign: TextAlign.center,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: noorSongTitleStyle(t.ac, size: 22)),
+              const SizedBox(height: 6),
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(song.title,
-                            maxLines: 4,
-                            overflow: TextOverflow.ellipsis,
-                            style: noorSongTitleStyle(t.ac, size: 22)),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Icon(Icons.smart_display_outlined,
-                                size: 16, color: t.mute),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(d?.channel ?? artist ?? song.artist,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      color: t.ac,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600)),
-                            ),
-                            if (official) ...[
-                              const SizedBox(width: 6),
-                              Icon(Icons.verified_rounded,
-                                  size: 15, color: t.ac),
-                              const SizedBox(width: 2),
-                              Text('Official',
-                                  style:
-                                      TextStyle(color: t.mute, fontSize: 12)),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
+                  Icon(Icons.smart_display_outlined, size: 16, color: t.mute),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(d?.channel ?? artist ?? song.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            color: t.ac,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600)),
                   ),
-                  const SizedBox(width: 8),
-                  NoorPlayPauseButton(
-                    playing: current && playing,
-                    loading: loading,
-                    onTap: onPlayPause,
-                  ),
+                  if (official) ...[
+                    const SizedBox(width: 6),
+                    Icon(Icons.verified_rounded, size: 15, color: t.ac),
+                    const SizedBox(width: 2),
+                    Text('Official',
+                        style: TextStyle(color: t.mute, fontSize: 12)),
+                  ],
                 ],
               ),
+              const SizedBox(height: 10),
+              // Play, in the middle under the name.
+              Center(
+                child: NoorPlayPauseButton(
+                  playing: current && playing,
+                  loading: loading,
+                  onTap: onPlayPause,
+                ),
+              ),
+              if (d != null) ...[
+                const SizedBox(height: 10),
+                Center(child: SongSingers(song: song, details: d)),
+              ],
               ...body,
             ],
           ),

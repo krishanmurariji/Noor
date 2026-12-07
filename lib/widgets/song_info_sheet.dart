@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/song.dart';
+import '../screens/singer_screen.dart' show SongSingers;
 import '../services/song_details.dart';
 import '../theme/noor_artwork.dart';
 import '../theme/noor_disc.dart';
@@ -16,7 +17,8 @@ import '../theme/noor_song_card.dart';
 ///
 /// The page dims and softly blurs; the panel drops in like a record sleeve
 /// pulled from a shelf. Once it lands, the record slides half out of its
-/// sleeve and starts to turn, and its numbers come in under it. Swipe it back up (it follows the finger), tap outside, or tap
+/// sleeve and starts to turn, with the song's numbers beside it, and the
+/// singers (as pills that open their pages) come in under the title. Swipe it back up (it follows the finger), tap outside, or tap
 /// the handle to put it away.
 Future<void> showSongInfo(BuildContext context, Song song,
     {VoidCallback? onAddToPlaylist}) {
@@ -240,92 +242,132 @@ class _SongInfoSheetState extends ConsumerState<SongInfoSheet>
     double sleeve,
     double record,
   ) {
-    const art = 148.0;
-    final stats = <(String, String)>[
-      if (d?.views != null) (SongDetails.compactCount(d!.views!), 'views'),
-      if (d?.likes != null) (SongDetails.compactCount(d!.likes!), 'likes'),
+    // The card: sleeve and half its record on the left, the numbers on
+    // the right.
+    final art = math.min(124.0, (mq.size.width - 44 - 28) * 0.36);
+    final stats = <(IconData, String, String)>[
+      if (d?.views != null)
+        (
+          Icons.visibility_outlined,
+          SongDetails.compactCount(d!.views!),
+          'views'
+        ),
+      if (d?.likes != null)
+        (Icons.thumb_up_outlined, SongDetails.compactCount(d!.likes!), 'likes'),
       if (d?.published != null)
-        (SongDetails.monthYear(d!.published!), 'released'),
+        (
+          Icons.calendar_today_outlined,
+          SongDetails.monthYear(d!.published!),
+          'released'
+        ),
       if (d?.duration != null && d!.duration! > Duration.zero)
-        (SongDetails.clock(d.duration!), 'length'),
+        (Icons.schedule_rounded, SongDetails.clock(d.duration!), 'length'),
     ];
+    final note = TextStyle(color: t.mute, fontSize: 13, height: 1.35);
+
+    Widget numbers() {
+      if (details.isLoading) {
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(2),
+          child: LinearProgressIndicator(
+              minHeight: 2,
+              color: t.ac,
+              backgroundColor: t.ac.withOpacity(0.12)),
+        );
+      }
+      if (song.isLocal) return Text('A song on this phone', style: note);
+      if (stats.isEmpty) {
+        return Text(
+            d == null
+                ? 'More details could not be loaded right now (no connection or YouTube is busy).'
+                : 'YouTube gives no numbers for this one.',
+            style: note);
+      }
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (icon, value, label) in stats)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(children: [
+                Icon(icon, size: 15, color: t.mute),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: t.ac,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800)),
+                ),
+                const SizedBox(width: 5),
+                Text(label,
+                    style: TextStyle(
+                        color: t.mute,
+                        fontSize: 11,
+                        letterSpacing: 0.3,
+                        fontWeight: FontWeight.w600)),
+              ]),
+            ),
+        ],
+      );
+    }
 
     return ListView(
       shrinkWrap: true,
       physics: const BouncingScrollPhysics(),
       padding: EdgeInsets.fromLTRB(22, mq.padding.top + 18, 22, 0),
       children: [
-        // ── The sleeve and its record ──────────────────────────────────
-        SizedBox(
-          height: art + 8,
-          child: Stack(clipBehavior: Clip.none, children: [
-            // The record slides out to the right of the sleeve and turns.
-            Positioned(
-              left: art * 0.12 + record * art * 0.52,
-              top: 4,
-              child: Opacity(
-                opacity: record.clamp(0.0, 1.0),
-                child: RotationTransition(
-                  turns: _spin,
-                  child: NoorDisc(url: song.thumbnailUrl, size: art),
-                ),
+        // ── The card: sleeve, half a record, the numbers ────────────────
+        ClipRRect(
+          borderRadius: BorderRadius.circular(28),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: t.bg.withOpacity(0.55),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: t.faint, width: 0.8),
               ),
-            ),
-            Positioned(
-              left: 0,
-              top: 0,
-              child: Transform.scale(
-                scale: 0.86 + 0.14 * sleeve,
-                alignment: Alignment.centerLeft,
-                child: Opacity(
-                  opacity: sleeve.clamp(0.0, 1.0),
-                  child: Container(
-                    width: art,
-                    height: art,
-                    clipBehavior: Clip.antiAlias,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(18),
-                      boxShadow: [
-                        BoxShadow(
-                            color: Colors.black.withOpacity(0.3),
-                            blurRadius: 18,
-                            offset: const Offset(4, 8)),
-                      ],
+              child: Row(children: [
+                SizedBox(
+                  width: art * 1.5,
+                  height: art,
+                  child: Stack(clipBehavior: Clip.none, children: [
+                    // The record slides half out of the sleeve and turns.
+                    Positioned(
+                      left: art * 0.08 + record * art * 0.42,
+                      top: 0,
+                      child: Opacity(
+                        opacity: record.clamp(0.0, 1.0),
+                        child: RotationTransition(
+                          turns: _spin,
+                          child: NoorDisc(url: song.thumbnailUrl, size: art),
+                        ),
+                      ),
                     ),
-                    child: Stack(fit: StackFit.expand, children: [
-                      NoorArtwork(url: song.thumbnailUrl),
-                      // A sleeve's sheen and its opening edge.
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              Colors.white.withOpacity(0.18),
-                              Colors.transparent,
-                              Colors.black.withOpacity(0.12),
-                            ],
-                          ),
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      child: Transform.scale(
+                        scale: 0.86 + 0.14 * sleeve,
+                        alignment: Alignment.centerLeft,
+                        child: Opacity(
+                          opacity: sleeve.clamp(0.0, 1.0),
+                          child: _Sleeve(url: song.thumbnailUrl, size: art),
                         ),
                       ),
-                      Positioned(
-                        right: 0,
-                        top: 10,
-                        bottom: 10,
-                        width: 3,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: Colors.black.withOpacity(0.25),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
-                    ]),
-                  ),
+                    ),
+                  ]),
                 ),
-              ),
+                const SizedBox(width: 12),
+                Expanded(child: _enter(0.55, numbers())),
+              ]),
             ),
-          ]),
+          ),
         ),
         const SizedBox(height: 20),
 
@@ -364,37 +406,12 @@ class _SongInfoSheetState extends ConsumerState<SongInfoSheet>
                 Icon(Icons.verified_rounded, size: 15, color: t.ac),
               ],
             ])),
-        const SizedBox(height: 18),
 
-        // ── Loading / nothing ──────────────────────────────────────────
-        if (details.isLoading)
-          _enter(
-              0.55,
-              ClipRRect(
-                borderRadius: BorderRadius.circular(2),
-                child: LinearProgressIndicator(
-                    minHeight: 2,
-                    color: t.ac,
-                    backgroundColor: t.ac.withOpacity(0.12)),
-              ))
-        else if (!song.isLocal && d == null)
-          _enter(
-              0.55,
-              Text(
-                  'More details could not be loaded right now (no connection or YouTube is busy).',
-                  style: TextStyle(color: t.mute, fontSize: 13, height: 1.35))),
-
-        // ── The numbers, as tiles ──────────────────────────────────────
-        if (stats.isNotEmpty)
-          _enter(
-              0.55,
-              Row(children: [
-                for (var i = 0; i < stats.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(
-                      child: _Stat(value: stats[i].$1, label: stats[i].$2)),
-                ],
-              ])),
+        // ── The singers: tap one for their page ─────────────────────────
+        if (d != null) ...[
+          const SizedBox(height: 14),
+          _enter(0.6, SongSingers(song: song, details: d, pills: true)),
+        ],
 
         const SizedBox(height: 10),
 
@@ -421,42 +438,52 @@ class _SongInfoSheetState extends ConsumerState<SongInfoSheet>
   }
 }
 
-/// A number with its word under it, on frosted glass.
-class _Stat extends StatelessWidget {
-  const _Stat({required this.value, required this.label});
-  final String value, label;
+/// The record's sleeve: the artwork, with a sheen and its opening edge.
+class _Sleeve extends StatelessWidget {
+  const _Sleeve({required this.url, required this.size});
+  final String url;
+  final double size;
   @override
-  Widget build(BuildContext context) {
-    final t = NoorTheme.of(context);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-          decoration: BoxDecoration(
-            color: t.bg.withOpacity(0.55),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: t.faint, width: 0.8),
-          ),
-          child: Column(children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(value,
-                  maxLines: 1,
-                  style: TextStyle(
-                      color: t.ac, fontSize: 17, fontWeight: FontWeight.w800)),
-            ),
-            const SizedBox(height: 2),
-            Text(label,
-                style: TextStyle(
-                    color: t.mute,
-                    fontSize: 11,
-                    letterSpacing: 0.4,
-                    fontWeight: FontWeight.w600)),
-          ]),
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: [
+            BoxShadow(
+                color: Colors.black.withOpacity(0.3),
+                blurRadius: 18,
+                offset: const Offset(4, 8)),
+          ],
         ),
-      ),
-    );
-  }
+        child: Stack(fit: StackFit.expand, children: [
+          NoorArtwork(url: url),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Colors.white.withOpacity(0.18),
+                  Colors.transparent,
+                  Colors.black.withOpacity(0.12),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            right: 0,
+            top: 10,
+            bottom: 10,
+            width: 3,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.black.withOpacity(0.25),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+        ]),
+      );
 }

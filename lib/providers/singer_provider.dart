@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/song.dart';
+import '../services/song_details.dart';
 import '../services/ytmusic_service.dart';
 import 'library_provider.dart' show decodeList;
 import 'search_provider.dart' show sanitizeQuery;
@@ -67,6 +69,54 @@ Future<ArtistRef?> findSinger(YtMusicService s, String name) async {
       ? list.first
       : null;
 }
+
+/// The singers a song names, at most four, in the order given: the
+/// "Singer:" line of its description, YouTube's music tag, and an
+/// artist's own "… - Topic" channel. "A, B & C" is three singers.
+List<String> singerNamesFor(Song song, SongDetails? d) {
+  final raw = <String>[
+    if (d != null) ...[
+      if (SongDetails.parseCredits(d.description)['Singer'] case final v?) v,
+      if ((d.artistName ?? '').trim().isNotEmpty) d.artistName!,
+    ],
+    for (final c in [d?.channel ?? '', song.artist])
+      if (RegExp(r'\s-\s*topic$', caseSensitive: false).hasMatch(c))
+        c.replaceAll(RegExp(r'\s*-\s*topic$', caseSensitive: false), ''),
+  ];
+  final seen = <String>{};
+  final out = <String>[];
+  for (final line in raw) {
+    for (var n in line.split(RegExp(
+        r',|&|\band\b|\s[xX]\s|\bfeat\.?|\bft\.?|/|\|',
+        caseSensitive: false))) {
+      n = n.replaceAll(RegExp(r'[()\[\]"]'), '').trim();
+      if (n.length < 2 || n.length > 40) continue;
+      if (seen.add(n.toLowerCase())) out.add(n);
+      if (out.length == 4) return out;
+    }
+  }
+  return out;
+}
+
+/// The singers' pages for [names] (joined with "\n"), as far as YouTube
+/// Music clearly has them; the rest are left out. Never fails: no singers
+/// is fine, the song's details still show.
+final singersNamedProvider = FutureProvider.autoDispose
+    .family<List<ArtistRef>, String>((ref, names) async {
+  final s = ref.read(ytMusicProvider);
+  final found = await Future.wait([
+    for (final n in names.split('\n'))
+      if (n.trim().isNotEmpty)
+        findSinger(s, n).then<ArtistRef?>((a) => a, onError: (_) => null),
+  ]);
+  final seen = <String>{};
+  final out = [
+    for (final a in found)
+      if (a != null && seen.add(a.id)) a
+  ];
+  ref.keepAlive();
+  return out;
+});
 
 const _kSavedAlbums = 'noor_saved_albums';
 

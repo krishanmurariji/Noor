@@ -9,6 +9,7 @@ import '../providers/player_provider.dart';
 import '../providers/queue_rules.dart';
 import '../providers/search_provider.dart';
 import '../providers/singer_provider.dart';
+import '../services/song_details.dart';
 import '../services/ytmusic_service.dart';
 import '../theme/noor_artwork.dart';
 import '../theme/noor_palette.dart';
@@ -481,7 +482,7 @@ class _BioState extends State<_Bio> {
 }
 
 class _SimilarSinger extends StatelessWidget {
-  const _SimilarSinger({required this.artist});
+  const _SimilarSinger({super.key, required this.artist});
   final ArtistRef artist;
 
   @override
@@ -516,6 +517,103 @@ class _SimilarSinger extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: t.ac, fontSize: 13)),
             ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Who sang a song ────────────────────────────────────────────────────────
+
+/// The singers of [song] that YouTube Music has pages for: as round photos
+/// with their names under them ([pills] false, the search card), or as
+/// small photo pills (the player's details). Tap one to open their page.
+/// Shows nothing until they are found, and nothing if none are.
+class SongSingers extends ConsumerWidget {
+  const SongSingers(
+      {super.key, required this.song, this.details, this.pills = false});
+  final Song song;
+  final SongDetails? details;
+  final bool pills;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final names = singerNamesFor(song, details);
+    if (names.isEmpty || song.isLocal) return const SizedBox.shrink();
+    final singers =
+        ref.watch(singersNamedProvider(names.join('\n'))).valueOrNull ??
+            const <ArtistRef>[];
+    if (singers.isEmpty) return const SizedBox.shrink();
+    return Semantics(
+      container: true,
+      label: singers.length == 1 ? 'Singer' : 'Singers',
+      child: Wrap(
+        alignment: pills ? WrapAlignment.start : WrapAlignment.center,
+        spacing: pills ? 8 : 4,
+        runSpacing: pills ? 8 : 10,
+        children: [
+          for (final a in singers)
+            pills
+                ? _SingerChip(key: ValueKey('song-singer-${a.id}'), artist: a)
+                : _SimilarSinger(
+                    key: ValueKey('song-singer-${a.id}'), artist: a),
+        ],
+      ),
+    );
+  }
+}
+
+/// A singer as a small pill: photo and name.
+class _SingerChip extends StatelessWidget {
+  const _SingerChip({super.key, required this.artist});
+  final ArtistRef artist;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoorTheme.of(context);
+    return Semantics(
+      button: true,
+      label: '${artist.name}, singer. Open their page',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => openSinger(context, artist: artist),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.fromLTRB(5, 5, 14, 5),
+          decoration: BoxDecoration(
+            color: t.bg.withOpacity(0.6),
+            borderRadius: BorderRadius.circular(30),
+            border: Border.all(color: t.ac, width: 0.9),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: t.tint(0.2),
+                  border: Border.all(color: t.ac, width: 0.8)),
+              child: ClipOval(
+                  child: artist.photoUrl.isEmpty
+                      ? Icon(Icons.person_rounded, size: 20, color: t.ac)
+                      : NoorArtwork(url: sizedImage(artist.photoUrl, 120))),
+            ),
+            const SizedBox(width: 8),
+            ExcludeSemantics(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 180),
+                child: Text(artist.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        color: t.ac,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600)),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right_rounded, size: 18, color: t.mute),
           ]),
         ),
       ),
