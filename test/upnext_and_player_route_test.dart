@@ -60,7 +60,7 @@ void main() {
     ));
     await frames(t, 3);
     final c = ProviderScope.containerOf(t.element(find.byType(UpNextScreen)));
-    expect(find.text('My Favorites'), findsOneWidget);
+    expect(find.text('Queue'), findsOneWidget);
 
     // Hold "One" and drag it down past "Three".
     final from = t.getCenter(find.text('One'));

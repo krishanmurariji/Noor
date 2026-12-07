@@ -105,6 +105,19 @@ class LikedNotifier extends StateNotifier<List<Song>> {
     await _save();
   }
 
+  Future<void> remove(String videoId) async {
+    if (!state.any((s) => s.videoId == videoId)) return;
+    state = state.where((s) => s.videoId != videoId).toList();
+    await _save();
+  }
+
+  /// Puts a removed song back where it was (Undo).
+  Future<void> restore(Song song, int index) async {
+    if (state.any((s) => s.videoId == song.videoId)) return;
+    state = [...state]..insert(index.clamp(0, state.length), song);
+    await _save();
+  }
+
   Future<void> reorder(int oldIndex, int newIndex) async {
     if (oldIndex < 0 || oldIndex >= state.length) return;
     final list = [...state];
@@ -246,6 +259,32 @@ class PlaylistNotifier extends StateNotifier<List<Playlist>> {
     await _save();
   }
 
+  /// Takes [videoId] out of every playlist; returns where it was (playlist
+  /// id → index) so Undo can put it back.
+  Future<Map<String, int>> removeEverywhere(String videoId) async {
+    final was = <String, int>{};
+    state = state.map((p) {
+      final i = p.songs.indexWhere((s) => s.videoId == videoId);
+      if (i < 0) return p;
+      was[p.id] = i;
+      return p.copyWith(
+          songs: p.songs.where((s) => s.videoId != videoId).toList());
+    }).toList();
+    if (was.isNotEmpty) await _save();
+    return was;
+  }
+
+  /// Puts [song] back into the playlists it was taken out of (Undo).
+  Future<void> restoreSong(Song song, Map<String, int> was) async {
+    state = state.map((p) {
+      final i = was[p.id];
+      if (i == null || p.songs.any((s) => s.videoId == song.videoId)) return p;
+      return p.copyWith(
+          songs: [...p.songs]..insert(i.clamp(0, p.songs.length), song));
+    }).toList();
+    await _save();
+  }
+
   Future<void> removeSong(String playlistId, String videoId) async {
     state = state.map((p) {
       if (p.id != playlistId) return p;
@@ -323,6 +362,15 @@ class HistoryNotifier extends StateNotifier<List<Song>> {
   /// Removes one song from the history.
   Future<void> remove(String videoId) async {
     state = state.where((s) => s.videoId != videoId).toList();
+    await _save();
+  }
+
+  /// Puts a removed song back where it was (Undo).
+  Future<void> restore(Song song, int index) async {
+    if (state.any((s) => s.videoId == song.videoId)) return;
+    state = ([...state]..insert(index.clamp(0, state.length), song))
+        .take(30)
+        .toList();
     await _save();
   }
 }

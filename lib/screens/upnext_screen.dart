@@ -10,10 +10,12 @@ import '../theme/noor_palette.dart';
 import '../theme/noor_song_card.dart';
 import '../widgets/song_row.dart';
 
-/// Up next, rising from the bottom of the player. It lists the list the
-/// playing song belongs to: the album or singer being played, its playlist (with the playlist's name), else My
-/// Favorites, else My History (just the song itself when nothing has been
-/// played before). Hold a song and drag it to change the order.
+/// Up next, rising from the bottom of the player, headed "Queue". It lists
+/// what plays: the songs added with "Add to queue" right after the playing
+/// song, in the list it belongs to (the album or singer being played, its
+/// playlist, else My Favorites, else My History; just the song itself when
+/// nothing has been played before). Hold a song and drag it to change the
+/// order.
 class UpNextScreen extends ConsumerWidget {
   const UpNextScreen({super.key});
 
@@ -30,8 +32,12 @@ class UpNextScreen extends ConsumerWidget {
         playlists: ref.read(playlistProvider),
         liked: ref.read(likedSongsProvider),
         onDevice: ref.read(myMusicProvider),
-        album: ref.read(playingListProvider));
+        album: ref.read(playingListProvider),
+        queued: ref.read(userQueueProvider));
     switch (source.kind) {
+      case 'queue':
+        ref.read(userQueueProvider.notifier).state =
+            ref.read(userQueueProvider)!.moved(id, to);
       case 'music':
         break; // the phone's own order stays; only what plays next moves
       case 'list':
@@ -58,20 +64,12 @@ class UpNextScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = NoorTheme.of(context);
     final ps = ref.watch(playerProvider);
-    final playlists = ref.watch(playlistProvider);
-    final liked = ref.watch(likedSongsProvider);
-    final history = ref.watch(historyProvider);
     final song = ps.displaySong;
     final h = MediaQuery.of(context).size.height;
 
-    final title = song == null
-        ? 'Up next'
-        : contextTitleFor(song,
-            playlists: playlists,
-            liked: liked,
-            history: history,
-            onDevice: ref.watch(myMusicProvider),
-            album: ref.watch(playingListProvider));
+    // Whatever list it is (album, playlist, favorites, history, or with
+    // songs added to it), this is the queue.
+    const title = 'Queue';
     final list = song == null ? const [] : ref.watch(playQueueProvider)(song);
 
     return Scaffold(

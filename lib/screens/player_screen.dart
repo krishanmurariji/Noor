@@ -191,7 +191,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         liked: ref.read(likedSongsProvider),
         history: ref.read(historyProvider),
         onDevice: ref.read(myMusicProvider),
-        album: ref.read(playingListProvider));
+        album: ref.read(playingListProvider),
+        queued: ref.read(userQueueProvider));
   }
 
   /// The song a swipe (or button) in this direction would play; the same

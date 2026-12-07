@@ -13,9 +13,10 @@ import '../providers/connection_provider.dart';
 import '../providers/last_played_provider.dart';
 import '../providers/library_provider.dart';
 import '../providers/player_provider.dart';
+import '../providers/queue_rules.dart';
+import '../providers/room_provider.dart';
 import '../theme/noor_palette.dart';
 import '../theme/noor_song_card.dart';
-import '../theme/noor_like_burst.dart';
 import 'song_details_panel.dart';
 
 /// Which song row has its actions open (only one at a time). Holds the
@@ -46,14 +47,17 @@ enum _Stage { closed, open, menu, naming }
 /// width (record and title stay visible) and its actions float on the
 /// right:
 ///
-/// * **like**: filled when the song is liked; tap to toggle;
+/// * **add to queue**: the song plays after the one playing now (after any
+///   songs already added), in the queue only: no playlist or favorites.
+///   Filled while it is in the queue; tap again to take it out;
 /// * **add to playlist**: opens a radial menu of the playlists (up to
 ///   [kMaxPlaylists]) around the button. Tap one to put the song in it (a
 ///   song lives in one playlist; tapping the one it is in takes it out).
 ///   While the menu is open the middle button becomes "new playlist" (or
 ///   "close" when the limit is reached); "new playlist" turns the button
 ///   into a name field inside the card with a round check button;
-/// * **delete**: removes the song from the history.
+/// * **delete**: removes the song from everywhere at once: My History, My
+///   Favorites, its playlist and the queue (with Undo).
 ///
 /// Swipe right, tap the card, press back, or open another row to put the
 /// card back. A long press also opens the actions.
@@ -234,22 +238,74 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
 
   // ── Actions ───────────────────────────────────────────────────────────────
 
-  /// The Like button beside the card plays the shared heart animation.
-  int _likeTick = 0;
-  bool _becomingLiked = true;
-
+  /// A double tap on the card likes it (the card plays the heart).
   void _toggleLike() {
     HapticFeedback.mediumImpact();
-    setState(() {
-      _becomingLiked = !ref.read(isLikedProvider(widget.song.videoId));
-      _likeTick++;
-    });
     ref.read(likedProvider.notifier).toggle(widget.song);
   }
 
-  Future<void> _deleteFromHistory() async {
+  bool get _queued =>
+      ref.watch(userQueueProvider)?.added.contains(widget.song.videoId) ??
+      false;
+
+  /// Adds the song to the queue: it plays after the song playing now (and
+  /// after songs added before it). Again: takes it out.
+  void _toggleQueue() {
     HapticFeedback.mediumImpact();
-    final id = widget.song.videoId;
+    final song = widget.song;
+    final q = ref.read(userQueueProvider);
+    if (q != null && q.added.contains(song.videoId)) {
+      ref.read(userQueueProvider.notifier).state = q.without(song.videoId);
+      NoorToast.show(context, 'Taken out of the queue');
+      _close();
+      return;
+    }
+    if (ref.read(roomProvider).isListener) {
+      NoorToast.show(context, 'In a room, the star picks the songs');
+      return;
+    }
+    final current = ref.read(playerProvider).displaySong;
+    if (current == null) {
+      // Nothing is playing: it just plays.
+      ref
+          .read(playerProvider.notifier)
+          .playSong(song, queue: ref.read(playQueueProvider)(song));
+      _close();
+      return;
+    }
+    if (current.videoId == song.videoId) {
+      NoorToast.show(context, 'This song is playing now');
+      return;
+    }
+    ref.read(userQueueProvider.notifier).state = UserQueue.add(q, song,
+        current: current, base: ref.read(playQueueProvider)(current));
+    NoorToast.show(context, 'Added to the queue');
+    _close();
+  }
+
+  bool _isAnywhere(String id) {
+    bool has(List<Song> l) => l.any((s) => s.videoId == id);
+    return has(ref.watch(historyProvider)) ||
+        has(ref.watch(likedSongsProvider)) ||
+        ref.watch(playlistProvider).any((p) => has(p.songs)) ||
+        (ref.watch(userQueueProvider)?.added.contains(id) ?? false);
+  }
+
+  /// Deletes the song from everywhere at once: My History, My Favorites,
+  /// its playlist and the queue. Undo puts it all back.
+  Future<void> _deleteEverywhere() async {
+    HapticFeedback.mediumImpact();
+    final song = widget.song;
+    final id = song.videoId;
+    final history = ref.read(historyProvider);
+    final liked = ref.read(likedSongsProvider);
+    final inHistory = history.indexWhere((s) => s.videoId == id);
+    final inLiked = liked.indexWhere((s) => s.videoId == id);
+    final q = ref.read(userQueueProvider);
+    if (q != null && q.has(song)) {
+      ref.read(userQueueProvider.notifier).state =
+          q.without(id).list.isEmpty ? null : q.without(id);
+    }
     // Deleting the song that is playing (or waiting in the bottom card after
     // a restart) stops it and clears the bottom card.
     if (ref.read(playerProvider).displaySong?.videoId == id) {
@@ -260,9 +316,21 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
     if (!mounted) return;
     if (ref.read(lastPlayedProvider)?.videoId == id) await last.clear();
     if (!mounted) return;
-    await ref.read(historyProvider.notifier).remove(id);
+    final histories = ref.read(historyProvider.notifier);
+    final likes = ref.read(likedProvider.notifier);
+    final playlists = ref.read(playlistProvider.notifier);
+    await histories.remove(id);
+    await likes.remove(id);
+    final inPlaylists = await playlists.removeEverywhere(id);
     if (!mounted) return;
-    NoorToast.show(context, 'Removed from your history');
+    NoorToast.show(context, '"${song.title}" deleted', action: 'Undo',
+        onAction: () async {
+      if (inHistory >= 0) await histories.restore(song, inHistory);
+      if (inLiked >= 0) await likes.restore(song, inLiked);
+      if (inPlaylists.isNotEmpty) {
+        await playlists.restoreSong(song, inPlaylists);
+      }
+    });
     _close();
   }
 
@@ -610,12 +678,12 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
     });
   }
 
-  /// The actions floating to the right of the shrunk card: like, add to
-  /// playlist, delete. While naming, the playlist button has grown into the
+  /// The actions floating to the right of the shrunk card: add to queue,
+  /// add to playlist, delete everywhere. While naming, the playlist button has grown into the
   /// name field filling this space.
   Widget _actions(NoorTheme t, bool liked) {
-    final inHistory =
-        ref.watch(historyProvider).any((s) => s.videoId == widget.song.videoId);
+    final anywhere = _isAnywhere(widget.song.videoId);
+    final queued = _queued;
     ref.watch(
         playlistProvider); // the playlist button shows whether it is in one
     final naming = _stage == _Stage.naming;
@@ -633,24 +701,14 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
               left: gap,
               child: _fade(
                 !naming,
-                Stack(clipBehavior: Clip.none, children: [
-                  _CircleAction(
-                    icon: liked
-                        ? Icons.favorite_rounded
-                        : Icons.favorite_border_rounded,
-                    label: liked ? 'Unlike' : 'Like',
-                    filled: liked,
-                    onTap: _toggleLike,
-                  ),
-                  Positioned.fill(
-                    child: OverflowBox(
-                      maxWidth: 110,
-                      maxHeight: 110,
-                      child: NoorLikeBurst(
-                          trigger: _likeTick, liked: _becomingLiked, size: 30),
-                    ),
-                  ),
-                ]),
+                _CircleAction(
+                  icon: queued
+                      ? Icons.playlist_add_check_rounded
+                      : Icons.queue_play_next_rounded,
+                  label: queued ? 'In the queue' : 'Add to queue',
+                  filled: queued,
+                  onTap: _toggleQueue,
+                ),
               ),
             ),
             Positioned(
@@ -659,9 +717,9 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
                 !naming,
                 _CircleAction(
                   icon: Icons.delete_outline_rounded,
-                  label: 'Remove from history',
-                  enabled: inHistory,
-                  onTap: _deleteFromHistory,
+                  label: 'Delete everywhere',
+                  enabled: anywhere,
+                  onTap: _deleteEverywhere,
                 ),
               ),
             ),

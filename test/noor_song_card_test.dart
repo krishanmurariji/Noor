@@ -218,7 +218,7 @@ void main() {
       await t.pump(const Duration(milliseconds: 100));
     }
 
-    testWidgets('a liked song: My Favorites, with the same cards as Home',
+    testWidgets('a liked song: My Favorites, headed Queue, with the same cards as Home',
         (t) async {
       final songs = [
         song('a', 'First'),
@@ -230,11 +230,11 @@ void main() {
       });
       await open(t,
           NebulaPlayerState(song: songs[1], status: NebulaPlayerStatus.paused));
-      expect(find.text('My Favorites'), findsOneWidget);
+      expect(find.text('Queue'), findsOneWidget);
       expect(find.byType(NoorSongCard), findsNWidgets(3));
     });
 
-    testWidgets('a song in a playlist: the playlist, under its name',
+    testWidgets('a song in a playlist: the playlist, headed Queue',
         (t) async {
       final songs = [song('a', 'First'), song('b', 'Second')];
       SharedPreferences.setMockInitialValues({
@@ -249,17 +249,17 @@ void main() {
       });
       await open(t,
           NebulaPlayerState(song: songs[0], status: NebulaPlayerStatus.paused));
-      expect(find.text('Road Trip'), findsOneWidget);
+      expect(find.text('Queue'), findsOneWidget);
       expect(find.byType(NoorSongCard), findsNWidgets(2));
     });
 
-    testWidgets('nothing played before: just the playing song, as My History',
+    testWidgets('nothing played before: just the playing song',
         (t) async {
       await open(
           t,
           NebulaPlayerState(
               song: song('a', 'Only'), status: NebulaPlayerStatus.paused));
-      expect(find.text('My History'), findsOneWidget);
+      expect(find.text('Queue'), findsOneWidget);
       expect(find.byType(NoorSongCard), findsOneWidget);
     });
 

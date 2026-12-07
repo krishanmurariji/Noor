@@ -81,7 +81,8 @@ final _queueContextKeyProvider = Provider<String>((ref) {
       playlists: ref.watch(playlistProvider),
       liked: ref.watch(likedSongsProvider),
       onDevice: ref.watch(myMusicProvider),
-      album: ref.watch(playingListProvider));
+      album: ref.watch(playingListProvider),
+      queued: ref.watch(userQueueProvider));
   if (source.kind == 'history') return '${song.videoId}|history';
   final list = ref.read(playQueueProvider)(song);
   return '${song.videoId}|${source.kind}|${source.playlistId}|'
@@ -109,9 +110,15 @@ class NebulaApp extends ConsumerWidget {
       if (song == null || prev?.videoId == song.videoId) return;
       ref.read(historyProvider.notifier).add(song);
       ref.read(lastPlayedProvider.notifier).set(song);
-      // A song from outside the album being played ends the album.
+      // A song from outside the queue ends the queue; one from outside
+      // the album or singer being played (and not queued) ends that.
+      final queued = ref.read(userQueueProvider);
+      final inQueue = queued != null && queued.has(song);
+      if (queued != null && !inQueue) {
+        ref.read(userQueueProvider.notifier).state = null;
+      }
       final album = ref.read(playingListProvider);
-      if (album != null && !album.has(song)) {
+      if (album != null && !album.has(song) && !inQueue) {
         ref.read(playingListProvider.notifier).state = null;
       }
     });
