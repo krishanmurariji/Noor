@@ -8,6 +8,7 @@ import 'package:noor/services/rooms/room.dart';
 import 'package:noor/services/rooms/room_store.dart';
 import 'package:noor/services/rooms/room_sync.dart';
 import 'package:noor/theme/noor_palette.dart';
+import 'package:noor/screens/upnext_screen.dart';
 import 'package:noor/widgets/room_capsule.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -655,9 +656,25 @@ void main() {
       expect(sync, findsNothing);
       expect(find.text('R'), findsOneWidget); // back on the pill
 
-      // The panel: the name pill renames (ten letters at most)…
+      // The pill opens the Queue sheet as the room: the name pill,
+      // everyone as circles (the star first), Now playing and Up next.
       await tester.tap(find.byKey(const ValueKey('room-pill')));
       await tester.pumpAndSettle();
+      expect(find.byType(UpNextScreen), findsOneWidget);
+      expect(find.byKey(const ValueKey('room-name-pill')), findsOneWidget);
+      final aanya = find.byKey(const ValueKey('room-member-uid-aanya'));
+      final rohan = find.byKey(const ValueKey('room-member-uid-r'));
+      expect(aanya, findsOneWidget);
+      expect(rohan, findsOneWidget);
+      expect(tester.getRect(aanya).left, lessThan(tester.getRect(rohan).left));
+      expect(find.text('Now playing'), findsOneWidget);
+      expect(find.text('Up next'), findsOneWidget);
+      expect(find.text('Queue'), findsNothing);
+      await tester.tap(rohan);
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: rohan, matching: find.text('Rohan')),
+          findsOneWidget);
+      // The name pill renames (ten letters at most)…
       await tester.tap(find.byKey(const ValueKey('room-rename-edit')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const ValueKey('room-rename')), '');

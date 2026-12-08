@@ -2,77 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../models/song.dart';
-import '../providers/player_provider.dart';
 import '../providers/room_provider.dart';
 import '../services/rooms/room.dart';
 import '../theme/noor_artwork.dart';
 import '../theme/noor_palette.dart';
 import '../theme/noor_song_card.dart';
+import '../screens/upnext_screen.dart' show showQueueSheet;
 import 'noor_toast.dart';
 import 'room_capsule.dart';
 
-/// The room panel over the player: start or join, the room itself, and
-/// (for the star) the requests.
-/// The room panel drops down from the top, under the pill it came from;
-/// swipe it up or tap outside to close.
-Future<void> showRoomSheet(BuildContext context) {
-  return showGeneralDialog<void>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'Close the room',
-    barrierColor: Colors.black.withValues(alpha: 0.28),
-    transitionDuration: const Duration(milliseconds: 380),
-    pageBuilder: (context, _, __) => const _TopPanel(),
-    transitionBuilder: (context, anim, _, child) => SlideTransition(
-      position: Tween(begin: const Offset(0, -1), end: Offset.zero).animate(
-          CurvedAnimation(
-              parent: anim,
-              curve: Curves.easeOutCubic,
-              reverseCurve: Curves.easeInCubic)),
-      child: child,
-    ),
-  );
-}
-
-class _TopPanel extends StatelessWidget {
-  const _TopPanel();
-
-  @override
-  Widget build(BuildContext context) {
-    final t = NoorTheme.of(context);
-    final mq = MediaQuery.of(context);
-    return Align(
-      alignment: Alignment.topCenter,
-      child: GestureDetector(
-        onVerticalDragEnd: (d) {
-          if ((d.primaryVelocity ?? 0) < -250) Navigator.of(context).maybePop();
-        },
-        child: Material(
-          color: t.bg,
-          shape: RoundedRectangleBorder(
-              borderRadius:
-                  const BorderRadius.vertical(bottom: Radius.circular(28)),
-              side: BorderSide(color: t.ac, width: 0.8)),
-          clipBehavior: Clip.antiAlias,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-                maxHeight: (mq.size.height - mq.viewInsets.bottom) * 0.9,
-                maxWidth: 600),
-            child: Padding(
-              padding: EdgeInsets.only(top: mq.padding.top + 4),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Flexible(child: RoomPanel()),
-                // The handle at the bottom: swipe up to close.
-                const _Grip(),
-              ]),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
+/// The room, in the Queue sheet that rises from the bottom: the room's
+/// name pill, everyone as circles, what plays now and what plays next.
+/// (Starting and joining happen on the player's room pill itself; the
+/// star's requests pop up in the middle of the screen.)
+Future<void> showRoomSheet(BuildContext context) =>
+    showQueueSheet(context, room: true);
 
 const _share = MethodChannel('noor/share');
 
@@ -89,40 +33,6 @@ Future<void> shareRoomInvite(BuildContext context, RoomSnapshot room) async {
   if (!shared) {
     await Clipboard.setData(ClipboardData(text: text));
     if (context.mounted) NoorToast.show(context, 'Invite copied');
-  }
-}
-
-class RoomPanel extends ConsumerStatefulWidget {
-  const RoomPanel({super.key});
-
-  @override
-  ConsumerState<RoomPanel> createState() => _RoomPanelState();
-}
-
-class _RoomPanelState extends ConsumerState<RoomPanel> {
-  @override
-  Widget build(BuildContext context) {
-    final s = ref.watch(roomProvider);
-    final Widget body;
-    if (s.inRoom && s.room != null) {
-      body = _InRoom(room: s.room!, star: s.isStar);
-    } else if (s.role == RoomRole.knocking) {
-      body = _Knocking(name: s.knockingName ?? '');
-    } else if (s.inRoom) {
-      body = const Padding(
-          padding: EdgeInsets.all(40),
-          child: Center(child: CircularProgressIndicator(strokeWidth: 2)));
-    } else {
-      body = const _StartOrJoin();
-    }
-    return SingleChildScrollView(
-      child: AnimatedSize(
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOut,
-        alignment: Alignment.topCenter,
-        child: body,
-      ),
-    );
   }
 }
 
@@ -144,45 +54,14 @@ class _Grip extends StatelessWidget {
 }
 
 class _Heading extends StatelessWidget {
-  const _Heading(this.text, {this.sub});
-  final String text;
-  final String? sub;
-  @override
-  Widget build(BuildContext context) {
-    final t = NoorTheme.of(context);
-    return Column(children: [
-      Text(text,
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: noorSongTitleStyle(t.ac, size: 28)),
-      if (sub != null) ...[
-        const SizedBox(height: 4),
-        Text(sub!,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: t.mute, fontSize: 12.5, height: 1.35)),
-      ],
-    ]);
-  }
-}
-
-class _Label extends StatelessWidget {
-  const _Label(this.text);
+  const _Heading(this.text);
   final String text;
   @override
-  Widget build(BuildContext context) {
-    final t = NoorTheme.of(context);
-    return Row(children: [
-      Text(text,
-          style: TextStyle(
-              color: t.mute,
-              fontSize: 11,
-              letterSpacing: 2,
-              fontWeight: FontWeight.w700)),
-      const SizedBox(width: 10),
-      Expanded(child: Container(height: 1, color: t.wash)),
-    ]);
-  }
+  Widget build(BuildContext context) => Text(text,
+      textAlign: TextAlign.center,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: noorSongTitleStyle(NoorTheme.of(context).ac, size: 28));
 }
 
 class _Button extends StatelessWidget {
@@ -190,8 +69,7 @@ class _Button extends StatelessWidget {
       {required this.onTap,
       this.filled = true,
       this.icon,
-      this.danger = false,
-      super.key});
+      this.danger = false});
   final String label;
   final VoidCallback? onTap;
   final bool filled;
@@ -254,220 +132,6 @@ class _Button extends StatelessWidget {
     );
   }
 }
-
-/// Asks for this phone's name once (rooms show it to the others).
-class _NameField extends ConsumerStatefulWidget {
-  const _NameField();
-  @override
-  ConsumerState<_NameField> createState() => _NameFieldState();
-}
-
-class _NameFieldState extends ConsumerState<_NameField> {
-  final _c = TextEditingController();
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = NoorTheme.of(context);
-    return TextField(
-      key: const ValueKey('room-name'),
-      controller: _c,
-      textCapitalization: TextCapitalization.words,
-      maxLength: kRoomNameMax,
-      onChanged: (_) => setState(() {}),
-      onSubmitted: (v) => ref.read(roomNameProvider.notifier).set(v),
-      onTapOutside: (_) {
-        if (_c.text.trim().isNotEmpty) {
-          ref.read(roomNameProvider.notifier).set(_c.text);
-        }
-      },
-      style: TextStyle(color: t.ac, fontSize: 16, fontWeight: FontWeight.w600),
-      decoration: _field(t, 'Your name, as friends see it'),
-    );
-  }
-}
-
-InputDecoration _field(NoorTheme t, String hint) => InputDecoration(
-      hintText: hint,
-      counterText: '',
-      hintStyle: TextStyle(color: t.mute, fontWeight: FontWeight.w400),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(24),
-          borderSide: BorderSide(color: t.soft)),
-      focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(24),
-          borderSide: BorderSide(color: t.ac, width: 1.2)),
-    );
-
-// ── Start or join ─────────────────────────────────────────────────────────
-
-class _StartOrJoin extends ConsumerStatefulWidget {
-  const _StartOrJoin();
-  @override
-  ConsumerState<_StartOrJoin> createState() => _StartOrJoinState();
-}
-
-class _StartOrJoinState extends ConsumerState<_StartOrJoin> {
-  final _code = TextEditingController();
-  bool _busy = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _code.dispose();
-    super.dispose();
-  }
-
-  String? get _name {
-    final n = ref.read(roomNameProvider);
-    return n.isEmpty ? null : n;
-  }
-
-  Future<void> _run(Future<String?> Function() f) async {
-    if (_name == null) {
-      setState(() => _error = 'Add your name first');
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    final why = await f();
-    if (mounted) {
-      setState(() {
-        _busy = false;
-        _error = why;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = NoorTheme.of(context);
-    final n = ref.watch(roomProvider.notifier);
-    final name = ref.watch(roomNameProvider);
-    final song = ref.watch(playerProvider.select((s) => s.displaySong));
-    final code = cleanRoomCode(_code.text);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-          20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
-      child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 8),
-            _Heading('Listen together',
-                sub: n.available
-                    ? 'You play, every phone in the room plays the same song.'
-                    : 'Rooms are not set up in this build of Noor yet.'),
-            const SizedBox(height: 16),
-            if (name.isEmpty) ...[
-              const _NameField(),
-              const SizedBox(height: 12),
-            ],
-            _Button(
-              song == null ? 'Start a room' : "Share what I'm playing",
-              key: const ValueKey('room-start'),
-              icon: Icons.star_rounded,
-              onTap: !n.available || _busy ? null : () => _run(n.start),
-            ),
-            if (song != null) ...[
-              const SizedBox(height: 6),
-              Text('${song.title} keeps playing. Friends join in sync.',
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: t.mute, fontSize: 12)),
-            ],
-            const SizedBox(height: 16),
-            Row(children: [
-              Expanded(child: Container(height: 1, color: t.wash)),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Text('OR JOIN',
-                    style: TextStyle(
-                        color: t.mute,
-                        fontSize: 11,
-                        letterSpacing: 2,
-                        fontWeight: FontWeight.w700)),
-              ),
-              Expanded(child: Container(height: 1, color: t.wash)),
-            ]),
-            const SizedBox(height: 14),
-            Row(children: [
-              Expanded(
-                child: TextField(
-                  key: const ValueKey('room-code'),
-                  controller: _code,
-                  maxLength: 7,
-                  textCapitalization: TextCapitalization.characters,
-                  autocorrect: false,
-                  onChanged: (_) => setState(() => _error = null),
-                  style: TextStyle(
-                      color: t.ac,
-                      fontSize: 18,
-                      letterSpacing: 5,
-                      fontWeight: FontWeight.w700),
-                  decoration: _field(t, 'Room code').copyWith(
-                      hintStyle: TextStyle(
-                          color: t.mute,
-                          fontSize: 15,
-                          letterSpacing: 0,
-                          fontWeight: FontWeight.w400)),
-                ),
-              ),
-              const SizedBox(width: 10),
-              SizedBox(
-                width: 96,
-                child: _Button('Ask',
-                    key: const ValueKey('room-join'),
-                    onTap: !n.available || _busy || code == null
-                        ? null
-                        : () => _run(() => n.knock(code))),
-              ),
-            ]),
-            const SizedBox(height: 8),
-            Text(_error ?? 'The star lets you in. You always ask to join.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: _error != null ? const Color(0xFFB23A2E) : t.mute,
-                    fontSize: 12)),
-          ]),
-    );
-  }
-}
-
-class _Knocking extends ConsumerWidget {
-  const _Knocking({required this.name});
-  final String name;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 22),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const SizedBox(height: 8),
-        _Heading('Asking to join',
-            sub: '$name · the star will let you in (or not).'),
-        const SizedBox(height: 20),
-        const SizedBox(
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(strokeWidth: 2)),
-        const SizedBox(height: 20),
-        _Button('Cancel',
-            filled: false,
-            onTap: () => ref.read(roomProvider.notifier).cancelKnock()),
-      ]),
-    );
-  }
-}
-
-// ── In the room ───────────────────────────────────────────────────────────
 
 /// A round icon-only button (its name is read out and shows on a long
 /// press), with an optional count on its corner.
@@ -537,136 +201,18 @@ class _IconAction extends StatelessWidget {
   }
 }
 
-/// Songs in the app's own song-card design.
-class _Songs extends StatelessWidget {
-  const _Songs({
-    required this.label,
-    required this.songs,
-    this.current,
-    this.playing = false,
-    this.onTap,
-    this.onPlayPause,
-    this.empty,
-  });
-  final String label;
-  final List<Song> songs;
-
-  /// The one playing now (shown as the current card).
-  final Song? current;
-  final bool playing;
-  final void Function(Song)? onTap;
-  final VoidCallback? onPlayPause;
-  final String? empty;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = NoorTheme.of(context);
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _Label(label),
-      const SizedBox(height: 8),
-      if (songs.isEmpty && empty != null)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Text(empty!, style: TextStyle(color: t.mute, fontSize: 12.5)),
-        ),
-      for (final s in songs)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: NoorSongCard(
-            thumbnailUrl: s.thumbnailUrl,
-            title: s.title,
-            artist: s.artist,
-            current: s == current,
-            playing: s == current && playing,
-            onTap: () => onTap?.call(s),
-            onPlayPause: s == current ? onPlayPause : () => onTap?.call(s),
-          ),
-        ),
-    ]);
-  }
-}
-
-/// The room: its name in a round pill at the top (the star renames it;
-/// everyone can leave), swiped right for Sync and Share; then what plays.
-class _InRoom extends ConsumerWidget {
-  const _InRoom({required this.room, required this.star});
-  final RoomSnapshot room;
-  final bool star;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = NoorTheme.of(context);
-    final ps = ref.watch(playerProvider);
-    final player = ref.read(playerProvider.notifier);
-    final Song? now;
-    final List<Song> upNext;
-    if (star) {
-      now = ps.displaySong;
-      upNext = ps.queueIndex + 1 < ps.queue.length
-          ? ps.queue.sublist(ps.queueIndex + 1).take(12).toList()
-          : const <Song>[];
-    } else {
-      now = room.play?.song;
-      upNext = room.queue.take(12).toList();
-    }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
-      child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _NamePill(room: room, star: star),
-            if (star && (now?.isLocal ?? false)) ...[
-              const SizedBox(height: 10),
-              Text("This song is on your phone, so the others can't hear it.",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: t.mute, fontSize: 12)),
-            ],
-            if (!star && (room.play?.fromPhone ?? false)) ...[
-              const SizedBox(height: 10),
-              Text(
-                  '${room.starName} is playing a song from their phone, '
-                  'which only they can hear.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: t.mute, fontSize: 12)),
-            ],
-            const SizedBox(height: 16),
-            if (now != null)
-              _Songs(
-                label: star
-                    ? 'NOW PLAYING'
-                    : '${room.starName.toUpperCase()} IS PLAYING',
-                songs: [now],
-                current: now,
-                playing: ps.status == NebulaPlayerStatus.playing,
-                onPlayPause: player.togglePlay,
-                onTap: (_) => player.togglePlay(),
-              ),
-            const SizedBox(height: 6),
-            _Songs(
-              label: 'UP NEXT',
-              songs: upNext,
-              empty: 'Nothing queued after this song.',
-              // The star plays any of them now.
-              onTap: star ? (s) => player.playSong(s, queue: ps.queue) : null,
-            ),
-          ]),
-    );
-  }
-}
-
 /// The room's name in a round bordered pill: edit (the star) and leave on
 /// the right. Editing turns them into save and cancel. Swiped right, it
 /// shows Sync and Share (and, for a listener, asking to be the star).
-class _NamePill extends ConsumerStatefulWidget {
-  const _NamePill({required this.room, required this.star});
+class RoomNamePill extends ConsumerStatefulWidget {
+  const RoomNamePill({required this.room, required this.star});
   final RoomSnapshot room;
   final bool star;
   @override
-  ConsumerState<_NamePill> createState() => _NamePillState();
+  ConsumerState<RoomNamePill> createState() => _RoomNamePillState();
 }
 
-class _NamePillState extends ConsumerState<_NamePill> {
+class _RoomNamePillState extends ConsumerState<RoomNamePill> {
   TextEditingController? _edit;
   bool _actions = false;
 
@@ -792,9 +338,7 @@ class _NamePillState extends ConsumerState<_NamePill> {
               overflow: TextOverflow.ellipsis,
               style: noorSongTitleStyle(t.ac, size: 24)),
         ),
-        round(
-            Icons.edit_outlined,
-            'Change your name',
+        round(Icons.edit_outlined, 'Change your name',
             () => setState(() => _edit = TextEditingController(text: me)),
             key: const ValueKey('room-rename-edit')),
         // Alone in this phone's own room: leaving gives a fresh code.
@@ -840,6 +384,86 @@ class _NamePillState extends ConsumerState<_NamePill> {
           child: KeyedSubtree(
               key: ValueKey('${_edit != null}-$_actions'), child: row),
         ),
+      ),
+    );
+  }
+}
+
+/// Everyone in the room as circles, the star first (in a gold ring), in
+/// a row that scrolls. Tap one for their name; the star holds someone's
+/// circle to make them the star, remove or block them.
+class RoomMembersRow extends ConsumerStatefulWidget {
+  const RoomMembersRow({super.key, required this.room, required this.state});
+  final RoomSnapshot room;
+  final RoomState state;
+
+  @override
+  ConsumerState<RoomMembersRow> createState() => _RoomMembersRowState();
+}
+
+class _RoomMembersRowState extends ConsumerState<RoomMembersRow> {
+  String? _named;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoorTheme.of(context);
+    final room = widget.room;
+    final s = widget.state;
+    final me = ref.read(roomProvider.notifier).uid;
+    final all = [
+      ...room.members.where((m) => m.uid == room.starUid),
+      ...room.members.where((m) => m.uid != room.starUid),
+    ];
+    return SizedBox(
+      height: 44,
+      child: ListView.separated(
+        key: const ValueKey('room-members-row'),
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        itemCount: all.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, i) {
+          final m = all[i];
+          final star = m.uid == room.starUid;
+          final away = s.away.contains(m.uid);
+          final open = _named == m.uid;
+          final name = m.uid == me ? 'You' : m.name;
+          return Center(
+            child: GestureDetector(
+              key: ValueKey('room-member-${m.uid}'),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                setState(() => _named = open ? null : m.uid);
+              },
+              onLongPress: s.isStar && m.uid != me
+                  ? () => showMemberActions(context, ref, m)
+                  : null,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                height: 40,
+                padding: EdgeInsets.fromLTRB(2, 2, open ? 12 : 2, 2),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: t.faint, width: 1),
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Opacity(
+                      opacity: away ? 0.4 : 1,
+                      child: RoomAvatar(member: m, size: 34, star: star)),
+                  if (open) ...[
+                    const SizedBox(width: 8),
+                    Text('$name${star ? ' ★' : ''}${away ? ' · away' : ''}',
+                        style: TextStyle(
+                            color: t.ac,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600)),
+                  ],
+                ]),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

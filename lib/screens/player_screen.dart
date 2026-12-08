@@ -30,26 +30,6 @@ import 'upnext_screen.dart';
 // ── Panel visibility state ────────────────────────────────────────────────────
 enum _PanelState { none, list, naming }
 
-/// Up next rises from the bottom.
-class _SlideUpRoute extends PageRouteBuilder {
-  _SlideUpRoute()
-      : super(
-          opaque: false,
-          barrierDismissible: false,
-          pageBuilder: (_, __, ___) => const UpNextScreen(),
-          transitionDuration: const Duration(milliseconds: 380),
-          reverseTransitionDuration: const Duration(milliseconds: 320),
-          transitionsBuilder: (_, anim, __, child) => SlideTransition(
-            position: Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero)
-                .animate(CurvedAnimation(
-                    parent: anim,
-                    curve: Curves.easeOutCubic,
-                    reverseCurve: Curves.easeInCubic)),
-            child: child,
-          ),
-        );
-}
-
 /// Opens the player as if it pops out of the bottom card: it rises from
 /// the bottom, growing from slightly smaller with rounded corners into the
 /// full page (and sinks back the same way when closed).
@@ -313,7 +293,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         .push(MaterialPageRoute(builder: (_) => const SearchPage()));
   }
 
-  void _openUpNext() => Navigator.of(context).push(_SlideUpRoute());
+  void _openUpNext() => showQueueSheet(context);
 
   /// The song details drop down from the top.
   void _openInfo(Song song) =>
