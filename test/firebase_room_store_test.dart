@@ -64,6 +64,30 @@ void main() {
         'uid-1');
   });
 
+  test('a Wi-Fi login page instead of the room server: a room error', () async {
+    var signedIn = false;
+    final client = MockClient((req) async {
+      if (!signedIn) {
+        signedIn = true;
+        return http.Response(
+            jsonEncode({
+              'idToken': 't',
+              'refreshToken': 'r',
+              'localId': 'u',
+              'expiresIn': '3600'
+            }),
+            200);
+      }
+      return http.Response(
+          '<html><body>Log in to Hotel Wi-Fi</body></html>', 200);
+    });
+    final store = FirebaseRoomStore(_config, client: client);
+    await store.ready();
+    await expectLater(store.read('rooms/AB'), throwsA(isA<RoomStoreError>()));
+    await expectLater(
+        store.write('rooms/AB/x', 1), throwsA(isA<RoomStoreError>()));
+  });
+
   test('a saved sign-in is refreshed instead of a new one', () async {
     SharedPreferences.setMockInitialValues(
         {'room_auth_refresh': 'ref-old', 'room_auth_uid': 'uid-old'});
