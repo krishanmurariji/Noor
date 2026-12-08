@@ -124,9 +124,16 @@ class SongDetails {
   /// Reads "Key: value" style credit lines from a video description. The
   /// first line found for each kind wins; links and over-long values are
   /// ignored so a paragraph is never mistaken for a credit.
+  static final _invisible = RegExp(
+      r'[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]');
+
   static Map<String, String> parseCredits(String description) {
     final out = <String, String>{};
     for (var raw in description.split(RegExp(r'[\r\n]+'))) {
+      // Invisible characters (control codes, zero-width marks, and the
+      // direction overrides that can make a name read differently from what
+      // it is) never reach the screen.
+      raw = raw.replaceAll(_invisible, '');
       // Drop leading bullets, emoji and other decoration.
       var line = raw.replaceFirst(RegExp(r'^[^A-Za-z]+'), '').trim();
       if (line.isEmpty || line.length > 120) continue;

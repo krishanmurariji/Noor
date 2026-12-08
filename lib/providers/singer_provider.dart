@@ -79,7 +79,13 @@ List<String> splitNames(Iterable<String> lines, {int max = 4}) {
     for (var n in line.split(RegExp(
         r',|&|\band\b|\s[xX]\s|\bfeat\.?|\bft\.?|/|\|',
         caseSensitive: false))) {
-      n = n.replaceAll(RegExp(r'[()\[\]"]'), '').trim();
+      n = n
+          .replaceAll(
+              RegExp(r'[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E'
+                  r'\u2066-\u2069\uFEFF]'),
+              '')
+          .replaceAll(RegExp(r'[()\[\]"<>]'), '')
+          .trim();
       if (n.length < 2 || n.length > 40) continue;
       if (seen.add(n.toLowerCase())) out.add(n);
       if (out.length == max) return out;

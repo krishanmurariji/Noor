@@ -79,7 +79,7 @@ test("nobody takes over someone else's room", async () => {
 
 test('only the star sets what plays, the queue and the members', async () => {
   await assertSucceeds(as('aanya').ref(`${R}/play`).set({ pos: 5, playing: true, at: 2 }));
-  await assertSucceeds(as('aanya').ref(`${R}/queue`).set([{ id: 'x' }]));
+  await assertSucceeds(as('aanya').ref(`${R}/queue`).set([song('x')]));
   await assertFails(as('rohan').ref(`${R}/play`).set({ pos: 99, playing: false, at: 3 }));
   await assertFails(as('rohan').ref(`${R}/queue`).set([]));
   await assertFails(as('rohan').ref(`${R}/members/aanya`).remove());
@@ -131,16 +131,16 @@ test('the blocked learn they are blocked, nobody else reads the list', async () 
 
 test('asking for a song: members, in their own name, once', async () => {
   await assertSucceeds(
-    as('rohan').ref(`${R}/asks/a1`).set({ uid: 'rohan', song: { id: 'x' } }),
+    as('rohan').ref(`${R}/asks/a1`).set(ask('rohan', 'x')),
   );
   await assertFails(
-    as('rohan').ref(`${R}/asks/a1`).set({ uid: 'rohan', song: { id: 'y' } }),
+    as('rohan').ref(`${R}/asks/a1`).set(ask('rohan', 'y')),
   );
   await assertFails(
-    as('rohan').ref(`${R}/asks/a2`).set({ uid: 'aanya', song: { id: 'x' } }),
+    as('rohan').ref(`${R}/asks/a2`).set(ask('aanya', 'x')),
   );
   await assertFails(
-    as('zaid').ref(`${R}/asks/a3`).set({ uid: 'zaid', song: { id: 'x' } }),
+    as('zaid').ref(`${R}/asks/a3`).set(ask('zaid', 'x')),
   );
 });
 
@@ -149,4 +149,60 @@ test('the star hands over, and can end the room', async () => {
   await assertSucceeds(as('rohan').ref(`${R}/play/pos`).set(10));
   await assertFails(as('aanya').ref(`${R}/play/pos`).set(10));
   await assertSucceeds(as('rohan').ref(R).remove());
+});
+
+// What the app really sends: a song, and an ask for one.
+const song = (id) => ({
+  videoId: id, title: 'Tu Mil Jaaye', artist: 'T-Series',
+  thumbnailUrl: 'https://i.ytimg.com/vi/x/hq.jpg', isOfficial: true,
+});
+function ask(uid, id) {
+  return { kind: 'song', uid, name: 'Rohan', song: song(id), at: 5 };
+}
+
+test('knocks carry a name and a time, nothing else', async () => {
+  await assertSucceeds(
+    as('zaid').ref(`${R}/knocks/zaid`).set({ name: 'Zaid', at: 5 }));
+  await assertFails(
+    as('zaid').ref(`${R}/knocks/zaid`).set({ name: 'Zaid', at: 5, junk: 'x'.repeat(5000) }));
+  await assertFails(
+    as('zaid').ref(`${R}/knocks/zaid`).set({ name: 'x'.repeat(25), at: 5 }));
+  await assertFails(
+    as('zaid').ref(`${R}/knocks/zaid`).set({ name: 'Zaid', at: 'soon' }));
+  // The star still answers.
+  await assertSucceeds(as('aanya').ref(`${R}/knocks/zaid/answer`).set('no'));
+});
+
+test('a member stores only a name and two times', async () => {
+  await assertSucceeds(as('rohan').ref(`${R}/members/rohan/seen`).set(9));
+  await assertSucceeds(as('rohan').ref(`${R}/members/rohan/name`).set('Ro'));
+  await assertFails(as('rohan').ref(`${R}/members/rohan/blob`).set('x'.repeat(5000)));
+  await assertFails(as('rohan').ref(`${R}/members/rohan/seen`).set('later'));
+});
+
+test('asks: only the real shape, sizes capped', async () => {
+  await assertSucceeds(as('rohan').ref(`${R}/asks/1-rohan`).set(ask('rohan', 'abc')));
+  await assertSucceeds(as('rohan').ref(`${R}/asks/star-rohan`)
+    .set({ kind: 'star', uid: 'rohan', name: 'Rohan', at: 5 }));
+  const huge = ask('rohan', 'abc');
+  huge.song.title = 'x'.repeat(501);
+  await assertFails(as('rohan').ref(`${R}/asks/2-rohan`).set(huge));
+  const extra = ask('rohan', 'abc');
+  extra.payload = 'x'.repeat(5000);
+  await assertFails(as('rohan').ref(`${R}/asks/3-rohan`).set(extra));
+  const local = ask('rohan', 'abc');
+  local.song.localUri = 'content://media/1';
+  await assertFails(as('rohan').ref(`${R}/asks/4-rohan`).set(local));
+  await assertFails(as('rohan').ref(`${R}/asks/5-rohan`)
+    .set({ ...ask('rohan', 'abc'), kind: 'admin' }));
+  await assertFails(as('rohan').ref(`${R}/asks/${'k'.repeat(65)}`).set(ask('rohan', 'abc')));
+});
+
+test('the shared queue: twenty songs at most, never a phone file', async () => {
+  const twenty = Array.from({ length: 20 }, (_, i) => song(`v${i}`));
+  await assertSucceeds(as('aanya').ref(`${R}/queue`).set(twenty));
+  await assertFails(as('aanya').ref(`${R}/queue`).set([...twenty, song('v20')]));
+  await assertFails(as('aanya').ref(`${R}/queue`)
+    .set([{ ...song('a'), localUri: 'content://media/1' }]));
+  await assertFails(as('rohan').ref(`${R}/queue`).set([song('a')]));
 });
