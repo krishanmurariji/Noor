@@ -3,7 +3,8 @@ name: Security
 on:
   push:
     branches: [main, master, "claude/**"]
-    paths-ignore: ["website/**", ".github/workflows/pages.yml"]
+    paths-ignore: ["website/**", ".github/workflows/pages.yml", "tool/probes/**",
+                   ".github/workflows/artist-probe.yml"]
   pull_request:
   schedule:
     - cron: "17 3 * * 1" # Mondays: new advisories for unchanged packages

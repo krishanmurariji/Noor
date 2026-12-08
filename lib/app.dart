@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'widgets/room_capsule.dart' show RoomZoom;
 import 'widgets/noor_toast.dart';
 import 'widgets/offline_pill.dart';
 import 'widgets/buds_popup.dart';
@@ -80,7 +81,9 @@ final _queueContextKeyProvider = Provider<String>((ref) {
   final source = contextSourceFor(song,
       playlists: ref.watch(playlistProvider),
       liked: ref.watch(likedSongsProvider),
-      onDevice: ref.watch(myMusicProvider));
+      onDevice: ref.watch(myMusicProvider),
+      album: ref.watch(playingListProvider),
+      queued: ref.watch(userQueueProvider));
   if (source.kind == 'history') return '${song.videoId}|history';
   final list = ref.read(playQueueProvider)(song);
   return '${song.videoId}|${source.kind}|${source.playlistId}|'
@@ -94,8 +97,8 @@ class NebulaApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeProvider);
     // What Noor is up to, for the processor watchdog's log line.
-    CpuWatch.instance.playing = () =>
-        ref.read(playerProvider).status == NebulaPlayerStatus.playing;
+    CpuWatch.instance.playing =
+        () => ref.read(playerProvider).status == NebulaPlayerStatus.playing;
     CpuWatch.instance.describe = () {
       final p = ref.read(playerProvider).status.name;
       final r = ref.read(roomProvider);
@@ -108,6 +111,17 @@ class NebulaApp extends ConsumerWidget {
       if (song == null || prev?.videoId == song.videoId) return;
       ref.read(historyProvider.notifier).add(song);
       ref.read(lastPlayedProvider.notifier).set(song);
+      // A song from outside the queue ends the queue; one from outside
+      // the album or singer being played (and not queued) ends that.
+      final queued = ref.read(userQueueProvider);
+      final inQueue = queued != null && queued.has(song);
+      if (queued != null && !inQueue) {
+        ref.read(userQueueProvider.notifier).state = null;
+      }
+      final album = ref.read(playingListProvider);
+      if (album != null && !album.has(song) && !inQueue) {
+        ref.read(playingListProvider.notifier).state = null;
+      }
     });
     // The queue follows the song's own list: when the playing song joins or
     // leaves a playlist or My Favorites (or that list changes), what plays
@@ -179,8 +193,8 @@ class NebulaApp extends ConsumerWidget {
       title: 'Noor',
       scaffoldMessengerKey: _messengerKey,
       navigatorKey: _navigatorKey,
-      builder: (context, child) =>
-          ResponsiveFrame(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => ResponsiveFrame(
+          child: RoomZoom(child: child ?? const SizedBox.shrink())),
       debugShowCheckedModeBanner: false,
       themeMode: themeMode,
       theme: _light(),
@@ -199,6 +213,11 @@ class NebulaApp extends ConsumerWidget {
         scaffoldBackgroundColor: t.bg,
         canvasColor: t.bg,
         splashFactory: NoSplash.splashFactory,
+        // Back, everywhere: Android's predictive back. The page shrinks into
+        // a rounded card while the system's arrow pill follows the finger.
+        pageTransitionsTheme: const PageTransitionsTheme(builders: {
+          TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+        }),
         highlightColor: Colors.transparent,
         textTheme:
             ThemeData(brightness: t.isDark ? Brightness.dark : Brightness.light)

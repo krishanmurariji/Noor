@@ -23,31 +23,12 @@ import '../theme/noor_song_card.dart';
 import '../theme/noor_turntable.dart';
 import '../theme/noor_widgets.dart';
 import 'search_screen.dart';
+import 'singer_screen.dart';
 import 'settings_screen.dart';
 import 'upnext_screen.dart';
 
 // ── Panel visibility state ────────────────────────────────────────────────────
 enum _PanelState { none, list, naming }
-
-/// Up next rises from the bottom.
-class _SlideUpRoute extends PageRouteBuilder {
-  _SlideUpRoute()
-      : super(
-          opaque: false,
-          barrierDismissible: false,
-          pageBuilder: (_, __, ___) => const UpNextScreen(),
-          transitionDuration: const Duration(milliseconds: 380),
-          reverseTransitionDuration: const Duration(milliseconds: 320),
-          transitionsBuilder: (_, anim, __, child) => SlideTransition(
-            position: Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero)
-                .animate(CurvedAnimation(
-                    parent: anim,
-                    curve: Curves.easeOutCubic,
-                    reverseCurve: Curves.easeInCubic)),
-            child: child,
-          ),
-        );
-}
 
 /// Opens the player as if it pops out of the bottom card: it rises from
 /// the bottom, growing from slightly smaller with rounded corners into the
@@ -189,7 +170,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         playlists: ref.read(playlistProvider),
         liked: ref.read(likedSongsProvider),
         history: ref.read(historyProvider),
-        onDevice: ref.read(myMusicProvider));
+        onDevice: ref.read(myMusicProvider),
+        album: ref.read(playingListProvider),
+        queued: ref.read(userQueueProvider));
   }
 
   /// The song a swipe (or button) in this direction would play; the same
@@ -310,7 +293,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         .push(MaterialPageRoute(builder: (_) => const SearchPage()));
   }
 
-  void _openUpNext() => Navigator.of(context).push(_SlideUpRoute());
+  void _openUpNext() => showQueueSheet(context);
 
   /// The song details drop down from the top.
   void _openInfo(Song song) =>
@@ -562,11 +545,18 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                           textAlign: TextAlign.center,
                           style: noorSongTitleStyle(t.ac, size: 26)),
                       const SizedBox(height: 4),
-                      Text(status,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: noorArtistStyle(t.mute, size: 13)),
+                      // The singer's name opens their page.
+                      _ArtistLine(
+                        text: status,
+                        artist: !loading &&
+                                !_swapping &&
+                                !isError &&
+                                song != null &&
+                                !song.isLocal &&
+                                song.artist.trim().isNotEmpty
+                            ? song.artist
+                            : null,
+                      ),
                     ]),
                   ),
                   const SizedBox(height: 14),
@@ -1362,6 +1352,39 @@ class _QualityLabel extends StatelessWidget {
                     letterSpacing: 0.4,
                     color: t.mute,
                     fontWeight: FontWeight.w600)),
+      ),
+    );
+  }
+}
+
+/// The line under the title: the singer (a tap opens their page), or the
+/// loading / error message.
+class _ArtistLine extends StatelessWidget {
+  const _ArtistLine({required this.text, this.artist});
+  final String text;
+  final String? artist;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoorTheme.of(context);
+    final line = Text(text,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: noorArtistStyle(t.mute, size: 13));
+    final name = artist;
+    if (name == null) return line;
+    return Semantics(
+      button: true,
+      hint: 'Opens the singer\'s page',
+      child: GestureDetector(
+        key: const ValueKey('player-artist'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => openSinger(context, name: name),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+          child: Center(widthFactor: 1, child: line),
+        ),
       ),
     );
   }

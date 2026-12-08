@@ -20,12 +20,15 @@ import '../widgets/search_filter_menu.dart';
 import '../providers/search_provider.dart';
 import '../theme/noor_palette.dart';
 import '../theme/noor_artwork.dart';
+import '../providers/singer_provider.dart';
+import '../services/ytmusic_service.dart';
+import 'singer_screen.dart';
 import '../theme/noor_song_card.dart';
 import '../theme/ripple_ring_clipper.dart';
 import '../widgets/song_row.dart';
 import '../widgets/noor_toast.dart';
 import '../theme/noor_watermark.dart';
-import '../theme/noor_whirlpool.dart';
+import '../theme/noor_gooey_notch.dart';
 import '../theme/noor_search_button.dart';
 
 /// Bumped by other pages (e.g. the player's Search button) to open search
@@ -34,10 +37,19 @@ final homeSearchRequestProvider = StateProvider<int>((ref) => 0);
 
 /// One card of the Home slider.
 class HomeCategory {
-  const HomeCategory(this.id, this.title, this.songs);
+  const HomeCategory(this.id, this.title, this.songs,
+      {this.albums = const [], this.singers = const []});
   final String id;
   final String title;
   final List<Song> songs;
+
+  /// Saved Albums: albums instead of songs.
+  final List<AlbumRef> albums;
+
+  /// Saved Singers: singers instead of songs.
+  final List<ArtistRef> singers;
+
+  bool get isEmpty => songs.isEmpty && albums.isEmpty && singers.isEmpty;
 }
 
 /// The Home slider: My History, My Favorites and My Music are always there
@@ -48,6 +60,8 @@ List<HomeCategory> homeCategories({
   required List<Song> history,
   required List<Song> onDevice,
   required List<Playlist> playlists,
+  List<AlbumRef> savedAlbums = const [],
+  List<ArtistRef> savedSingers = const [],
   List<String> order = const [],
 }) {
   final seen = <String>{};
@@ -55,13 +69,20 @@ List<HomeCategory> homeCategories({
   return applyHomeOrder<HomeCategory>([
     HomeCategory('hist', 'My History', distinctHistory),
     HomeCategory('fav', 'My Favorites', liked),
+    // Only once an album has been saved.
+    if (savedAlbums.isNotEmpty)
+      HomeCategory('albums', 'Saved Albums', const [], albums: savedAlbums),
+    // Only once a singer has been saved.
+    if (savedSingers.isNotEmpty)
+      HomeCategory('singers', 'Saved Singers', const [], singers: savedSingers),
     HomeCategory('music', 'My Music', onDevice),
     for (final p in playlists) HomeCategory(p.id, p.name, p.songs),
   ], (c) => c.id, order);
 }
 
-/// The three cards that are always there (the rest are playlists).
-const kFixedHomeCards = {'hist', 'fav', 'music'};
+/// The cards that are not playlists (History, Favorites, My Music, and the
+/// saved albums and singers once there are some).
+const kFixedHomeCards = {'hist', 'fav', 'music', 'albums', 'singers'};
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -87,7 +108,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _edgeTimer?.cancel();
     _sliderScroll.dispose();
     _binDrop.dispose();
-    _vortex.dispose();
+    _notchTick.dispose();
     _query.dispose();
     _queryFocus.dispose();
     super.dispose();
@@ -123,6 +144,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 
   String _artFor(HomeCategory c) {
+    if (c.singers.isNotEmpty) {
+      final photos = [
+        for (final a in c.singers)
+          if (a.photoUrl.isNotEmpty) a.photoUrl
+      ];
+      return photos.isEmpty
+          ? ''
+          : photos[(_artSeed + c.id.hashCode).abs() % photos.length];
+    }
+    if (c.albums.isNotEmpty) {
+      final covers = [
+        for (final a in c.albums)
+          if (a.coverUrl.isNotEmpty) a.coverUrl
+      ];
+      return covers.isEmpty
+          ? ''
+          : covers[(_artSeed + c.id.hashCode).abs() % covers.length];
+    }
     if (c.songs.isEmpty) return '';
     final withArt = c.songs.where((s) => s.thumbnailUrl.isNotEmpty).toList();
     if (withArt.isEmpty) return '';
@@ -231,15 +270,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Offset? _dragAt;
   Timer? _edgeTimer;
 
-  /// How close the held playlist is to the whirlpool (0 far, 1 at it).
+  /// How close the held playlist is to the delete notch (0 far, 1 at it).
   final ValueNotifier<double> _binNear = ValueNotifier(0);
 
   void _dragMoved(Offset global) {
     _dragAt = global;
     // 0 while the card is in its row, rising to 1 as it reaches the
-    // whirlpool's eye at the top.
+    // delete notch's drop at the top.
     final top = MediaQuery.paddingOf(context).top;
-    final eye = top + 34;
+    final eye = top + _notchReach;
     final row = _sliderKey.currentContext?.findRenderObject() as RenderBox?;
     final home = row == null || !row.hasSize
         ? eye + 140
@@ -265,7 +304,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final box = _sliderKey.currentContext?.findRenderObject() as RenderBox?;
     if (at == null || box == null || !_sliderScroll.hasClients) return;
     final rect = box.localToGlobal(Offset.zero) & box.size;
-    // Only while the finger is on the slider (not up at the wormhole).
+    // Only while the finger is on the slider (not up at the notch).
     if (at.dy < rect.top - 30 || at.dy > rect.bottom + 30) return;
     const edge = 64.0, fastest = 14.0;
     var step = 0.0;
@@ -307,28 +346,44 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _stopEdgeScroll();
     ref.read(homeOrderProvider.notifier).set(_arrangeOrder);
     if (_falling != null) {
-      setState(() => _draggingId = null); // the wormhole finishes first
+      setState(() => _draggingId = null); // the notch finishes first
       return;
     }
     _stopArranging();
   }
 
-  // ── The bin at the top of the screen ──────────────────────────────────
+  // ── The delete notch at the top of the screen ─────────────────────────
 
-  /// Drop animation: the card spirals into the wormhole and vanishes.
+  /// Drop animation: the card is drawn up into the drop, which swallows it
+  /// and pulls back up into the top edge.
   late final AnimationController _binDrop = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 900));
 
-  /// The wormhole's slow turn while it is open.
-  late final AnimationController _vortex = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 2400));
-  HomeCategory? _falling; // the playlist card dropping into the bin
+  /// Ticks every frame while the notch moves (it drives the springs).
+  late final AnimationController _notchTick =
+      AnimationController(vsync: this, duration: const Duration(seconds: 1));
+  Duration _notchLast = Duration.zero;
+
+  /// The drop's round end (screen coordinates) and how red it is; springs,
+  /// so it moves like liquid.
+  final NoorSpring _orbX = NoorSpring(0);
+  final NoorSpring _orbY = NoorSpring(0);
+  final NoorSpring _armed = NoorSpring(0);
+  bool _wasHot = false;
+
+  /// How far below the status bar the drop can reach.
+  static const double _notchReach = 64;
+  static const double _notchPeek = 24;
+
+  HomeCategory? _falling; // the playlist card dropping into the notch
   Offset _fallFrom = Offset.zero; // where it was let go (global)
 
-  /// Where the bin sits (global), for the falling card to aim at.
-  Offset _binCentre(BuildContext context) => Offset(
-      MediaQuery.sizeOf(context).width / 2,
-      MediaQuery.paddingOf(context).top + 36);
+  /// Where the drop is (global), for the falling card to aim at.
+  Offset _binCentre(BuildContext context) => Offset(_orbX.value, _orbY.value);
+
+  /// The part of [_binDrop] in which the card goes in; after it the drop
+  /// pulls back up.
+  static const double _swallowed = 0.55;
 
   Future<void> _dropOnBin(HomeCategory c, Offset from) async {
     HapticFeedback.mediumImpact();
@@ -369,119 +424,203 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
   }
 
-  /// The delete area across the top of the screen, shown while a playlist
-  /// is held: a faint wormhole whose glow fades out at its edges; it turns
-  /// red and spins faster when the card is over it.
+  /// Moves the drop's springs on by one frame, towards where it should be:
+  /// hidden in the top edge, peeking while a playlist is held, reaching
+  /// down (and leaning towards the finger) as the card comes near, red
+  /// when it is over it.
+  void _stepNotch(
+      {required bool show, required bool hot, required double width}) {
+    final top = MediaQuery.paddingOf(context).top;
+    final cx = width / 2;
+    final near = hot ? 1.0 : _binNear.value;
+    final ease = near * near * (3 - 2 * near);
+    final falling = _falling != null;
+    final v = _binDrop.value;
+
+    double ty, tx = cx, ta = hot ? 1 : 0;
+    if (falling) {
+      ty = v < _swallowed ? top + _notchReach : 0;
+      ta = v < _swallowed ? 1 : 0;
+    } else if (show) {
+      ty = top + _notchPeek + (_notchReach - _notchPeek) * ease;
+      final at = _dragAt;
+      if (at != null && near > 0) {
+        tx = cx + (at.dx - cx).clamp(-42.0, 42.0) * (0.35 + 0.45 * near);
+      }
+    } else {
+      ty = 0;
+    }
+
+    if (hot && !_wasHot) HapticFeedback.mediumImpact();
+    _wasHot = hot;
+
+    final now = _notchTick.lastElapsedDuration ?? Duration.zero;
+    // A restarted ticker counts from zero again.
+    final dt = now < _notchLast ? 0.0 : (now - _notchLast).inMicroseconds / 1e6;
+    _notchLast = now;
+    if (MediaQuery.disableAnimationsOf(context) || _orbX.value == 0) {
+      // Reduced motion (or the first frame): no bouncing, straight there.
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _orbX.snap(tx);
+        _orbY.snap(ty);
+        _armed.snap(ta);
+        return;
+      }
+      _orbX.snap(cx);
+    }
+    _orbX.step(tx, dt, stiffness: 200, ratio: 0.5);
+    _orbY.step(ty, dt,
+        stiffness: show || falling ? 400 : 1500, ratio: show ? 0.68 : 0.5);
+    _armed.step(ta, dt, stiffness: 1500, ratio: 1);
+  }
+
+  /// The delete notch across the top of the screen, shown while a playlist
+  /// is held: a drop of liquid hanging from the top edge, with the delete
+  /// icon in it. It stretches towards the card and turns red when the card
+  /// is over it; let go there and it swallows the card.
   Widget _binZone(NoorTheme t, Map<String, HomeCategory> byId) {
     final show =
         (_draggingId != null && !kFixedHomeCards.contains(_draggingId)) ||
             _falling != null;
-    if (show && !_vortex.isAnimating) _vortex.repeat();
-    if (!show && _vortex.isAnimating) _vortex.stop();
+    if ((show || _orbY.value > 1) && !_notchTick.isAnimating) {
+      _notchLast = Duration.zero;
+      _notchTick.repeat();
+    }
     const red = Color(0xFFD64545);
     final top = MediaQuery.paddingOf(context).top;
+    final width = MediaQuery.sizeOf(context).width;
     return IgnorePointer(
       ignoring: !show,
-      child: AnimatedOpacity(
-        duration: const Duration(milliseconds: 240),
-        opacity: show ? 1 : 0,
-        child: DragTarget<String>(
-          onWillAcceptWithDetails: (d) => !kFixedHomeCards.contains(d.data),
-          onAcceptWithDetails: (d) {
-            final c = byId[d.data];
-            if (c != null) _dropOnBin(c, d.offset + const Offset(25, 80));
-          },
-          builder: (context, hovering, _) {
-            final hot = hovering.isNotEmpty || _falling != null;
-            final height = top + 120;
-            final eye = top + 34;
-            // The top of the page turns into a whirlpool (no lines), in the
-            // page's own colour; it warms to red as a playlist comes near.
-            return SizedBox(
-              height: height,
-              child: AnimatedBuilder(
-                animation: Listenable.merge([_vortex, _binDrop, _binNear]),
-                builder: (_, __) {
-                  final v = _binDrop.value;
-                  final gulp = _falling == null
-                      ? 0.0
-                      : (v < 0.7 ? v / 0.7 : (1 - (v - 0.7) / 0.3))
-                          .clamp(0.0, 1.0);
-                  final near = hot ? 1.0 : _binNear.value;
-                  return Stack(children: [
-                    Positioned.fill(
-                      child: CustomPaint(
-                        painter: NoorWhirlpoolPainter(
-                          turn: _vortex.value,
-                          near: near,
-                          gulp: gulp,
-                          page: t.bg,
-                          dark: t.isDark,
-                          centre: Offset(0.5, eye / height),
+      child: DragTarget<String>(
+        onWillAcceptWithDetails: (d) => !kFixedHomeCards.contains(d.data),
+        onAcceptWithDetails: (d) {
+          final c = byId[d.data];
+          if (c != null) _dropOnBin(c, d.offset + const Offset(25, 80));
+        },
+        builder: (context, hovering, _) {
+          final hot = hovering.isNotEmpty || _falling != null;
+          return SizedBox(
+            height: top + 120,
+            child: AnimatedBuilder(
+              animation: Listenable.merge([_notchTick, _binDrop, _binNear]),
+              builder: (context, __) {
+                _stepNotch(show: show, hot: hot, width: width);
+                // Pulled all the way back up: stop ticking.
+                if (!show && _orbY.value <= 1 && _notchTick.isAnimating) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted || _draggingId != null || _falling != null) {
+                      return;
+                    }
+                    _notchTick.stop();
+                    _orbY.snap(0);
+                  });
+                }
+                final v = _binDrop.value;
+                final gulp = _falling == null
+                    ? 0.0
+                    : math.sin(math.pi *
+                        ((v - 0.3) / (_swallowed + 0.15 - 0.3))
+                            .clamp(0.0, 1.0));
+                final armed = _armed.value.clamp(0.0, 1.0);
+                final orb = Offset(_orbX.value, _orbY.value);
+                final r = NoorGooeyNotchPainter.radiusFor(armed, gulp);
+                // The icon shows once the drop is out far enough to hold it.
+                final iconIn = ((orb.dy - top - 8) / 20).clamp(0.0, 1.0);
+                return Stack(clipBehavior: Clip.none, children: [
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: NoorGooeyNotchPainter(
+                        orb: orb,
+                        reach: top + _notchReach,
+                        armed: armed,
+                        gulp: gulp,
+                        liquid: t.ac,
+                        hot: red,
+                      ),
+                    ),
+                  ),
+                  if (iconIn > 0)
+                    Positioned(
+                      left: orb.dx - r,
+                      top: orb.dy - r,
+                      width: r * 2,
+                      height: r * 2,
+                      child: Opacity(
+                        opacity: iconIn,
+                        child: Transform.rotate(
+                          // The bin tips towards the card when it is ready.
+                          angle: -0.22 * armed,
+                          child: Icon(
+                            armed > 0.5
+                                ? Icons.delete_rounded
+                                : Icons.delete_outline_rounded,
+                            // Dark on the light copper at night, white on red.
+                            color: Color.lerp(t.isDark ? t.bg : Colors.white,
+                                Colors.white, armed),
+                            size: 19 + 5 * armed,
+                          ),
                         ),
                       ),
                     ),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      top: eye + 22, // just under the eye, above the cards
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: top + _notchReach + 34, // under the drop at its lowest
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 200),
+                      opacity: show && _falling == null ? 1 : 0,
                       child: Text(
                           hot
                               ? 'Let go to delete'
                               : 'Drag here to delete the playlist',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                              color: Color.lerp(t.mute, red, near),
+                              color: Color.lerp(t.mute, red, armed),
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600)),
                     ),
-                  ]);
-                },
-              ),
-            );
-          },
-        ),
+                  ),
+                ]);
+              },
+            ),
+          );
+        },
       ),
     );
   }
 
-  /// The card being swallowed: it spirals into the wormhole, turning,
-  /// shrinking and fading until it is gone.
+  /// The card being swallowed: drawn up into the drop, narrowing and
+  /// fading as it goes in.
   Widget _fallingCard() {
     final c = _falling;
     if (c == null) return const SizedBox.shrink();
-    final to = _binCentre(context);
     return IgnorePointer(
       child: AnimatedBuilder(
         animation: _binDrop,
         builder: (_, __) {
           final f = Curves.easeInCubic
-              .transform((_binDrop.value / 0.8).clamp(0.0, 1.0));
+              .transform((_binDrop.value / _swallowed).clamp(0.0, 1.0));
           if (f >= 1) return const SizedBox.shrink();
-          // A curved path: it swings round the hole as it falls in.
-          final straight = Offset.lerp(_fallFrom, to, f)!;
-          final swirl =
-              Offset(math.cos(f * 2 * math.pi), math.sin(f * 2 * math.pi)) *
-                  (40 * (1 - f) * f * 4);
-          final pos = straight + swirl;
+          final pos = Offset.lerp(_fallFrom, _binCentre(context), f)!;
+          // Stretched a little as it is pulled up, like the liquid.
+          final scale = (1 - f).clamp(0.06, 1.0);
           return Stack(children: [
             Positioned(
               left: pos.dx - 24,
               top: pos.dy - 76,
               child: Opacity(
                 opacity: (1 - f * f).clamp(0.0, 1.0),
-                child: Transform.rotate(
-                  angle: f * 3 * 2 * math.pi,
-                  child: Transform.scale(
-                    scale: (1 - f).clamp(0.02, 1.0),
-                    child: SizedBox(
-                      width: 48,
-                      height: 152,
-                      child: _CategoryCard(
-                          icon: _iconFor(c.id),
-                          artUrl: _artFor(c),
-                          active: false),
-                    ),
+                child: Transform(
+                  alignment: Alignment.topCenter,
+                  transform: Matrix4.diagonal3Values(
+                      scale * (1 - 0.25 * f), scale * (1 + 0.2 * f), 1),
+                  child: SizedBox(
+                    width: 48,
+                    height: 152,
+                    child: _CategoryCard(
+                        icon: _iconFor(c.id),
+                        artUrl: _artFor(c),
+                        active: false),
                   ),
                 ),
               ),
@@ -782,6 +921,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         history: history,
         onDevice: onDevice,
         playlists: playlists,
+        savedAlbums: ref.watch(savedAlbumsProvider),
+        savedSingers: ref.watch(savedSingersProvider),
         order: ref.watch(homeOrderProvider));
 
     // Start on the first card that has songs; keep the user's own choice.
@@ -950,7 +1091,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                         color: t.bg,
                                         child: !libraryReady
                                             ? const SizedBox.expand()
-                                            : current.songs.isEmpty
+                                            : current.isEmpty
                                                 ? GestureDetector(
                                                     behavior: HitTestBehavior
                                                         .translucent,
@@ -966,8 +1107,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                                     ScrollNotification>(
                                                     onNotification:
                                                         _onListScroll,
-                                                    child: _songList(context, t,
-                                                        ps, current, askPhone),
+                                                    child: current
+                                                            .singers.isNotEmpty
+                                                        ? SavedSingersList(
+                                                            singers:
+                                                                current.singers)
+                                                        : current.albums
+                                                                .isNotEmpty
+                                                            ? SavedAlbumsList(
+                                                                albums: current
+                                                                    .albums)
+                                                            : _songList(
+                                                                context,
+                                                                t,
+                                                                ps,
+                                                                current,
+                                                                askPhone),
                                                   ),
                                       ),
                                     ),
@@ -1023,6 +1178,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         'fav' => Icons.favorite_rounded,
         'hist' => Icons.history_rounded,
         'music' => Icons.download_done_rounded,
+        'albums' => Icons.album_rounded,
+        'singers' => Icons.mic_external_on_rounded,
         _ => Icons.queue_music_rounded,
       };
 

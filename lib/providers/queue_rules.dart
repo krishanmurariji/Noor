@@ -3,8 +3,68 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/song.dart';
 import 'library_provider.dart';
 
+/// The album or singer the listener last started (Play, Shuffle or a song
+/// on an album or singer page, or the play ring of an album or singer
+/// pill), in the order it plays. It stays the playing songs' list until a
+/// song from outside it starts.
+class PlayingList {
+  const PlayingList(
+      {required this.id, required this.title, required this.songs});
+  final String id; // an album (MPREb…) or a singer (UC…)
+  final String title;
+  final List<Song> songs;
+  bool has(Song song) => songs.any((s) => s.videoId == song.videoId);
+}
+
+final playingListProvider = StateProvider<PlayingList?>((ref) => null);
+
+/// Songs the listener added with "Add to queue". Taken at the first add,
+/// [list] is the whole order from then on: the list that was playing, with
+/// the added songs right after the song that was playing when they were
+/// added (in the order added). It lasts until a song outside it plays.
+/// Nothing is saved: it is only for now.
+class UserQueue {
+  const UserQueue({required this.list, required this.added});
+  final List<Song> list;
+
+  /// The videoIds that were added (not part of the list before).
+  final Set<String> added;
+
+  bool has(Song song) => list.any((s) => s.videoId == song.videoId);
+
+  /// [song] added to play after [current] (and after any songs already
+  /// added behind it). [base] is [current]'s list when there is no queue
+  /// yet. A song already in the list moves to its new place.
+  static UserQueue add(UserQueue? q, Song song,
+      {required Song current, required List<Song> base}) {
+    final keep = q != null && q.has(current);
+    final list = [...(keep ? q.list : base)];
+    final added = <String>{...?(keep ? q.added : null)};
+    if (!list.any((s) => s.videoId == current.videoId)) list.insert(0, current);
+    list.removeWhere((s) => s.videoId == song.videoId);
+    var at = list.indexWhere((s) => s.videoId == current.videoId) + 1;
+    while (at < list.length && added.contains(list[at].videoId)) {
+      at++;
+    }
+    list.insert(at, song);
+    added.add(song.videoId);
+    return UserQueue(list: list, added: added);
+  }
+
+  UserQueue without(String videoId) => UserQueue(
+      list: list.where((s) => s.videoId != videoId).toList(),
+      added: {...added}..remove(videoId));
+
+  UserQueue moved(String videoId, int to) =>
+      UserQueue(list: moveSongInList(list, videoId, to), added: added);
+}
+
+final userQueueProvider = StateProvider<UserQueue?>((ref) => null);
+
 /// The list a song "belongs to": what plays next, what swiping the record
 /// reaches, and what Up next shows. In priority order:
+///  -. the queue ([queued], songs added with "Add to queue");
+///  0. the album or singer being played ([album]), when the song is in it;
 ///  1. the playlist that contains it (a song lives in at most one playlist);
 ///  2. My Favorites (liked songs);
 ///  3. My Music, for a file on the phone ([onDevice]);
@@ -18,8 +78,12 @@ List<Song> contextListFor(
   required List<Song> liked,
   required List<Song> history,
   List<Song> onDevice = const [],
+  PlayingList? album,
+  UserQueue? queued,
 }) {
   bool has(List<Song> l) => l.any((s) => s.videoId == song.videoId);
+  if (queued != null && queued.has(song)) return queued.list;
+  if (album != null && album.has(song)) return album.songs;
   for (final p in playlists) {
     if (has(p.songs)) return p.songs;
   }
@@ -41,16 +105,24 @@ Song neighbourOf(
   required List<Song> liked,
   required List<Song> history,
   List<Song> onDevice = const [],
+  PlayingList? album,
+  UserQueue? queued,
 }) {
   final list = contextListFor(song,
-      playlists: playlists, liked: liked, history: history, onDevice: onDevice);
+      playlists: playlists,
+      liked: liked,
+      history: history,
+      onDevice: onDevice,
+      album: album,
+      queued: queued);
   final i = list.indexWhere((s) => s.videoId == song.videoId);
   if (i < 0 || list.length < 2) return song;
   final n = list.length;
   return list[((i + step) % n + n) % n];
 }
 
-/// The name of the list [contextListFor] picks: the playlist's name,
+/// The name of the list [contextListFor] picks: the album's, singer's or
+/// playlist's name,
 /// "My Favorites", or "My History" (also when the song is alone).
 String contextTitleFor(
   Song song, {
@@ -58,8 +130,12 @@ String contextTitleFor(
   required List<Song> liked,
   required List<Song> history,
   List<Song> onDevice = const [],
+  PlayingList? album,
+  UserQueue? queued,
 }) {
   bool has(List<Song> l) => l.any((s) => s.videoId == song.videoId);
+  if (queued != null && queued.has(song)) return 'Queue';
+  if (album != null && album.has(song)) return album.title;
   for (final p in playlists) {
     if (has(p.songs)) return p.name;
   }
@@ -69,14 +145,22 @@ String contextTitleFor(
 }
 
 /// Which list [contextListFor] picks for [song], as a kind and (for a
-/// playlist) its id, so Up next can rearrange that very list.
+/// playlist or album) its id, so Up next can rearrange that very list.
 ({String kind, String? playlistId}) contextSourceFor(
   Song song, {
   required List<Playlist> playlists,
   required List<Song> liked,
   List<Song> onDevice = const [],
+  PlayingList? album,
+  UserQueue? queued,
 }) {
   bool has(List<Song> l) => l.any((s) => s.videoId == song.videoId);
+  if (queued != null && queued.has(song)) {
+    return (kind: 'queue', playlistId: null);
+  }
+  if (album != null && album.has(song)) {
+    return (kind: 'list', playlistId: album.id);
+  }
   for (final p in playlists) {
     if (has(p.songs)) return (kind: 'playlist', playlistId: p.id);
   }
@@ -94,6 +178,13 @@ final playQueueProvider = Provider<List<Song> Function(Song)>((ref) {
   final liked = ref.watch(likedSongsProvider);
   final history = ref.watch(historyProvider);
   final onDevice = ref.watch(myMusicProvider);
+  final album = ref.watch(playingListProvider);
+  final queued = ref.watch(userQueueProvider);
   return (song) => contextListFor(song,
-      playlists: playlists, liked: liked, history: history, onDevice: onDevice);
+      playlists: playlists,
+      liked: liked,
+      history: history,
+      onDevice: onDevice,
+      album: album,
+      queued: queued);
 });

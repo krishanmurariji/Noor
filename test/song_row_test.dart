@@ -6,6 +6,7 @@ import 'package:noor/models/song.dart';
 import 'package:noor/providers/last_played_provider.dart';
 import 'package:noor/providers/library_provider.dart';
 import 'package:noor/providers/player_provider.dart';
+import 'package:noor/providers/queue_rules.dart';
 import 'package:noor/widgets/song_row.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -74,14 +75,14 @@ Future<void> swipeOpen(WidgetTester t) async {
 
 void main() {
   testWidgets(
-      'swipe left shrinks the card and shows like, add to playlist and delete',
+      'swipe left shrinks the card and shows add to queue, add to playlist and delete',
       (t) async {
     await open(t, {});
-    expect(find.bySemanticsLabel('Like'), findsNothing);
+    expect(find.bySemanticsLabel('Add to queue'), findsNothing);
     await swipeOpen(t);
-    expect(find.bySemanticsLabel('Like'), findsOneWidget);
+    expect(find.bySemanticsLabel('Add to queue'), findsOneWidget);
     expect(find.bySemanticsLabel('Add to playlist'), findsOneWidget);
-    expect(find.bySemanticsLabel('Remove from history'), findsOneWidget);
+    expect(find.bySemanticsLabel('Delete everywhere'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
@@ -90,11 +91,11 @@ void main() {
     await open(t, {});
     await t.drag(find.text('Alpha'), const Offset(-60, 0));
     await settle(t);
-    expect(find.bySemanticsLabel('Like'), findsNothing);
+    expect(find.bySemanticsLabel('Add to queue'), findsNothing);
     await swipeOpen(t);
     await t.fling(find.text('Alpha'), const Offset(220, 0), 1200);
     await settle(t);
-    expect(find.bySemanticsLabel('Like'), findsNothing);
+    expect(find.bySemanticsLabel('Add to queue'), findsNothing);
   });
 
   testWidgets('tapping the shrunk card puts it back instead of playing',
@@ -117,12 +118,12 @@ void main() {
     await swipeOpen(t);
     // The shrunk card keeps its record and title; the actions sit to its right.
     expect(find.text('Alpha'), findsOneWidget);
-    expect(t.getRect(find.bySemanticsLabel('Like')).left,
+    expect(t.getRect(find.bySemanticsLabel('Add to queue')).left,
         greaterThan(t.getRect(find.text('Alpha')).left));
     await t.tap(find.text('Alpha'));
     await settle(t);
     expect(plays, 0);
-    expect(find.bySemanticsLabel('Like'), findsNothing);
+    expect(find.bySemanticsLabel('Add to queue'), findsNothing);
   });
 
   testWidgets('6 or more playlists fan out in a full circle', (t) async {
@@ -150,30 +151,83 @@ void main() {
     await t.fling(find.text('Alpha'), const Offset(260, 0), 1200);
     await settle(t);
     expect(parentDrags, 1);
-    expect(find.bySemanticsLabel('Like'), findsNothing);
+    expect(find.bySemanticsLabel('Add to queue'), findsNothing);
   });
 
-  testWidgets('like fills and unfills, the actions stay open', (t) async {
-    final c = await open(t, {});
+  testWidgets(
+      'add to queue: plays after the playing song, in the queue only; again takes it out',
+      (t) async {
+    final b = song('b', 'Beta'), c0 = song('c', 'Gamma');
+    final p =
+        _Player(NebulaPlayerState(song: b, status: NebulaPlayerStatus.playing));
+    final c = await open(
+        t,
+        {
+          'nebula_liked': jsonEncode([b.toMap(), c0.toMap()]),
+        },
+        player: p);
     await swipeOpen(t);
-    await t.tap(find.bySemanticsLabel('Like'));
-    await settle(t, 3);
-    expect(c.read(likedProvider).map((s) => s.title), ['Alpha']);
-    expect(find.bySemanticsLabel('Unlike'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Unlike'));
-    await settle(t, 3);
-    expect(c.read(likedProvider), isEmpty);
+    await t.tap(find.bySemanticsLabel('Add to queue'));
+    await settle(t, 5);
+    final q = c.read(userQueueProvider)!;
+    // Right after the playing song, ahead of the rest of its list.
+    expect(q.list.map((s) => s.title), ['Beta', 'Alpha', 'Gamma']);
+    expect(c.read(playQueueProvider)(b).map((s) => s.title),
+        ['Beta', 'Alpha', 'Gamma']);
+    expect(
+        contextTitleFor(b,
+            playlists: [], liked: [b, c0], history: [], queued: q),
+        'Queue');
+    // Only the queue: not liked, not in a playlist.
+    expect(c.read(likedProvider).map((s) => s.title), ['Beta', 'Gamma']);
+    expect(c.read(playlistProvider), isEmpty);
+    expect(find.text('Added to the queue'), findsOneWidget);
+
+    await swipeOpen(t);
+    expect(find.bySemanticsLabel('In the queue'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('In the queue'));
+    await settle(t, 5);
+    expect(c.read(userQueueProvider)!.added, isEmpty);
   });
 
-  testWidgets('delete removes the song from the history and closes', (t) async {
+  test('songs added later go after the ones added before', () {
+    final now = song('n', 'Now'), x = song('x', 'X'), y = song('y', 'Y');
+    final rest = song('r', 'Rest');
+    var q = UserQueue.add(null, x, current: now, base: [now, rest]);
+    q = UserQueue.add(q, y, current: now, base: const []);
+    expect(q.list.map((s) => s.title), ['Now', 'X', 'Y', 'Rest']);
+    // While X plays, a new one goes after X and Y.
+    q = UserQueue.add(q, song('z', 'Z'), current: x, base: const []);
+    expect(q.list.map((s) => s.title), ['Now', 'X', 'Y', 'Z', 'Rest']);
+    // A song already in the list moves rather than repeats.
+    q = UserQueue.add(q, rest, current: now, base: const []);
+    expect(q.list.map((s) => s.title), ['Now', 'X', 'Y', 'Z', 'Rest']);
+    expect(q.list, hasLength(5));
+  });
+
+  testWidgets(
+      'delete removes the song from everywhere at once; Undo puts it all back',
+      (t) async {
+    final b = song('b', 'Beta');
     final c = await open(t, {
-      'nebula_history': jsonEncode([a.toMap(), song('b', 'Beta').toMap()]),
+      'nebula_history': jsonEncode([b.toMap(), a.toMap()]),
+      'nebula_liked': jsonEncode([a.toMap(), b.toMap()]),
+      ...playlists(2, songsInFirst: [b, a]),
     });
     await swipeOpen(t);
-    await t.tap(find.bySemanticsLabel('Remove from history'));
-    await settle(t);
+    await t.tap(find.bySemanticsLabel('Delete everywhere'));
+    await settle(t, 6);
     expect(c.read(historyProvider).map((s) => s.title), ['Beta']);
-    expect(find.bySemanticsLabel('Like'), findsNothing);
+    expect(c.read(likedProvider).map((s) => s.title), ['Beta']);
+    expect(c.read(playlistProvider)[0].songs.map((s) => s.title), ['Beta']);
+    expect(find.bySemanticsLabel('Add to queue'), findsNothing);
+    expect(find.text('"Alpha" deleted'), findsOneWidget);
+    await t.tap(find.text('Undo'));
+    await settle(t, 3);
+    expect(c.read(historyProvider).map((s) => s.title), ['Beta', 'Alpha']);
+    expect(c.read(likedProvider).map((s) => s.title), ['Alpha', 'Beta']);
+    expect(c.read(playlistProvider)[0].songs.map((s) => s.title),
+        ['Beta', 'Alpha']);
   });
 
   testWidgets('deleting the playing song stops it and clears the bottom card',
@@ -188,7 +242,7 @@ void main() {
         },
         player: p);
     await swipeOpen(t);
-    await t.tap(find.bySemanticsLabel('Remove from history'));
+    await t.tap(find.bySemanticsLabel('Delete everywhere'));
     await settle(t);
     expect(p.cleared, 1);
     expect(c.read(playerProvider).displaySong, isNull);
@@ -208,7 +262,7 @@ void main() {
         },
         player: p);
     await swipeOpen(t);
-    await t.tap(find.bySemanticsLabel('Remove from history'));
+    await t.tap(find.bySemanticsLabel('Delete everywhere'));
     await settle(t);
     expect(p.cleared, 0); // nothing was playing
     expect(c.read(lastPlayedProvider), isNull);
@@ -226,17 +280,17 @@ void main() {
         },
         player: p);
     await swipeOpen(t);
-    await t.tap(find.bySemanticsLabel('Remove from history'));
+    await t.tap(find.bySemanticsLabel('Delete everywhere'));
     await settle(t);
     expect(p.cleared, 0);
     expect(c.read(playerProvider).song?.title, 'Zeta');
     expect(c.read(lastPlayedProvider)?.title, 'Zeta');
   });
 
-  testWidgets('delete is disabled for a song not in the history', (t) async {
+  testWidgets('delete is disabled for a song that is nowhere', (t) async {
     await open(t, {});
     await swipeOpen(t);
-    final node = t.getSemantics(find.bySemanticsLabel('Remove from history'));
+    final node = t.getSemantics(find.bySemanticsLabel('Delete everywhere'));
     expect(node.flagsCollection.isEnabled, isNot(true));
   });
 
@@ -253,7 +307,7 @@ void main() {
     await settle(t, 30);
     expect(c.read(playlistProvider)[1].songs.map((s) => s.title), ['Alpha']);
     // Back in place after the thumbs-up.
-    expect(find.bySemanticsLabel('Like'), findsNothing);
+    expect(find.bySemanticsLabel('Add to queue'), findsNothing);
     expect(t.takeException(), isNull);
   });
 
@@ -275,7 +329,7 @@ void main() {
     await t.tapAt(const Offset(20, 860));
     await settle(t, 8);
     expect(find.text('List 0'), findsNothing);
-    expect(find.bySemanticsLabel('Like'), findsOneWidget); // still open
+    expect(find.bySemanticsLabel('Add to queue'), findsOneWidget); // still open
   });
 
   testWidgets('new playlist: name it, check, it is created with the song',
@@ -337,10 +391,10 @@ void main() {
     await t.binding.handlePopRoute();
     await settle(t, 8);
     expect(find.text('List 0'), findsNothing);
-    expect(find.bySemanticsLabel('Like'), findsOneWidget);
+    expect(find.bySemanticsLabel('Add to queue'), findsOneWidget);
     await t.binding.handlePopRoute();
     await settle(t, 8);
-    expect(find.bySemanticsLabel('Like'), findsNothing);
+    expect(find.bySemanticsLabel('Add to queue'), findsNothing);
   });
 
   testWidgets('opening another row closes this one', (t) async {
@@ -358,10 +412,11 @@ void main() {
     ));
     await t.pump(const Duration(milliseconds: 100));
     await swipeOpen(t);
-    expect(find.bySemanticsLabel('Like'), findsOneWidget);
+    expect(find.bySemanticsLabel('Add to queue'), findsOneWidget);
     await t.fling(find.text('Beta'), const Offset(-260, 0), 1200);
     await settle(t);
-    expect(find.bySemanticsLabel('Like'), findsOneWidget); // only Beta's
+    expect(
+        find.bySemanticsLabel('Add to queue'), findsOneWidget); // only Beta's
     expect(find.text('Alpha'), findsOneWidget);
   });
 

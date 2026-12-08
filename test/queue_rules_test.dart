@@ -104,4 +104,42 @@ void main() {
           [f1, c]);
     });
   });
+
+  group('an album being played comes first', () {
+    final pls = [
+      Playlist(id: 'p', name: 'Road trip', songs: [a, b])
+    ];
+    final album = PlayingList(id: 'MPREb_x', title: 'KING', songs: [c, b, d]);
+
+    test('album > playlist > favorites > history', () {
+      expect(
+          contextListFor(b,
+              playlists: pls, liked: [b], history: [b], album: album),
+          [c, b, d]);
+      expect(
+          contextTitleFor(b,
+              playlists: pls, liked: [b], history: [b], album: album),
+          'KING');
+      expect(contextSourceFor(b, playlists: pls, liked: [b], album: album).kind,
+          'list');
+      expect(
+          neighbourOf(b, 1,
+              playlists: pls, liked: [b], history: [], album: album),
+          d);
+      // Without the album the playlist wins again.
+      expect(contextTitleFor(b, playlists: pls, liked: [b], history: [b]),
+          'Road trip');
+    });
+
+    test('a song not on the album keeps its own list', () {
+      expect(
+          contextListFor(a,
+              playlists: pls, liked: [], history: [], album: album),
+          [a, b]);
+      expect(
+          contextTitleFor(a,
+              playlists: pls, liked: [], history: [], album: album),
+          'Road trip');
+    });
+  });
 }

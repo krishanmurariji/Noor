@@ -1,0 +1,26 @@
+name: Artist probe
+
+# Checks that YouTube Music still answers the artist page Noor would use.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 4 * * 2" # Tuesdays: catch YouTube Music changing its answers
+  push:
+    branches: ["claude/**"]
+    paths: ["tool/probes/**", ".github/workflows/artist-probe.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: >-
+          python3 tool/probes/artist_probe.py "Arijit Singh" "Atif Aslam"
+          "Taylor Swift" "AP Dhillon" "Nusrat Fateh Ali Khan" "Shreya Ghoshal"
+      - run: >-
+          python3 tool/probes/artist_fixtures.py "Arijit Singh"
+          "Mohabbat Si Zamaana Si Sandeep Aulakh"

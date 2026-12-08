@@ -393,9 +393,12 @@ void main() {
       expect(find.text('Label Channel'), findsOneWidget);
       expect(find.text('12M views'), findsOneWidget);
       expect(find.text('340K likes'), findsOneWidget);
-      expect(find.text('Arijit Singh'), findsOneWidget); // Singer
-      expect(find.text('Amitabh Bhattacharya'), findsOneWidget); // Lyrics
-      expect(find.text('Pritam'), findsOneWidget); // Music
+      expect(find.textContaining('Arijit Singh', findRichText: true),
+          findsOneWidget); // Singer
+      expect(find.textContaining('Amitabh Bhattacharya', findRichText: true),
+          findsOneWidget); // Lyrics
+      expect(find.textContaining('Pritam', findRichText: true),
+          findsOneWidget); // Music
       expect(details.calls, 1);
       expect(t.takeException(), isNull);
     });

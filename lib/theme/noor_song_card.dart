@@ -278,32 +278,36 @@ class NoorLinedLabel extends StatelessWidget {
         );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Row(
-        children: [
-          line(Alignment.centerLeft),
-          // A long name (or very large text) shortens with "…", never
-          // pushes off the screen.
-          Flexible(
-            flex: 4,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 250),
-                child: Text(text,
-                    key: ValueKey(text),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        color: t.ac,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.5)),
+      child: LayoutBuilder(builder: (context, box) {
+        // The label sits in the middle with equal lines on both sides.
+        // A long name (or very large text) shortens with "…", never
+        // pushes off the screen.
+        return Row(
+          children: [
+            line(Alignment.centerLeft),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: box.maxWidth * 0.7),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 250),
+                  child: Text(text,
+                      key: ValueKey(text),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          color: t.ac,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.5)),
+                ),
               ),
             ),
-          ),
-          line(Alignment.centerRight),
-        ],
-      ),
+            line(Alignment.centerRight),
+          ],
+        );
+      }),
     );
   }
 }
