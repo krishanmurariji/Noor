@@ -38,6 +38,9 @@ Future<void> showSongInfo(BuildContext context, Song song,
       final a = Curves.easeOut.transform((anim.value / 0.35).clamp(0.0, 1.0));
       return Stack(children: [
         Positioned.fill(
+            child: Semantics(
+          button: true,
+          label: 'Close the song details',
           child: GestureDetector(
             onTap: () => Navigator.of(context).maybePop(),
             child: BackdropFilter(
@@ -47,7 +50,7 @@ Future<void> showSongInfo(BuildContext context, Song song,
                       (t.isDark ? Colors.black : t.ac).withOpacity(0.28 * a)),
             ),
           ),
-        ),
+        )),
         child,
       ]);
     },
@@ -303,12 +306,15 @@ class _SongInfoSheetState extends ConsumerState<SongInfoSheet>
                           fontWeight: FontWeight.w800)),
                 ),
                 const SizedBox(width: 5),
-                Text(label,
-                    style: TextStyle(
-                        color: t.mute,
-                        fontSize: 11,
-                        letterSpacing: 0.3,
-                        fontWeight: FontWeight.w600)),
+                Flexible(
+                    child: Text(label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            color: t.mute,
+                            fontSize: 11,
+                            letterSpacing: 0.3,
+                            fontWeight: FontWeight.w600))),
               ]),
             ),
         ],
@@ -416,23 +422,28 @@ class _SongInfoSheetState extends ConsumerState<SongInfoSheet>
         const SizedBox(height: 10),
 
         // ── Handle: tap, or swipe up anywhere, to close ────────────────
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _close,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(0, 16, 0, 14),
-            child: Center(
-              child: Container(
-                width: 46,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: t.soft,
-                  borderRadius: BorderRadius.circular(3),
+        // 48 px tall: big enough to hit, and named for TalkBack.
+        Semantics(
+            button: true,
+            label: 'Close the song details',
+            excludeSemantics: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _close,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(0, 22, 0, 21),
+                child: Center(
+                  child: Container(
+                    width: 46,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: t.soft,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        ),
+            )),
       ],
     );
   }

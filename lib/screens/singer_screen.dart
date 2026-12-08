@@ -653,7 +653,9 @@ class _Chip2 extends StatelessWidget {
               child: picture,
             ),
             const SizedBox(width: 8),
-            ExcludeSemantics(
+            // Shrinks (the name shortened) where the screen is narrow.
+            Flexible(
+                child: ExcludeSemantics(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 170),
                 child: MediaQuery.withClampedTextScaling(
@@ -680,7 +682,7 @@ class _Chip2 extends StatelessWidget {
                       ]),
                 ),
               ),
-            ),
+            )),
             const SizedBox(width: 2),
             Icon(Icons.chevron_right_rounded, size: 18, color: t.mute),
           ]),

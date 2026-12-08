@@ -95,7 +95,11 @@ class UpNextScreen extends ConsumerWidget {
         children: [
           // Tap above the sheet to close it.
           Positioned.fill(
-            child: GestureDetector(onTap: () => Navigator.pop(context)),
+            child: Semantics(
+              button: true,
+              label: 'Close the queue',
+              child: GestureDetector(onTap: () => Navigator.pop(context)),
+            ),
           ),
           AnimatedPadding(
             duration: const Duration(milliseconds: 180),
@@ -132,15 +136,29 @@ class UpNextScreen extends ConsumerWidget {
                     top: false,
                     child: Column(
                       children: [
-                        GestureDetector(
-                          onTap: () => Navigator.pop(context),
-                          child: Container(
-                            height: 4,
-                            width: 40,
-                            margin: const EdgeInsets.only(top: 12, bottom: 14),
-                            decoration: BoxDecoration(
-                                color: t.soft,
-                                borderRadius: BorderRadius.circular(4)),
+                        // The handle: tap to close. Its touch area is
+                        // 48 px tall and wide, and TalkBack names it.
+                        Semantics(
+                          button: true,
+                          label: 'Close the queue',
+                          excludeSemantics: true,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => Navigator.pop(context),
+                            child: SizedBox(
+                              width: 96,
+                              height: 48,
+                              child: Center(
+                                child: Container(
+                                  height: 4,
+                                  width: 40,
+                                  margin: const EdgeInsets.only(top: 4),
+                                  decoration: BoxDecoration(
+                                      color: t.soft,
+                                      borderRadius: BorderRadius.circular(4)),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                         if (inRoom)
