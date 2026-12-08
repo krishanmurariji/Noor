@@ -369,9 +369,12 @@ class _RoomPillState extends ConsumerState<RoomPill> {
     final left = _Faces(members: others, away: s.away, me: me);
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth;
-      // Swiped right, only the pill's left edge shows: a sync mark there
-      // (centred in what's left in view) instead of one person's initial.
-      final peek = w * 0.1;
+      // Swiped right, only the pill's rounded left end stays in view, the
+      // same width on every phone. A sync mark sits in it, centred in the
+      // end's curve so the gap to the border is even all round (6 px, like
+      // above and below), instead of one person's initial.
+      const peek = RoomPill.height + 8;
+      const mark = RoomPill.height - 12;
       final pill = _frame(
         Row(children: [
           AnimatedSwitcher(
@@ -381,8 +384,14 @@ class _RoomPillState extends ConsumerState<RoomPill> {
             child: _reveal
                 ? Transform.translate(
                     key: const ValueKey('room-pill-sync'),
-                    offset: Offset(peek / 2 - 14 - 15, 0),
-                    child: _SyncMark(color: NoorTheme.of(context).ac))
+                    // The row starts 15 px in (padding and border); the
+                    // mark starts 6 px in, as it is 6 px from top and
+                    // bottom.
+                    offset: const Offset(6 - 15, 0),
+                    child: _SyncMark(
+                        size: mark,
+                        color: NoorTheme.of(context).ac,
+                        onTap: () => _sync(s, room)))
                 : KeyedSubtree(
                     key: const ValueKey('room-pill-faces'), child: left),
           ),
@@ -390,7 +399,9 @@ class _RoomPillState extends ConsumerState<RoomPill> {
           _starName(room, me),
           const SizedBox(width: 10),
         ]),
-        onTap: () => showRoomSheet(context),
+        onTap: _reveal
+            ? () => setState(() => _reveal = false)
+            : () => showRoomSheet(context),
       );
       return SizedBox(
         height: RoomPill.height + 8,
@@ -400,7 +411,7 @@ class _RoomPillState extends ConsumerState<RoomPill> {
             Positioned(
               left: 0,
               top: 4,
-              width: w * 0.9 - 8,
+              width: w - peek - 8,
               height: RoomPill.height,
               // Swipe left: back to the pill (once the circles are
               // scrolled to their end, or when they all fit).
@@ -431,7 +442,7 @@ class _RoomPillState extends ConsumerState<RoomPill> {
           AnimatedPositioned(
             duration: const Duration(milliseconds: 320),
             curve: Curves.easeOutCubic,
-            left: _reveal ? w * 0.9 : 0,
+            left: _reveal ? w - peek : 0,
             width: w,
             top: 4,
             child: GestureDetector(
@@ -440,8 +451,7 @@ class _RoomPillState extends ConsumerState<RoomPill> {
                 if (v > 150 && !_reveal) setState(() => _reveal = true);
                 if (v < -150 && _reveal) setState(() => _reveal = false);
               },
-              onTap: _reveal ? () => setState(() => _reveal = false) : null,
-              child: AbsorbPointer(absorbing: _reveal, child: pill),
+              child: pill,
             ),
           ),
           if (waiting > 0 && !_reveal)
@@ -453,6 +463,18 @@ class _RoomPillState extends ConsumerState<RoomPill> {
         ]),
       );
     });
+  }
+
+  /// The sync mark: the star puts everyone back in step with them; a
+  /// listener gets back in step with the star.
+  void _sync(RoomState s, RoomSnapshot room) {
+    final n = ref.read(roomProvider.notifier);
+    if (s.isStar) {
+      n.syncEveryone();
+    } else {
+      n.syncNow();
+      NoorToast.show(context, 'Back in step with ${room.starName}');
+    }
   }
 
   /// Waiting requests: a count; tap to answer them.
@@ -630,28 +652,69 @@ class RoomAvatar extends StatelessWidget {
   }
 }
 
-/// The sync mark on the swiped-away pill: two arrows chasing each other,
-/// turning once when it appears.
-class _SyncMark extends StatelessWidget {
-  const _SyncMark({required this.color});
+/// The sync mark on the swiped-away pill: a ring with the sync arrows.
+/// It turns half a turn as it appears, and a whole turn when tapped, so
+/// the tap visibly did something.
+class _SyncMark extends StatefulWidget {
+  const _SyncMark(
+      {required this.size, required this.color, required this.onTap});
+  final double size;
   final Color color;
+  final VoidCallback onTap;
+
+  @override
+  State<_SyncMark> createState() => _SyncMarkState();
+}
+
+class _SyncMarkState extends State<_SyncMark>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 600))
+    ..forward();
+  double _from = -0.5; // turns: half a turn in on appearing
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _tap() {
+    HapticFeedback.lightImpact();
+    widget.onTap();
+    setState(() => _from = -1);
+    _c
+      ..duration = const Duration(milliseconds: 750)
+      ..forward(from: 0);
+  }
 
   @override
   Widget build(BuildContext context) => Semantics(
-        label: 'Listening in sync',
-        child: Container(
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: color, width: 1.2)),
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: -0.5, end: 0),
-            duration: const Duration(milliseconds: 600),
-            curve: Curves.easeOutCubic,
-            builder: (_, v, child) =>
-                Transform.rotate(angle: v * 6.283, child: child),
-            child: Icon(Icons.sync_rounded, size: 18, color: color),
+        button: true,
+        label: 'Sync',
+        excludeSemantics: true,
+        child: GestureDetector(
+          key: const ValueKey('room-pill-sync-tap'),
+          behavior: HitTestBehavior.opaque,
+          onTap: _tap,
+          child: Container(
+            key: const ValueKey('room-pill-sync-ring'),
+            width: widget.size,
+            height: widget.size,
+            decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: widget.color, width: 1.2)),
+            child: AnimatedBuilder(
+              animation: _c,
+              builder: (_, child) => Transform.rotate(
+                  key: const ValueKey('room-pill-sync-turn'),
+                  angle: _from *
+                      (1 - Curves.easeInOutCubic.transform(_c.value)) *
+                      6.283185307,
+                  child: child),
+              child: Icon(Icons.sync_rounded,
+                  size: widget.size * 0.55, color: widget.color),
+            ),
           ),
         ),
       );

@@ -627,8 +627,25 @@ void main() {
       expect(sync, findsOneWidget);
       final pill = tester.getRect(find.byKey(const ValueKey('room-pill')));
       final box = tester.getRect(find.byType(RoomPill));
-      expect(tester.getRect(sync).left, greaterThanOrEqualTo(pill.left));
-      expect(tester.getRect(sync).right, lessThanOrEqualTo(box.right));
+      final ring =
+          tester.getRect(find.byKey(const ValueKey('room-pill-sync-ring')));
+      // The same gap to the border on the left as above and below.
+      expect(ring.left - pill.left, closeTo(6, 0.5));
+      expect(ring.top - pill.top, closeTo(6, 0.5));
+      expect(pill.bottom - ring.bottom, closeTo(6, 0.5));
+      expect(ring.right, lessThanOrEqualTo(box.right));
+      // Tapped: it syncs and turns one whole revolution.
+      double turn() => tester
+          .widget<Transform>(find.byKey(const ValueKey('room-pill-sync-turn')))
+          .transform
+          .storage[1]; // sin of the angle
+      await tester.tap(find.byKey(const ValueKey('room-pill-sync-tap')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(turn().abs(), greaterThan(0.1));
+      await tester.pumpAndSettle();
+      expect(turn().abs(), lessThan(0.001));
+      expect(sync, findsOneWidget, reason: 'the tap does not close it');
       await tester.tap(find.descendant(of: everyone, matching: find.text('R')));
       await tester.pumpAndSettle();
       expect(find.text('Rohan'), findsOneWidget);
