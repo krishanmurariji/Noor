@@ -53,3 +53,7 @@ app.*.map.json
 firebase/rules-test/node_modules/
 firebase-debug.log
 database-debug.log
+
+# Promo videos rendered by tool/promo (large; the 60 s cut uses label artwork,
+# so it is not published from here).
+docs/promo/
