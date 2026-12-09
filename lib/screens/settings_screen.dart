@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_version.dart';
+import '../platform.dart';
 import '../services/launch_requests.dart';
 import '../services/audio_handler.dart';
 import '../services/audio_quality.dart';
@@ -229,12 +230,13 @@ class SettingsScreen extends ConsumerWidget {
                         .read(playOnOpenProvider.notifier)
                         .set(!ref.read(playOnOpenProvider)),
                   ),
-                  _Row(
-                    icon: Icons.mic_none_rounded,
-                    title: 'Voice commands',
-                    subtitle: 'Google Assistant, Gemini and Bixby',
-                    onTap: () => _voiceHelp(context),
-                  ),
+                  if (isAndroid)
+                    _Row(
+                      icon: Icons.mic_none_rounded,
+                      title: 'Voice commands',
+                      subtitle: 'Google Assistant, Gemini and Bixby',
+                      onTap: () => _voiceHelp(context),
+                    ),
                 ]),
                 const SizedBox(height: 26),
 
@@ -256,27 +258,29 @@ class SettingsScreen extends ConsumerWidget {
                 ]),
                 const SizedBox(height: 26),
 
-                // ── Updates ──────────────────────────────────────────────────
-                const _Section('Updates'),
-                _Card(children: [
-                  _Row(
-                    icon: Icons.system_update_alt_rounded,
-                    title: 'Update automatically',
-                    subtitle:
-                        'New versions download on Wi-Fi and install when nothing is playing',
-                    trailing: NoorToggle(
-                      value: ref.watch(updaterProvider).auto,
-                      label: 'Update automatically',
-                      onChanged: (v) =>
-                          ref.read(updaterProvider.notifier).setAuto(v),
+                // ── Updates (Android: Noor installs its own new versions) ────
+                if (isAndroid) ...[
+                  const _Section('Updates'),
+                  _Card(children: [
+                    _Row(
+                      icon: Icons.system_update_alt_rounded,
+                      title: 'Update automatically',
+                      subtitle:
+                          'New versions download on Wi-Fi and install when nothing is playing',
+                      trailing: NoorToggle(
+                        value: ref.watch(updaterProvider).auto,
+                        label: 'Update automatically',
+                        onChanged: (v) =>
+                            ref.read(updaterProvider.notifier).setAuto(v),
+                      ),
+                      onTap: () => ref
+                          .read(updaterProvider.notifier)
+                          .setAuto(!ref.read(updaterProvider).auto),
                     ),
-                    onTap: () => ref
-                        .read(updaterProvider.notifier)
-                        .setAuto(!ref.read(updaterProvider).auto),
-                  ),
-                  _UpdateRow(),
-                ]),
-                const SizedBox(height: 26),
+                    _UpdateRow(),
+                  ]),
+                  const SizedBox(height: 26),
+                ],
 
                 // ── Help ─────────────────────────────────────────────────────
                 const _Section('Help'),
@@ -433,16 +437,17 @@ class SoundSettingsCard extends ConsumerWidget {
           trailing: _Check(on: ref.watch(soundQualityProvider) == q),
           onTap: () => ref.read(soundQualityProvider.notifier).set(q),
         ),
-      _Row(
-        icon: Icons.tune_rounded,
-        title: 'Equalizer',
-        subtitle: (ref.watch(systemEqualizerProvider).valueOrNull ?? false)
-            ? 'Your phone\'s equalizer · also on the knob'
-            : ref.watch(equalizerProvider).on
-                ? ref.watch(equalizerProvider).preset
-                : 'Off · also on the record player\'s knob',
-        onTap: () => showEqualizer(context),
-      ),
+      if (isAndroid)
+        _Row(
+          icon: Icons.tune_rounded,
+          title: 'Equalizer',
+          subtitle: (ref.watch(systemEqualizerProvider).valueOrNull ?? false)
+              ? 'Your phone\'s equalizer · also on the knob'
+              : ref.watch(equalizerProvider).on
+                  ? ref.watch(equalizerProvider).preset
+                  : 'Off · also on the record player\'s knob',
+          onTap: () => showEqualizer(context),
+        ),
     ]);
   }
 }

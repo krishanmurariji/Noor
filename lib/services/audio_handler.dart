@@ -32,6 +32,7 @@ import 'song_acquirer.dart';
 import 'stream_resolver.dart';
 import 'youtube_clients.dart';
 import 'webview_js_solver.dart';
+import '../platform.dart';
 
 final audioHandlerProvider =
     Provider<NebulaAudioHandler>((ref) => throw UnimplementedError());
@@ -72,7 +73,8 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
   /// Android's equalizer, applied to everything Noor plays.
   final AndroidEqualizer equalizer = AndroidEqualizer();
   late final AudioPlayer _player = AudioPlayer(
-      audioPipeline: AudioPipeline(androidAudioEffects: [equalizer]));
+      audioPipeline:
+          AudioPipeline(androidAudioEffects: [if (isAndroid) equalizer]));
 
   // ── Song quality ──────────────────────────────────────────────────────────
   SoundQuality _quality = SoundQuality.auto;
@@ -238,7 +240,10 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
   // or refused with 403.
   late final WebViewEJSSolver _jsSolver =
       WebViewEJSSolver(log: (m) => nlog('[N] $m'));
-  late final YoutubeExplode _yt = YoutubeExplode(jsSolver: _jsSolver);
+  // The solver needs a WebView, which only the phones have here; without it
+  // the clients that need no JavaScript challenge still play.
+  late final YoutubeExplode _yt =
+      YoutubeExplode(jsSolver: isMobile ? _jsSolver : null);
 
   Song? _current;
   List<Song> _queue = [];
@@ -409,9 +414,11 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
     });
 
     unawaited(_initCache());
-    unawaited(_jsSolver.warmUp().catchError((Object e) {
-      nlog('[N] JS solver could not start: $e');
-    }));
+    if (isMobile) {
+      unawaited(_jsSolver.warmUp().catchError((Object e) {
+        nlog('[N] JS solver could not start: $e');
+      }));
+    }
   }
 
   // ── Error from the native player while a song is (or should be) playing ──
@@ -1180,8 +1187,7 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
     final switching = _switching;
     // Loading the next song counts as playing (see _requestLoad); waiting
     // for YouTube doesn't.
-    final playing =
-        switching ? !isWaitingForYoutube : _player.playing;
+    final playing = switching ? !isWaitingForYoutube : _player.playing;
     final next = playbackState.value.copyWith(
       controls: [
         MediaControl.skipToPrevious,
