@@ -1,12 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/app_log.dart';
-import '../services/youtube_search_service.dart' show isIntercepted;
 import 'connection_provider.dart';
 import 'search_provider.dart';
 
@@ -95,10 +93,6 @@ final youtubeSuggestionsProvider =
   ref.onDispose(() => gone = true);
   await Future<void>.delayed(const Duration(milliseconds: 200));
   if (gone) return const [];
-  // The network refused YouTube's certificate a moment ago: don't ask
-  // again on every key press.
-  final until = _interceptedUntil;
-  if (until != null && DateTime.now().isBefore(until)) return const [];
   try {
     final list = await ref
         .read(suggestionFetcherProvider)(q)
@@ -112,21 +106,10 @@ final youtubeSuggestionsProvider =
     ref.onDispose(timer.cancel);
     return list;
   } catch (e) {
-    if (isIntercepted(e)) {
-      _interceptedUntil = DateTime.now().add(const Duration(minutes: 1));
-    }
     nlog('[N] suggestions skipped: $e');
     return const [];
   }
 });
-
-/// Suggestions pause until then after the network refused YouTube's
-/// certificate (see [isIntercepted]).
-DateTime? _interceptedUntil;
-
-/// For tests.
-@visibleForTesting
-void resetSuggestionPause() => _interceptedUntil = null;
 
 /// One line of the suggestions list.
 class SearchSuggestion {

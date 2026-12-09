@@ -120,7 +120,6 @@ class YoutubeSearchService {
       } catch (e) {
         last = e;
         nlog('[N] search attempt ${attempt + 1} failed: $e');
-        if (isIntercepted(e)) throw const SearchException(kInterceptedMessage);
         if (classifyPlaybackError(e) == FailureKind.rateLimited) {
           throw const SearchException(
               'YouTube is limiting requests from your network. '
@@ -142,18 +141,3 @@ class SongSearchResult {
   final List<Song> ranked;
   final List<Song> all;
 }
-
-/// True when the connection to YouTube was refused because something on the
-/// network (an office firewall or proxy, an antivirus "HTTPS scanning")
-/// answered with its own certificate. Retrying cannot help.
-bool isIntercepted(Object e) {
-  final s = e.toString();
-  return s.contains('CERTIFICATE_VERIFY_FAILED') ||
-      (s.contains('HandshakeException') && s.contains('certificate'));
-}
-
-/// What to tell the user when [isIntercepted].
-const kInterceptedMessage =
-    'This network is blocking or inspecting secure connections to YouTube, '
-    'so Noor cannot reach it safely. Try another Wi-Fi or a phone hotspot, '
-    'or turn off HTTPS scanning in your antivirus.';
