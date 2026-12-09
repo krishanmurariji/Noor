@@ -6,12 +6,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'app_version.dart';
-import 'platform.dart';
 import 'providers/library_provider.dart';
 import 'theme/noor_palette.dart';
 import 'services/app_log.dart';
@@ -28,7 +26,6 @@ bool get isSupportedPlatform {
     case TargetPlatform.android:
     case TargetPlatform.iOS:
     case TargetPlatform.macOS:
-    case TargetPlatform.windows:
       return true;
     default:
       return false;
@@ -55,9 +52,6 @@ Future<void> main() async {
     runApp(const _UnsupportedPlatformApp());
     return;
   }
-
-  // Windows plays through media_kit (just_audio has no Windows player).
-  if (isWindows) JustAudioMediaKit.ensureInitialized(windows: true);
 
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
@@ -90,20 +84,17 @@ Future<void> _removeLegacyApiKey() async {
   } catch (_) {}
 }
 
-/// On Windows there is no background media session to register with (no
-/// audio_service), so the handler is made directly.
-Future<NebulaAudioHandler> _initAudio() => isWindows
-    ? Future.value(NebulaAudioHandler())
-    : AudioService.init<NebulaAudioHandler>(
-        builder: () => NebulaAudioHandler(),
-        config: const AudioServiceConfig(
-          androidNotificationChannelId: 'com.noor.music.audio',
-          androidNotificationChannelName: 'Noor Music',
-          androidNotificationOngoing: true,
-          androidStopForegroundOnPause: true,
-          androidNotificationIcon: 'mipmap/ic_launcher',
-        ),
-      );
+Future<NebulaAudioHandler> _initAudio() =>
+    AudioService.init<NebulaAudioHandler>(
+      builder: () => NebulaAudioHandler(),
+      config: const AudioServiceConfig(
+        androidNotificationChannelId: 'com.noor.music.audio',
+        androidNotificationChannelName: 'Noor Music',
+        androidNotificationOngoing: true,
+        androidStopForegroundOnPause: true,
+        androidNotificationIcon: 'mipmap/ic_launcher',
+      ),
+    );
 
 /// Starts the audio service and shows a retryable error screen if that fails
 /// (for example a device with a broken media stack) instead of a blank crash.

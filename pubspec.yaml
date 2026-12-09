@@ -24,8 +24,6 @@ dependencies:
   permission_handler: ^12.0.1
   # Pinned: 4.10+ needs a newer Android Gradle/Kotlin than this project uses.
   webview_flutter: 4.9.0
-  just_audio_media_kit: ^2.1.0
-  media_kit_libs_windows_audio: ^1.0.9
 
 dev_dependencies:
   flutter_test:

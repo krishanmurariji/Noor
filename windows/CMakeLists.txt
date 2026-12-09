@@ -4,7 +4,7 @@ project(nebula_music_player LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "noor")
+set(BINARY_NAME "nebula_music_player")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.

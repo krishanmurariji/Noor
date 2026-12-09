@@ -1,5 +1,4 @@
-// The Windows build: Noor starts there (no "not supported" screen), and
-// Settings leaves out what only a phone can do.
+// Off Android, Settings leaves out what only a phone can do.
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,18 +31,20 @@ Future<void> _settings(WidgetTester t) async {
 void main() {
   tearDown(() => debugDefaultTargetPlatformOverride = null);
 
-  test('Windows is a supported platform; Linux and the web are not', () {
+  test('the Android app: Windows and Linux are not supported here '
+      '(Windows lives on the windows branch)', () {
     for (final p in [
       TargetPlatform.android,
       TargetPlatform.iOS,
       TargetPlatform.macOS,
-      TargetPlatform.windows,
     ]) {
       debugDefaultTargetPlatformOverride = p;
       expect(isSupportedPlatform, isTrue, reason: '$p');
     }
-    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-    expect(isSupportedPlatform, isFalse);
+    for (final p in [TargetPlatform.windows, TargetPlatform.linux]) {
+      debugDefaultTargetPlatformOverride = p;
+      expect(isSupportedPlatform, isFalse, reason: '$p');
+    }
   });
 
   test('platform helpers', () {
