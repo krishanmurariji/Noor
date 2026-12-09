@@ -108,7 +108,7 @@ class _BootstrapState extends State<_Bootstrap> {
   late Future<NebulaAudioHandler> _future = _started(_initAudio());
 
   /// Once the audio service is up: play what Noor was opened for (a voice
-  /// request or a shortcut), or carry on if "Play when Noor opens" is on.
+  /// request or a shortcut), or carry on if "Resume on launch" is on.
   static Future<NebulaAudioHandler> _started(Future<NebulaAudioHandler> f) =>
       f.then((h) {
         LaunchRequests.start(h);

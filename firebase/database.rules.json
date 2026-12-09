@@ -11,24 +11,110 @@
           "$uid": {
             ".read": "auth != null && auth.uid === $uid",
             ".write": "auth != null && auth.uid === $uid && data.parent().parent().child('info').exists() && !data.parent().parent().child('blocked').child($uid).exists() && !newData.child('answer').exists()",
-            "name": { ".validate": "newData.isString() && newData.val().length <= 24" }
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 24"
+            },
+            "at": {
+              ".validate": "newData.isNumber()"
+            },
+            "answer": {
+              ".validate": "newData.isString() && newData.val().length <= 16"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
         "members": {
           "$uid": {
             ".read": "auth != null && auth.uid === $uid",
             ".write": "auth != null && auth.uid === $uid && data.exists() && (!newData.exists() || newData.child('name').isString())",
-            "name": { ".validate": "newData.isString() && newData.val().length <= 24" }
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 24"
+            },
+            "at": {
+              ".validate": "newData.isNumber()"
+            },
+            "seen": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
         "asks": {
           "$id": {
-            ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid && data.parent().parent().child('members').child(auth.uid).exists()"
+            ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid && data.parent().parent().child('members').child(auth.uid).exists()",
+            ".validate": "$id.length <= 64 && newData.hasChildren(['kind', 'uid'])",
+            "kind": {
+              ".validate": "newData.val() === 'song' || newData.val() === 'star'"
+            },
+            "uid": {
+              ".validate": "newData.isString() && newData.val().length <= 128"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 24"
+            },
+            "at": {
+              ".validate": "newData.isNumber()"
+            },
+            "song": {
+              ".validate": "newData.hasChildren(['videoId', 'title'])",
+              "videoId": {
+                ".validate": "newData.isString() && newData.val().length <= 32"
+              },
+              "title": {
+                ".validate": "newData.isString() && newData.val().length <= 500"
+              },
+              "artist": {
+                ".validate": "newData.isString() && newData.val().length <= 500"
+              },
+              "thumbnailUrl": {
+                ".validate": "newData.isString() && newData.val().length <= 1000"
+              },
+              "isOfficial": {
+                ".validate": "newData.isBoolean()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
         "blocked": {
           "$uid": {
             ".read": "auth != null && auth.uid === $uid"
+          }
+        },
+        "queue": {
+          ".validate": "!newData.child('20').exists()",
+          "$i": {
+            ".validate": "newData.hasChildren(['videoId', 'title'])",
+            "videoId": {
+              ".validate": "newData.isString() && newData.val().length <= 32"
+            },
+            "title": {
+              ".validate": "newData.isString() && newData.val().length <= 500"
+            },
+            "artist": {
+              ".validate": "newData.isString() && newData.val().length <= 500"
+            },
+            "thumbnailUrl": {
+              ".validate": "newData.isString() && newData.val().length <= 1000"
+            },
+            "isOfficial": {
+              ".validate": "newData.isBoolean()"
+            },
+            "$other": {
+              ".validate": false
+            },
+            "localUri": {
+              ".validate": false
+            }
           }
         }
       }

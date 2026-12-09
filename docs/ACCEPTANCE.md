@@ -37,7 +37,7 @@ update the client definitions, …). It does **not** test sound: use section 2.
 If "Screen off" fails: Settings → Apps → Noor → Battery → **Unrestricted**.
 
 ## 3. What is covered automatically
-`flutter test` (347 tests, no phone needed): corrupt data, hostile servers,
+`flutter test` (over 1,000 tests, no phone needed; see `docs/TEST_PLAN.md` for every kind): corrupt data, hostile servers,
 rapid input, 150 random failure combinations of the download pipeline, and every
 failure kind. It cannot reach YouTube, so it cannot catch YouTube changing.
 

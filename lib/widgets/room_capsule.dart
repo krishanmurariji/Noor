@@ -346,7 +346,8 @@ class _RoomPillState extends ConsumerState<RoomPill> {
     return Row(mainAxisSize: MainAxisSize.min, children: [
       Icon(Icons.star_rounded, size: 18, color: t.ac, semanticLabel: 'star'),
       const SizedBox(width: 5),
-      ConstrainedBox(
+      Flexible(
+          child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 150),
         child: Text(
             room.starName.length > kRoomNameMax
@@ -355,7 +356,7 @@ class _RoomPillState extends ConsumerState<RoomPill> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: noorSongTitleStyle(t.ac, size: 20)),
-      ),
+      )),
     ]);
   }
 
@@ -395,8 +396,13 @@ class _RoomPillState extends ConsumerState<RoomPill> {
                 : KeyedSubtree(
                     key: const ValueKey('room-pill-faces'), child: left),
           ),
-          const Spacer(),
-          _starName(room, me),
+          const SizedBox(width: 8),
+          // The star's name takes what is left, shortened on a narrow
+          // phone rather than pushing past the pill.
+          Expanded(
+            child: Align(
+                alignment: Alignment.centerRight, child: _starName(room, me)),
+          ),
           const SizedBox(width: 10),
         ]),
         onTap: _reveal

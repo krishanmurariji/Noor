@@ -9,22 +9,25 @@ enum NoorGesture {
   /// Swipe the bottom card left / right for the next / previous song
   /// (also: the buttons in the player).
   bottomCardSwipe(
-      'Swipe the bottom card', 'Left / right for the next or previous song'),
+      'Glide the bottom card', 'Left or right for the next or previous song'),
 
   /// Swipe the bottom card up to open the player (also: tap it).
-  bottomCardSwipeUp('Swipe the bottom card up', 'Opens the player'),
+  bottomCardSwipeUp('Lift the bottom card', 'Unfolds the full player'),
 
   /// Swipe down (or pull the list down) on Home to open search (also: the
   /// search button).
-  homeSwipeDownSearch('Swipe down on Home', 'Opens search'),
+  homeSwipeDownSearch('Draw down on Home', 'Brings up search'),
 
   /// Swipe the record left / right in the player (also: the next /
   /// previous buttons).
-  playerRecordSwipe('Swipe the record', 'In the player: next or previous song'),
+  playerRecordSwipe(
+      'Spin the record', 'In the player, turns to the next or previous song'),
 
-  /// Swipe a song card left for Like / Add to playlist / Delete (also: a
-  /// long press on the card).
-  songCardSwipe('Swipe a song left', 'Shows Like, Playlist and Delete');
+  /// Swipe a song card left for Add to queue / Add to playlist / Delete
+  /// everywhere (also: a long press on the card). A test checks this text
+  /// against the buttons the card really shows.
+  songCardSwipe(
+      'Sweep a song left', 'Reveals Add to queue, Playlist and Delete');
 
   const NoorGesture(this.title, this.subtitle);
   final String title;

@@ -153,7 +153,13 @@ class FirebaseRoomStore extends RoomStore {
     if (r.statusCode >= 300) {
       throw RoomStoreError('${r.statusCode} for $path');
     }
-    return r.body.isEmpty ? null : jsonDecode(r.body);
+    if (r.body.isEmpty) return null;
+    try {
+      return jsonDecode(r.body);
+    } on FormatException {
+      // A Wi-Fi login page (hotels, trains) answers everything with HTML.
+      throw RoomStoreError('not the room server answering ($path)');
+    }
   }
 
   @override

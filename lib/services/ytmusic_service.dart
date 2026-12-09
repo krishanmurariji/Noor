@@ -178,7 +178,13 @@ class YtMusicService {
     if (r.statusCode != 200) {
       throw YtMusicException('YouTube Music answered ${r.statusCode}.');
     }
-    final d = jsonDecode(utf8.decode(r.bodyBytes));
+    // A login wall, an error page or a cut-off answer: not JSON at all.
+    final Object? d;
+    try {
+      d = jsonDecode(utf8.decode(r.bodyBytes));
+    } on FormatException {
+      throw const YtMusicException('YouTube Music sent something unexpected.');
+    }
     if (d is! Map<String, dynamic>) {
       throw const YtMusicException('YouTube Music sent something unexpected.');
     }

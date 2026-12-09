@@ -28,7 +28,7 @@
 > [!NOTE]
 > **Noor** is a Flutter music player for Android that streams from YouTube without an account or an API key, keeps every song it plays for offline listening, and is driven almost entirely by swipes. The look is two colours, white and copper, with a turntable at its heart.
 
-<img src="docs/readme/stats.svg" alt="No API key or account, one swipe to like, file or delete a song, up to 10 playlists, 3 lists ready on Home" width="100%">
+<img src="docs/readme/stats.svg" alt="No API key or account, one swipe to queue, file or delete a song, up to 10 playlists, 3 lists ready on Home" width="100%">
 
 <img src="docs/readme/divider.svg" width="100%" alt="">
 
@@ -41,7 +41,7 @@
     <td align="center" width="33%"><img src="docs/readme/screens/search.png" alt="Search results as song cards with All, Official only and Best match" width="100%"><br><b>Search</b><br><sub>All, Official only or Best match; official uploads are marked</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/readme/screens/actions.png" alt="A song card swiped left, showing like, add to playlist and delete" width="100%"><br><b>Song actions</b><br><sub>Swipe a card left: like, add to a playlist, remove from history</sub></td>
+    <td align="center"><img src="docs/readme/screens/actions.png" alt="A song card swiped left, showing add to queue, add to playlist and delete" width="100%"><br><b>Song actions</b><br><sub>Swipe a card left: add to the queue, add to a playlist, delete everywhere</sub></td>
     <td align="center"><img src="docs/readme/screens/circle.png" alt="Playlists fanned out in a circle around the new-playlist button" width="100%"><br><b>Playlists in a circle</b><br><sub>Up to 10 playlists fan out; tap one, or make a new one in place</sub></td>
     <td align="center"><img src="docs/readme/screens/empty.png" alt="A new install: three empty lists and the faded Noor girl" width="100%"><br><b>First run</b><br><sub>Calm and empty until your first song</sub></td>
   </tr>
@@ -68,7 +68,7 @@
 | Any song card | Tap | Play (or pause the song that is playing) |
 | Search result | Tap the card | It grows to show the full thumbnail and title, channel, views, likes, date, and singer / lyrics / music when the upload names them; tap again to fold. The play button plays |
 | Any song card | Double tap | Like or unlike, with a heart that turns red (or white) |
-| Any song card | Swipe left, or long press | Show **Like**, **Add to playlist** and **Delete** beside the card |
+| Any song card | Swipe left, or long press | Show **Add to queue**, **Add to playlist** and **Delete everywhere** beside the card |
 | Home slider | Swipe or tap a side card | Open that list |
 | Home | Swipe down (or pull the list down) | Home sinks away and search drops in |
 | Search box | Type | Your recent searches (clock) and YouTube's suggestions drop down; tap one to search it, tap ↖ to put it in the box and keep typing, swipe a recent one away to forget it |
