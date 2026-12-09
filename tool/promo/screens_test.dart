@@ -31,7 +31,12 @@ import 'package:noor/theme/noor_search_button.dart';
 import 'package:noor/widgets/song_info_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _out = 'build/promo';
+const _out = 'build/promo2';
+
+/// Where the finger is, per frame sequence (logical pixels), for the video
+/// to draw a real finger on the screen.
+final touches = <String, Object>{};
+List<double> _xy(Offset o) => [o.dx, o.dy];
 final _artDir = Platform.environment['PROMO_ART'] ?? 'build/promo_art';
 
 final songs = [
@@ -162,6 +167,8 @@ String _flutterRoot() {
 
 void main() {
   final art = <String, MemoryImage>{};
+  tearDownAll(() => File('$_out/touches.json')
+      .writeAsStringSync(const JsonEncoder.withIndent(' ').convert(touches)));
   late _Updater updater;
 
   setUpAll(() async {
@@ -195,8 +202,12 @@ void main() {
       bool dark = false,
       bool settle_ = true}) async {
     SharedPreferences.setMockInitialValues(prefs ?? _library());
-    t.view.physicalSize = const Size(411 * 2, 891 * 2);
+    // An iPhone 15's screen (393 x 852), with room for its status bar and
+    // Dynamic Island at the top and the home bar at the bottom.
+    t.view.physicalSize = const Size(393 * 2, 852 * 2);
     t.view.devicePixelRatio = 2;
+    t.view.padding = const FakeViewPadding(top: 59 * 2, bottom: 34 * 2);
+    t.view.viewPadding = const FakeViewPadding(top: 59 * 2, bottom: 34 * 2);
     addTearDown(t.view.reset);
     final t0 = NoorTheme.byMode(dark);
     updater = _Updater();
@@ -273,11 +284,34 @@ void main() {
     });
   }
 
+  testWidgets('home: scrolling the history', (t) async {
+    await boot(t, const HomeScreen());
+    await openHistory(t);
+    var at = t.getCenter(find.text('Channa Mereya'));
+    final g = await t.startGesture(at);
+    final drag = <List<double>>[];
+    touches['scroll'] = {'drag': drag, 'up': 16};
+    for (var i = 0; i < 16; i++) {
+      at += Offset(0, i < 10 ? -16 : 12);
+      drag.add(_xy(at));
+      await g.moveTo(at);
+      await t.pump(const Duration(milliseconds: 40));
+      await shot(t, 'scroll_${i.toString().padLeft(3, '0')}');
+    }
+    await g.up();
+    for (var i = 16; i < 30; i++) {
+      await t.pump(const Duration(milliseconds: 40));
+      await shot(t, 'scroll_${i.toString().padLeft(3, '0')}');
+    }
+  });
+
   testWidgets('home slider animation', (t) async {
     await boot(t, const HomeScreen());
     await openHistory(t);
     await t.pump(const Duration(milliseconds: 600));
-    await t.tap(find.byIcon(Icons.favorite_rounded).first);
+    final fav = find.byIcon(Icons.favorite_rounded).first;
+    touches['slider'] = {'tap': _xy(t.getCenter(fav))};
+    await t.tap(fav);
     await t.pump();
     await frames(t, 'slider', 26, 50);
   });
@@ -289,8 +323,13 @@ void main() {
     final g = await t.startGesture(turntable);
     var n = 0;
     var ms = 0;
+    var at = turntable;
+    final drag = <List<double>>[];
+    touches['swap'] = {'drag': drag, 'up': 28};
     Future<void> step(double dx) async {
       ms += 60;
+      at += Offset(dx, 0);
+      drag.add(_xy(at));
       await g.moveBy(Offset(dx, 0), timeStamp: Duration(milliseconds: ms));
       await t.pump(const Duration(milliseconds: 60));
       await shot(t, 'swap_${(n++).toString().padLeft(3, '0')}');
@@ -343,10 +382,27 @@ void main() {
   testWidgets('song actions and playlist circle', (t) async {
     await boot(t, const HomeScreen(), prefs: _library(playlists: 8));
     await openHistory(t);
-    await t.fling(find.text('Channa Mereya'), const Offset(-260, 0), 1200);
+    var at = t.getCenter(find.text('Channa Mereya'));
+    final g = await t.startGesture(at);
+    final drag = <List<double>>[];
+    touches['swipe'] = {'drag': drag, 'up': 12};
+    for (var i = 0; i < 12; i++) {
+      at += const Offset(-22, 0);
+      drag.add(_xy(at));
+      await g.moveTo(at);
+      await t.pump(const Duration(milliseconds: 30));
+      await shot(t, 'swipe_${i.toString().padLeft(3, '0')}');
+    }
+    await g.up();
+    for (var i = 12; i < 24; i++) {
+      await t.pump(const Duration(milliseconds: 40));
+      await shot(t, 'swipe_${i.toString().padLeft(3, '0')}');
+    }
     await settle(t, 12);
     await shot(t, 'actions');
-    await t.tap(find.bySemanticsLabel('Add to playlist'));
+    final add = find.bySemanticsLabel('Add to playlist');
+    touches['circle'] = {'tap': _xy(t.getCenter(add))};
+    await t.tap(add);
     await t.pump();
     await frames(t, 'circle', 22, 50);
     await settle(t, 6);
@@ -363,6 +419,12 @@ void main() {
   testWidgets('settings: song quality glides', (t) async {
     await boot(t, const SettingsScreen());
     await shot(t, 'set_quality_000');
+    touches['set_quality'] = {
+      'taps': [
+        [..._xy(t.getCenter(find.byKey(const ValueKey('quality-high')))), 1],
+        [..._xy(t.getCenter(find.byKey(const ValueKey('quality-low')))), 21],
+      ]
+    };
     await t.tap(find.byKey(const ValueKey('quality-high')));
     await t.pump();
     var n = 1;
@@ -389,6 +451,13 @@ void main() {
     final row = find.byKey(const ValueKey('gesture-songCardSwipe'));
     final toggle = find.descendant(of: row, matching: find.byType(NoorToggle));
     await shot(t, 'set_gesture_000');
+    final c = _xy(t.getCenter(toggle));
+    touches['set_gesture'] = {
+      'taps': [
+        [...c, 1],
+        [...c, 11]
+      ]
+    };
     var n = 1;
     await t.tap(toggle);
     await t.pump();
@@ -431,6 +500,11 @@ void main() {
     updater.put(UpdateState(phase: UpdatePhase.available, info: info));
     await t.pump();
     await snap(10);
+    touches['set_update'] = {
+      'taps': [
+        [..._xy(t.getCenter(find.text('Download'))), 19]
+      ]
+    };
     for (var p = 0.0; p <= 1.0001; p += 0.08) {
       updater.put(
           UpdateState(phase: UpdatePhase.downloading, info: info, progress: p));
