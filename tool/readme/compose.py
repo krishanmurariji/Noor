@@ -163,7 +163,7 @@ open(f'{OUT}/hero.svg', 'w').write(hero)
 divider = f'''<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="24" viewBox="0 0 1280 24" role="img" aria-label="divider"><title>divider</title><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="{COPPER}" stop-opacity="0"/><stop offset=".5" stop-color="{COPPER}"/><stop offset="1" stop-color="{COPPER}" stop-opacity="0"/></linearGradient><linearGradient id="line" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="{COPPER}" stop-opacity="0"/><stop offset=".5" stop-color="{COPPER}" stop-opacity=".35"/><stop offset="1" stop-color="{COPPER}" stop-opacity="0"/></linearGradient></defs><rect y="11.5" width="1280" height="1" fill="url(#line)"/><rect y="10.5" width="240" height="3" rx="1.5" fill="url(#g)"><animate attributeName="x" values="-240;1280" dur="5s" repeatCount="indefinite"/></rect><g transform="translate(640 12)"><circle r="7" fill="#fff" stroke="{COPPER}" stroke-width="1.2"/><circle r="2.4" fill="{COPPER}"/><animateTransform attributeName="transform" type="rotate" from="0 640 12" to="360 640 12" dur="6s" repeatCount="indefinite" additive="sum"/></g></svg>'''
 open(f'{OUT}/divider.svg', 'w').write(divider)
 
-STATS = [('0', 'API keys or accounts'), ('1 swipe', 'to like, file or delete'),
+STATS = [('0', 'API keys or accounts'), ('1 swipe', 'to queue, file or delete'),
          ('10', 'playlists in a circle'), ('3', 'lists ready on Home')]
 cells = []
 for i, (num, lab) in enumerate(STATS):
@@ -176,7 +176,7 @@ for i, (num, lab) in enumerate(STATS):
         f'<text x="{x}" y="122" text-anchor="middle" font-family="{SANS}" font-size="16" fill="{MUTE}">{lab}</text></g>')
     if i:
         cells.append(f'<rect x="{x - 160}" y="52" width="1" height="72" fill="{COPPER}" opacity=".2"/>')
-stats = f'''<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="170" viewBox="0 0 1280 170" role="img" aria-label="Noor in numbers: no API key or account, one swipe to like, file or delete a song, up to 10 playlists, 3 lists ready on Home"><title>Noor in numbers</title><rect x=".5" y=".5" width="1279" height="169" rx="24" fill="#FFFFFF" stroke="{COPPER}" stroke-opacity=".35"/>{''.join(cells)}</svg>'''
+stats = f'''<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="170" viewBox="0 0 1280 170" role="img" aria-label="Noor in numbers: no API key or account, one swipe to queue, file or delete a song, up to 10 playlists, 3 lists ready on Home"><title>Noor in numbers</title><rect x=".5" y=".5" width="1279" height="169" rx="24" fill="#FFFFFF" stroke="{COPPER}" stroke-opacity=".35"/>{''.join(cells)}</svg>'''
 open(f'{OUT}/stats.svg', 'w').write(stats)
 
 print('done:', sorted(os.listdir(OUT)))

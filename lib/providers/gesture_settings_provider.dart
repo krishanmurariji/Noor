@@ -22,9 +22,10 @@ enum NoorGesture {
   /// previous buttons).
   playerRecordSwipe('Swipe the record', 'In the player: next or previous song'),
 
-  /// Swipe a song card left for Like / Add to playlist / Delete (also: a
-  /// long press on the card).
-  songCardSwipe('Swipe a song left', 'Shows Like, Playlist and Delete');
+  /// Swipe a song card left for Add to queue / Add to playlist / Delete
+  /// everywhere (also: a long press on the card). A test checks this text
+  /// against the buttons the card really shows.
+  songCardSwipe('Swipe a song left', 'Shows Add to queue, Playlist and Delete');
 
   const NoorGesture(this.title, this.subtitle);
   final String title;
