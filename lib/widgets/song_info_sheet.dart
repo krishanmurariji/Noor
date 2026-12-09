@@ -293,29 +293,34 @@ class _SongInfoSheetState extends ConsumerState<SongInfoSheet>
           for (final (icon, value, label) in stats)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(children: [
-                Icon(icon, size: 15, color: t.mute),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(value,
+              // Shown whole, never cut ("Jul 2022", not "Jul 20…"): on a
+              // narrow phone or with large text the line shrinks a little
+              // to fit instead.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(icon, size: 15, color: t.mute),
+                  const SizedBox(width: 6),
+                  Text(value,
+                      key: ValueKey('stat-$label'),
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      softWrap: false,
                       style: TextStyle(
                           color: t.ac,
                           fontSize: 15,
                           fontWeight: FontWeight.w800)),
-                ),
-                const SizedBox(width: 5),
-                Flexible(
-                    child: Text(label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            color: t.mute,
-                            fontSize: 11,
-                            letterSpacing: 0.3,
-                            fontWeight: FontWeight.w600))),
-              ]),
+                  const SizedBox(width: 5),
+                  Text(label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: TextStyle(
+                          color: t.mute,
+                          fontSize: 11,
+                          letterSpacing: 0.3,
+                          fontWeight: FontWeight.w600)),
+                ]),
+              ),
             ),
         ],
       );
