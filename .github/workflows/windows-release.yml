@@ -1,13 +1,14 @@
 name: Windows build
 
-# Builds Noor for Windows and publishes it as a pre-release "windows-<number>"
+# Builds Noor for Windows from the `windows` branch (kept apart from master,
+# which is the Android app) and publishes it as a pre-release "windows-<number>"
 # with noor-windows.zip (unzip, run noor.exe). Pre-release and never "latest",
 # so the phones' automatic updates and releases/latest/download/noor.apk are
 # untouched.
 
 on:
   push:
-    branches: [master, main, "claude/**"]
+    branches: [windows]
     paths-ignore: ["website/**", ".github/workflows/pages.yml", "tool/probes/**",
                    ".github/workflows/artist-probe.yml", "android/**",
                    ".github/workflows/android-release.yml"]
