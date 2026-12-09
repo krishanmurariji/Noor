@@ -16,6 +16,7 @@ import '../services/audio_quality.dart';
 import '../services/equalizer_settings.dart';
 import '../services/updater.dart';
 import '../widgets/equalizer_sheet.dart';
+import '../widgets/settings_motion.dart';
 import '../providers/gesture_settings_provider.dart';
 import '../providers/library_provider.dart';
 import '../theme/noor_palette.dart';
@@ -25,12 +26,15 @@ import 'mini_player.dart';
 import 'playback_log_screen.dart';
 
 /// Settings, in Noor's own look: a script title, sections between thin
-/// lines, and cards with a thin copper outline.
+/// lines that arrive one after another, and cards with a thin copper
+/// outline.
 ///
-///  * Gestures (first): switch off any gesture that has another way in.
-///  * Library: clear the history, backup sources.
-///  * Help: the playback log.
-///  * About: the logo, the real version of this build, the developer.
+///  * Sound: song quality (a gliding selector) and the equalizer.
+///  * Gestures: switch off any gesture that has another way in; each glyph
+///    acts its gesture out.
+///  * Voice & launch, Library, Updates (Android), Support.
+///  * About: the logo and the real version of this build.
+///  * Crafted by: the developer.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key, this.soundOnly = false});
 
@@ -59,7 +63,7 @@ class SettingsScreen extends ConsumerWidget {
         title: Text('Clear your history?',
             style: noorSongTitleStyle(t.ac, size: 24)),
         content: Text(
-            'Every song leaves My History. Favorites, playlists and saved songs stay.',
+            'Every song leaves My History. Your favorites, playlists and saved songs remain untouched.',
             style: TextStyle(color: t.mute)),
         actions: [
           TextButton(
@@ -118,14 +122,14 @@ class SettingsScreen extends ConsumerWidget {
             note(
                 'Google Assistant sends these straight to Noor. Gemini only plays '
                 'songs in its own partner apps, so with Gemini say “Open Noor”: with '
-                '“Play when Noor opens” on, Noor carries on playing. While a song '
+                '“$kResumeOnLaunch” on, Noor carries on playing. While a song '
                 'plays, “pause”, “next song” and “previous song” work with any assistant.'),
             const SizedBox(height: 14),
             const _Section('Bixby'),
             note(
                 'Bixby only plays music in its partner apps, so it asks for Spotify. '
                 'Instead, make a quick command: Bixby settings → Quick commands → add '
-                '“Noor” with the action “Open Noor”, and turn on “Play when Noor opens” '
+                '“Noor” with the action “Open Noor”, and turn on “$kResumeOnLaunch” '
                 'above. Saying “Noor” then opens Noor and carries on playing.'),
             const SizedBox(height: 14),
             const _Section('Shortcuts'),
@@ -139,10 +143,13 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   @override
+  @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = NoorTheme.of(context);
     final on = ref.watch(gestureSettingsProvider);
     final top = MediaQuery.paddingOf(context).top;
+    var step = 0;
+    Widget reveal(Widget w) => SettingsReveal(index: step++, child: w);
 
     return Scaffold(
       backgroundColor: t.bg,
@@ -171,210 +178,319 @@ class SettingsScreen extends ConsumerWidget {
               const SizedBox(height: 26),
 
               // ── Sound ────────────────────────────────────────────────────
-              if (!soundOnly) const _Section('Sound'),
-              const SoundSettingsCard(),
+              reveal(Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!soundOnly) const _Section('Sound'),
+                    const SoundSettingsCard(),
+                  ])),
               const SizedBox(height: 26),
 
               if (!soundOnly) ...[
                 // ── Gestures ─────────────────────────────────────────────────
-                const _Section('Gestures'),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
-                  child: Text(
-                      'Turn off any swipe you keep doing by accident. Each one has a button or tap that does the same.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          color: t.mute, fontSize: 12.5, height: 1.35)),
-                ),
-                _Card(children: [
-                  for (final g in NoorGesture.values)
-                    _Row(
-                      icon: switch (g) {
-                        NoorGesture.bottomCardSwipe => Icons.swap_horiz_rounded,
-                        NoorGesture.bottomCardSwipeUp => Icons.north_rounded,
-                        NoorGesture.homeSwipeDownSearch => Icons.south_rounded,
-                        NoorGesture.playerRecordSwipe => Icons.album_outlined,
-                        NoorGesture.songCardSwipe => Icons.west_rounded,
-                      },
-                      title: g.title,
-                      subtitle: g.subtitle,
-                      trailing: NoorToggle(
-                        value: on.contains(g),
-                        label: g.title,
-                        onChanged: (v) => ref
-                            .read(gestureSettingsProvider.notifier)
-                            .set(g, v),
+                reveal(Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const _Section('Gestures'),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(6, 0, 6, 12),
+                        child: Text(
+                            'Every gesture has a quieter alternative, a button or a tap. '
+                            'Silence any you meet by accident.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                color: t.mute, fontSize: 12.5, height: 1.4)),
                       ),
-                      onTap: () => ref
-                          .read(gestureSettingsProvider.notifier)
-                          .set(g, !on.contains(g)),
-                    ),
-                ]),
+                      _Card(children: [
+                        for (final g in NoorGesture.values)
+                          _Row(
+                            key: ValueKey('gesture-${g.name}'),
+                            leading: GestureGlyph(
+                              icon: switch (g) {
+                                NoorGesture.bottomCardSwipe =>
+                                  Icons.swap_horiz_rounded,
+                                NoorGesture.bottomCardSwipeUp =>
+                                  Icons.north_rounded,
+                                NoorGesture.homeSwipeDownSearch =>
+                                  Icons.south_rounded,
+                                NoorGesture.playerRecordSwipe =>
+                                  Icons.album_outlined,
+                                NoorGesture.songCardSwipe => Icons.west_rounded,
+                              },
+                              motion: switch (g) {
+                                NoorGesture.bottomCardSwipe =>
+                                  GlyphMotion.sideways,
+                                NoorGesture.bottomCardSwipeUp => GlyphMotion.up,
+                                NoorGesture.homeSwipeDownSearch =>
+                                  GlyphMotion.down,
+                                NoorGesture.playerRecordSwipe =>
+                                  GlyphMotion.spin,
+                                NoorGesture.songCardSwipe => GlyphMotion.left,
+                              },
+                              on: on.contains(g),
+                              order: g.index,
+                            ),
+                            dim: !on.contains(g),
+                            title: g.title,
+                            subtitle: g.subtitle,
+                            trailing: NoorToggle(
+                              value: on.contains(g),
+                              label: g.title,
+                              onChanged: (v) => ref
+                                  .read(gestureSettingsProvider.notifier)
+                                  .set(g, v),
+                            ),
+                            onTap: () => ref
+                                .read(gestureSettingsProvider.notifier)
+                                .set(g, !on.contains(g)),
+                          ),
+                      ]),
+                    ])),
                 const SizedBox(height: 26),
 
-                // ── Voice & start ────────────────────────────────────────────
-                const _Section('Voice & start'),
-                _Card(children: [
-                  _Row(
-                    icon: Icons.play_circle_outline_rounded,
-                    title: 'Play when Noor opens',
-                    subtitle:
-                        'Carry on with the last song as soon as Noor starts',
-                    trailing: NoorToggle(
-                      value: ref.watch(playOnOpenProvider),
-                      label: 'Play when Noor opens',
-                      onChanged: (v) =>
-                          ref.read(playOnOpenProvider.notifier).set(v),
-                    ),
-                    onTap: () => ref
-                        .read(playOnOpenProvider.notifier)
-                        .set(!ref.read(playOnOpenProvider)),
-                  ),
-                  if (isAndroid)
-                    _Row(
-                      icon: Icons.mic_none_rounded,
-                      title: 'Voice commands',
-                      subtitle: 'Google Assistant, Gemini and Bixby',
-                      onTap: () => _voiceHelp(context),
-                    ),
-                ]),
+                // ── Voice & launch ───────────────────────────────────────────
+                reveal(Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const _Section('Voice & launch'),
+                      _Card(children: [
+                        _Row(
+                          icon: Icons.play_circle_outline_rounded,
+                          title: kResumeOnLaunch,
+                          subtitle:
+                              'Your last song picks up the moment Noor opens',
+                          trailing: NoorToggle(
+                            value: ref.watch(playOnOpenProvider),
+                            label: kResumeOnLaunch,
+                            onChanged: (v) =>
+                                ref.read(playOnOpenProvider.notifier).set(v),
+                          ),
+                          onTap: () => ref
+                              .read(playOnOpenProvider.notifier)
+                              .set(!ref.read(playOnOpenProvider)),
+                        ),
+                        if (isAndroid)
+                          _Row(
+                            icon: Icons.mic_none_rounded,
+                            title: 'Voice control',
+                            subtitle: 'Ask Google Assistant, Gemini or Bixby',
+                            onTap: () => _voiceHelp(context),
+                          ),
+                      ]),
+                    ])),
                 const SizedBox(height: 26),
 
                 // ── Library ──────────────────────────────────────────────────
-                const _Section('Library'),
-                _Card(children: [
-                  _Row(
-                    icon: Icons.history_rounded,
-                    title: 'Clear history',
-                    subtitle: 'Empty My History',
-                    onTap: () => _clearHistory(context, ref),
-                  ),
-                  _Row(
-                    icon: Icons.shield_outlined,
-                    title: 'Backup sources',
-                    subtitle: 'Your own servers, used if YouTube fails',
-                    onTap: () => showBackupSourcesDialog(context),
-                  ),
-                ]),
+                reveal(Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const _Section('Library'),
+                      _Card(children: [
+                        _Row(
+                          icon: Icons.history_rounded,
+                          title: 'Clear listening history',
+                          subtitle:
+                              'A fresh start. Favorites and playlists remain',
+                          onTap: () => _clearHistory(context, ref),
+                        ),
+                        _Row(
+                          icon: Icons.shield_outlined,
+                          title: 'Fallback sources',
+                          subtitle:
+                              'Your own servers, called upon if YouTube falters',
+                          onTap: () => showBackupSourcesDialog(context),
+                        ),
+                      ]),
+                    ])),
                 const SizedBox(height: 26),
 
                 // ── Updates (Android: Noor installs its own new versions) ────
                 if (isAndroid) ...[
-                  const _Section('Updates'),
-                  _Card(children: [
-                    _Row(
-                      icon: Icons.system_update_alt_rounded,
-                      title: 'Update automatically',
-                      subtitle:
-                          'New versions download on Wi-Fi and install when nothing is playing',
-                      trailing: NoorToggle(
-                        value: ref.watch(updaterProvider).auto,
-                        label: 'Update automatically',
-                        onChanged: (v) =>
-                            ref.read(updaterProvider.notifier).setAuto(v),
-                      ),
-                      onTap: () => ref
-                          .read(updaterProvider.notifier)
-                          .setAuto(!ref.read(updaterProvider).auto),
-                    ),
-                    _UpdateRow(),
-                  ]),
+                  reveal(Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const _Section('Updates'),
+                        _Card(children: [
+                          const _UpdateRow(),
+                          _Row(
+                            icon: Icons.system_update_alt_rounded,
+                            title: 'Automatic updates',
+                            subtitle:
+                                'New versions arrive quietly over Wi-Fi and install while the music rests',
+                            trailing: NoorToggle(
+                              value: ref.watch(updaterProvider).auto,
+                              label: 'Automatic updates',
+                              onChanged: (v) =>
+                                  ref.read(updaterProvider.notifier).setAuto(v),
+                            ),
+                            onTap: () => ref
+                                .read(updaterProvider.notifier)
+                                .setAuto(!ref.read(updaterProvider).auto),
+                          ),
+                        ]),
+                      ])),
                   const SizedBox(height: 26),
                 ],
 
-                // ── Help ─────────────────────────────────────────────────────
-                const _Section('Help'),
-                _Card(children: [
-                  _Row(
-                    icon: Icons.receipt_long_outlined,
-                    title: 'Playback log',
-                    subtitle:
-                        'What the player did, to share when something fails',
-                    onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const PlaybackLogScreen())),
-                  ),
-                ]),
+                // ── Support ──────────────────────────────────────────────────
+                reveal(Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const _Section('Support'),
+                      _Card(children: [
+                        _Row(
+                          icon: Icons.receipt_long_outlined,
+                          title: 'Playback log',
+                          subtitle:
+                              'A detailed record of the player, ready to share if something falters',
+                          onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => const PlaybackLogScreen())),
+                        ),
+                      ]),
+                    ])),
                 const SizedBox(height: 26),
 
                 // ── About ────────────────────────────────────────────────────
-                const _Section('About'),
-                _Card(
-                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
-                  children: [
-                    Column(children: [
-                      const NoorLogo(size: 84),
-                      const SizedBox(height: 8),
-                      Text('Noor', style: noorSongTitleStyle(t.ac, size: 34)),
-                      const SizedBox(height: 2),
-                      Text('Music in a warm light',
-                          style: TextStyle(color: t.mute, fontSize: 12.5)),
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 5),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: t.soft, width: 0.8),
-                        ),
-                        child: Text(AppVersion.label,
-                            key: const ValueKey('app-version'),
-                            style: TextStyle(
-                                color: t.ac,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600)),
+                reveal(Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const _Section('About'),
+                      _Card(
+                        padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
+                        children: [
+                          Column(children: [
+                            const NoorLogo(size: 84),
+                            const SizedBox(height: 8),
+                            Text('Noor',
+                                style: noorSongTitleStyle(t.ac, size: 34)),
+                            const SizedBox(height: 2),
+                            Text('Music in a warm light',
+                                style:
+                                    TextStyle(color: t.mute, fontSize: 12.5)),
+                            const SizedBox(height: 12),
+                            _BuildDetails(onCopy: () {
+                              Clipboard.setData(
+                                  ClipboardData(text: AppVersion.label));
+                              NoorToast.show(context, 'Build details copied');
+                            }),
+                          ]),
+                        ],
                       ),
-                      const SizedBox(height: 20),
-                      Divider(color: t.faint, height: 1),
-                      const SizedBox(height: 18),
-                      Row(children: [
-                        Container(
-                          padding: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(color: t.ac, width: 0.8)),
-                          child: CircleAvatar(
-                            radius: 24,
-                            backgroundColor: t.wash,
-                            backgroundImage: const CachedNetworkImageProvider(
-                                'https://avatars.githubusercontent.com/Krishan-Vineforce?size=200'),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Krishan Murari',
-                                  style: noorSongTitleStyle(t.ac, size: 21)),
-                              Text('Made Noor',
-                                  style:
-                                      TextStyle(color: t.mute, fontSize: 12)),
-                            ],
-                          ),
-                        ),
-                        _LinkButton(
-                            icon: FontAwesomeIcons.linkedinIn,
-                            label: 'LinkedIn',
-                            onTap: () => _open(context,
-                                'https://www.linkedin.com/in/krishan-murari/')),
-                        const SizedBox(width: 8),
-                        _LinkButton(
-                            icon: FontAwesomeIcons.github,
-                            label: 'GitHub',
-                            onTap: () => _open(
-                                context, 'https://github.com/krishanmurariji')),
-                      ]),
-                    ]),
-                  ],
-                ),
+                    ])),
+                const SizedBox(height: 26),
+
+                // ── The maker ────────────────────────────────────────────────
+                reveal(Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const _Section('Crafted by'),
+                      _MakerCard(open: (url) => _open(context, url)),
+                    ])),
               ],
             ],
           ),
           const Positioned(left: 0, right: 0, bottom: 0, child: MiniPlayer()),
         ],
       ),
+    );
+  }
+}
+
+/// The name of the "play when Noor opens" setting, used in Settings and in
+/// the voice help.
+const kResumeOnLaunch = 'Resume on launch';
+
+/// The version of this build, in a thin pill; a long press copies it (for a
+/// bug report).
+class _BuildDetails extends StatelessWidget {
+  const _BuildDetails({required this.onCopy});
+  final VoidCallback onCopy;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoorTheme.of(context);
+    return Semantics(
+      hint: 'Long press to copy',
+      child: GestureDetector(
+        onLongPress: () {
+          HapticFeedback.mediumImpact();
+          onCopy();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: t.soft, width: 0.8),
+          ),
+          child: Text(AppVersion.label,
+              key: const ValueKey('app-version'),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  color: t.ac, fontSize: 12, fontWeight: FontWeight.w600)),
+        ),
+      ),
+    );
+  }
+}
+
+/// The developer: a portrait in a ring of light, the name in Noor's script,
+/// the role, and the ways to reach them.
+class _MakerCard extends StatelessWidget {
+  const _MakerCard({required this.open});
+  final void Function(String url) open;
+
+  static const linkedIn = 'https://www.linkedin.com/in/krishan-murari/';
+  static const gitHub = 'https://github.com/krishanmurariji';
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoorTheme.of(context);
+    return _Card(
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+      children: [
+        Column(key: const ValueKey('maker'), children: [
+          const MakerPortrait(
+            image: CachedNetworkImageProvider(
+                'https://avatars.githubusercontent.com/Krishan-Vineforce?size=200'),
+          ),
+          const SizedBox(height: 12),
+          Text('Krishan Murari',
+              textAlign: TextAlign.center,
+              style: noorSongTitleStyle(t.ac, size: 26)),
+          const SizedBox(height: 2),
+          Text('DESIGNER  ·  DEVELOPER',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  color: t.mute,
+                  fontSize: 10.5,
+                  letterSpacing: 2.2,
+                  fontWeight: FontWeight.w600)),
+          const SizedBox(height: 12),
+          Text(
+              'Noor is designed and built with care, one detail at a time. '
+              'Ideas and kind words are always welcome.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: t.mute, fontSize: 12.5, height: 1.45)),
+          const SizedBox(height: 18),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              _LinkButton(
+                  icon: FontAwesomeIcons.linkedinIn,
+                  label: 'LinkedIn',
+                  onTap: () => open(linkedIn)),
+              _LinkButton(
+                  icon: FontAwesomeIcons.github,
+                  label: 'GitHub',
+                  onTap: () => open(gitHub)),
+            ],
+          ),
+        ]),
+      ],
     );
   }
 }
@@ -416,36 +532,47 @@ final soundQualityProvider =
   return SoundQualityNotifier(h);
 });
 
-/// Song quality and the equalizer: a section of Settings, and on its own
-/// the panel the player's settings button opens.
+/// Song quality (a selector with a gliding highlight) and, on Android, the
+/// equalizer: a section of Settings, and on its own the panel the player's
+/// settings button opens.
 class SoundSettingsCard extends ConsumerWidget {
   const SoundSettingsCard({super.key});
 
+  static const _bars = {
+    SoundQuality.auto: 4,
+    SoundQuality.high: 5,
+    SoundQuality.low: 2,
+  };
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final q = ref.watch(soundQualityProvider);
     return _Card(children: [
-      for (final q in SoundQuality.values)
-        _Row(
-          key: ValueKey('quality-${q.name}'),
-          icon: switch (q) {
-            SoundQuality.auto => Icons.wifi_rounded,
-            SoundQuality.high => Icons.graphic_eq_rounded,
-            SoundQuality.low => Icons.data_saver_on_rounded,
-          },
-          title: q.label,
-          subtitle: q.detail,
-          trailing: _Check(on: ref.watch(soundQualityProvider) == q),
-          onTap: () => ref.read(soundQualityProvider.notifier).set(q),
-        ),
+      QualitySelector(
+        key: const ValueKey('quality-selector'),
+        choices: [
+          for (final c in SoundQuality.values)
+            QualityChoice(
+              id: c.name,
+              label: c.label,
+              detail: c.detail,
+              bars: _bars[c]!,
+              adaptive: c == SoundQuality.auto,
+            ),
+        ],
+        selected: q.index,
+        onSelect: (i) =>
+            ref.read(soundQualityProvider.notifier).set(SoundQuality.values[i]),
+      ),
       if (isAndroid)
         _Row(
           icon: Icons.tune_rounded,
           title: 'Equalizer',
           subtitle: (ref.watch(systemEqualizerProvider).valueOrNull ?? false)
-              ? 'Your phone\'s equalizer · also on the knob'
+              ? 'Your phone\'s own equalizer · also on the record player\'s knob'
               : ref.watch(equalizerProvider).on
-                  ? ref.watch(equalizerProvider).preset
-                  : 'Off · also on the record player\'s knob',
+                  ? '${ref.watch(equalizerProvider).preset} · shape the sound to your taste'
+                  : 'Off · shape the sound to your taste',
           onTap: () => showEqualizer(context),
         ),
     ]);
@@ -483,74 +610,113 @@ Future<void> showSoundSettings(BuildContext context) {
   );
 }
 
-/// A round check mark for a choice in a list.
-class _Check extends StatelessWidget {
-  const _Check({required this.on});
-  final bool on;
-  @override
-  Widget build(BuildContext context) {
-    final t = NoorTheme.of(context);
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      width: 22,
-      height: 22,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: on ? t.ac : Colors.transparent,
-        border: Border.all(color: on ? t.ac : t.soft, width: 1.2),
-      ),
-      child: on ? Icon(Icons.check_rounded, size: 14, color: t.onAc) : null,
-    );
-  }
-}
-
-/// "Check for updates": what this build is, what is available, and the one
-/// button for the next step (check / download / install / allow).
+/// "Software update": what this build is, what is on offer, and the one
+/// action for the next step, with the halo acting out each stage (checking,
+/// downloading, ready, done) and a bar filling while a download runs.
 class _UpdateRow extends ConsumerWidget {
+  const _UpdateRow();
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final t = NoorTheme.of(context);
     final u = ref.watch(updaterProvider);
     final n = ref.read(updaterProvider.notifier);
     final mine =
         n.currentBuild > 0 ? 'Build #${n.currentBuild}' : 'Development build';
     final next = u.info?.build;
-    final (String subtitle, VoidCallback onTap) = switch (u.phase) {
-      UpdatePhase.checking => ('$mine · checking…', () {}),
-      UpdatePhase.upToDate => ('$mine · up to date', () => n.check()),
+    void download() =>
+        n.download(u.info!).then((ok) => ok ? n.install() : null);
+    final (HaloState halo, String subtitle, String? action, VoidCallback? go) =
+        switch (u.phase) {
+      UpdatePhase.idle => (HaloState.idle, mine, 'Check', n.check),
+      UpdatePhase.checking => (
+          HaloState.busy,
+          '$mine · looking for something new…',
+          null,
+          null
+        ),
+      UpdatePhase.upToDate => (
+          HaloState.done,
+          '$mine · you have the latest',
+          'Check',
+          n.check
+        ),
       UpdatePhase.available => (
-          'Build #$next is available · tap to download',
-          () => n.download(u.info!).then((ok) => ok ? n.install() : null)
+          HaloState.offer,
+          'Build #$next has arrived',
+          'Download',
+          download
         ),
       UpdatePhase.downloading => (
+          HaloState.progress,
           'Downloading build #$next · ${(u.progress * 100).round()}%',
-          () {}
+          null,
+          null
         ),
       UpdatePhase.ready => (
-          u.message ?? 'Build #$next is ready · tap to install',
-          () => n.install()
+          HaloState.offer,
+          u.message ?? 'Build #$next is ready to install',
+          'Install',
+          n.install
         ),
-      UpdatePhase.installing => ('Installing build #$next…', () {}),
+      UpdatePhase.installing => (
+          HaloState.busy,
+          'Installing build #$next…',
+          null,
+          null
+        ),
       UpdatePhase.needsPermission => (
-          'Allow Noor to install updates · tap, then come back',
-          () => n.allowInstalls()
+          HaloState.problem,
+          'Allow Noor to install its updates, then return here',
+          'Allow',
+          n.allowInstalls
         ),
       UpdatePhase.failed => (
-          '${u.message ?? 'Something went wrong.'} Tap to try again',
-          () => n.check()
+          HaloState.problem,
+          u.message ?? 'Something went wrong.',
+          'Retry',
+          n.check
         ),
-      UpdatePhase.idle => ('$mine · tap to check', () => n.check()),
     };
-    return _Row(
-      key: const ValueKey('check-updates'),
-      icon: Icons.refresh_rounded,
-      title: 'Check for updates',
-      subtitle: subtitle,
-      onTap: onTap,
-    );
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final d = Duration(milliseconds: still ? 0 : 300);
+    return Column(key: const ValueKey('check-updates'), children: [
+      _Row(
+        leading: UpdateHalo(state: halo, progress: u.progress),
+        title: 'Software update',
+        subtitle: subtitle,
+        animateSubtitle: true,
+        trailing: UpdateAction(label: action, onTap: go),
+        onTap: go ?? () {},
+      ),
+      AnimatedSize(
+        duration: d,
+        curve: Curves.easeOutCubic,
+        child: u.phase == UpdatePhase.downloading
+            ? Padding(
+                padding: const EdgeInsets.fromLTRB(64, 0, 18, 12),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(2),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(end: u.progress.clamp(0.0, 1.0)),
+                    duration: d,
+                    builder: (_, v, __) => LinearProgressIndicator(
+                      key: const ValueKey('update-progress'),
+                      value: v,
+                      minHeight: 3,
+                      color: t.ac,
+                      backgroundColor: t.faint,
+                    ),
+                  ),
+                ),
+              )
+            : const SizedBox(width: double.infinity),
+      ),
+    ]);
   }
 }
 
-/// "Play when Noor opens" (kept on the phone).
+/// "Resume on launch" (kept on the phone).
 class PlayOnOpenNotifier extends StateNotifier<bool> {
   PlayOnOpenNotifier() : super(false) {
     SharedPreferences.getInstance()
@@ -609,27 +775,39 @@ class _Card extends StatelessWidget {
   }
 }
 
-/// One setting: an icon in a thin ring, a title and a line under it, and a
-/// switch or an arrow.
+/// One setting: an icon in a thin ring (or a moving [leading]), a title and
+/// a line under it, and a switch or an arrow. [dim] fades the words (a
+/// gesture switched off).
 class _Row extends StatelessWidget {
   const _Row({
     super.key,
-    required this.icon,
+    this.icon,
+    this.leading,
     required this.title,
     required this.subtitle,
     required this.onTap,
     this.trailing,
-  });
+    this.dim = false,
+    this.animateSubtitle = false,
+  }) : assert(icon != null || leading != null);
 
-  final IconData icon;
+  final IconData? icon;
+  final Widget? leading;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
   final Widget? trailing;
+  final bool dim;
+  final bool animateSubtitle;
 
   @override
   Widget build(BuildContext context) {
     final t = NoorTheme.of(context);
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final d = Duration(milliseconds: still ? 0 : 260);
+    final sub = Text(subtitle,
+        key: ValueKey(subtitle),
+        style: TextStyle(color: t.mute, fontSize: 12, height: 1.3));
     return InkWell(
       borderRadius: BorderRadius.circular(26),
       onTap: () {
@@ -639,27 +817,51 @@ class _Row extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Row(children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: t.ac, width: 0.8)),
-            child: Icon(icon, size: 18, color: t.ac),
-          ),
+          leading ??
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: t.ac, width: 0.8)),
+                child: Icon(icon, size: 18, color: t.ac),
+              ),
           const SizedBox(width: 14),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title,
-                    style: TextStyle(
-                        color: t.ac,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600)),
-                const SizedBox(height: 2),
-                Text(subtitle, style: TextStyle(color: t.mute, fontSize: 12)),
-              ],
+            child: AnimatedOpacity(
+              duration: d,
+              opacity: dim ? 0.55 : 1,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: TextStyle(
+                          color: t.ac,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.1)),
+                  const SizedBox(height: 2),
+                  if (!animateSubtitle)
+                    sub
+                  else
+                    AnimatedSwitcher(
+                      duration: d,
+                      transitionBuilder: (c, a) => FadeTransition(
+                        opacity: a,
+                        child: SlideTransition(
+                          position: Tween(
+                                  begin: const Offset(0, 0.4), end: Offset.zero)
+                              .animate(a),
+                          child: c,
+                        ),
+                      ),
+                      layoutBuilder: (cur, prev) => Stack(
+                          alignment: Alignment.centerLeft,
+                          children: [...prev, if (cur != null) cur]),
+                      child: sub,
+                    ),
+                ],
+              ),
             ),
           ),
           const SizedBox(width: 10),
@@ -670,6 +872,8 @@ class _Row extends StatelessWidget {
   }
 }
 
+/// A link to the developer: the brand's icon and its name in an outlined
+/// pill.
 class _LinkButton extends StatelessWidget {
   const _LinkButton(
       {required this.icon, required this.label, required this.onTap});
@@ -684,16 +888,28 @@ class _LinkButton extends StatelessWidget {
       button: true,
       label: label,
       excludeSemantics: true,
-      child: GestureDetector(
-        onTap: onTap,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
         child: Container(
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 18),
           decoration: BoxDecoration(
-              shape: BoxShape.circle,
+              borderRadius: BorderRadius.circular(24),
               border: Border.all(color: t.ac, width: 0.8)),
-          child: FaIcon(icon, size: 16, color: t.ac),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            FaIcon(icon, size: 15, color: t.ac),
+            const SizedBox(width: 10),
+            Text(label,
+                style: TextStyle(
+                    color: t.ac,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.3)),
+          ]),
         ),
       ),
     );
@@ -701,7 +917,8 @@ class _LinkButton extends StatelessWidget {
 }
 
 /// Noor's on / off switch: a thin pill; when on it fills with the accent
-/// and the dot slides to the right.
+/// and the dot springs to the right (a touch past, then settles), with a
+/// tiny check inside it.
 class NoorToggle extends StatelessWidget {
   const NoorToggle({
     super.key,
@@ -717,6 +934,8 @@ class NoorToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = NoorTheme.of(context);
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final d = Duration(milliseconds: still ? 0 : 340);
     return Semantics(
       toggled: value,
       label: label,
@@ -728,25 +947,33 @@ class NoorToggle extends StatelessWidget {
           onChanged(!value);
         },
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
+          duration: d,
           curve: Curves.easeOutCubic,
-          width: 46,
-          height: 26,
+          width: 48,
+          height: 28,
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
             color: value ? t.ac : t.bg,
-            borderRadius: BorderRadius.circular(13),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(color: t.ac, width: 1),
           ),
           child: AnimatedAlign(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutCubic,
+            duration: d,
+            curve: Curves.easeOutBack,
             alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-            child: Container(
-              width: 18,
-              height: 18,
+            child: AnimatedContainer(
+              duration: d,
+              curve: Curves.easeOutCubic,
+              width: 20,
+              height: 20,
               decoration: BoxDecoration(
                   shape: BoxShape.circle, color: value ? t.bg : t.ac),
+              child: AnimatedScale(
+                duration: d,
+                curve: Curves.easeOutBack,
+                scale: value ? 1 : 0,
+                child: Icon(Icons.check_rounded, size: 13, color: t.ac),
+              ),
             ),
           ),
         ),

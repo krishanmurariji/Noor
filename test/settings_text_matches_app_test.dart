@@ -41,7 +41,7 @@ Future<List<String>> swipeActions(WidgetTester t) async {
 
 /// "Shows A, B and C" → ["A", "B", "C"].
 List<String> named(String subtitle) => subtitle
-    .replaceFirst(RegExp(r'^Shows\s+'), '')
+    .replaceFirst(RegExp(r'^(Shows|Reveals)\s+'), '')
     .split(RegExp(r',\s*|\s+and\s+'))
     .map((x) => x.trim())
     .where((x) => x.isNotEmpty)

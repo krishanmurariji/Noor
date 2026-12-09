@@ -84,8 +84,8 @@ void main() {
       await openSettings(t);
       final gestures = t.getTopLeft(find.text('Gestures')).dy;
       expect(gestures, lessThan(t.getTopLeft(find.text('Library')).dy));
-      // One switch per gesture, plus "Play when Noor opens" and
-      // "Update automatically".
+      // One switch per gesture, plus "Resume on launch" and
+      // "Automatic updates".
       expect(find.byType(NoorToggle),
           findsNWidgets(NoorGesture.values.length + 2));
       for (final g in NoorGesture.values) {
@@ -119,7 +119,7 @@ void main() {
 
     testWidgets('clearing history asks first', (t) async {
       await openSettings(t);
-      await t.tap(find.text('Clear history'));
+      await t.tap(find.text('Clear listening history'));
       await t.pump(const Duration(milliseconds: 300));
       expect(find.text('Clear your history?'), findsOneWidget);
       await t.tap(find.text('Keep'));

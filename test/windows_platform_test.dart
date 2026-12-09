@@ -59,18 +59,18 @@ void main() {
       (t) async {
     await _settings(t);
     expect(find.text('Equalizer'), findsOneWidget);
-    expect(find.text('Update automatically'), findsOneWidget);
-    expect(find.text('Voice commands'), findsOneWidget);
+    expect(find.text('Automatic updates'), findsOneWidget);
+    expect(find.text('Voice control'), findsOneWidget);
   });
 
   testWidgets('Windows Settings leaves out the phone-only rows', (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     await _settings(t);
     expect(find.text('Equalizer'), findsNothing);
-    expect(find.text('Update automatically'), findsNothing);
-    expect(find.text('Voice commands'), findsNothing);
+    expect(find.text('Automatic updates'), findsNothing);
+    expect(find.text('Voice control'), findsNothing);
     // What works everywhere stays.
-    expect(find.text('Play when Noor opens'), findsOneWidget);
+    expect(find.text('Resume on launch'), findsOneWidget);
     expect(find.byKey(const ValueKey('quality-auto')), findsOneWidget);
     expect(t.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;

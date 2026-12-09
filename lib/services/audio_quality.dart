@@ -22,9 +22,10 @@ extension SoundQualityText on SoundQuality {
   /// One line for Settings.
   String get detail => switch (this) {
         SoundQuality.auto =>
-          'High on Wi-Fi and good mobile data, lower on a slow network',
-        SoundQuality.high => 'Best available · about 70 MB per hour',
-        SoundQuality.low => 'Saves data · about 22 MB per hour',
+          'Adapts to your connection: pristine on Wi-Fi, graceful on the move',
+        SoundQuality.high =>
+          'The richest version of every song · about 70 MB an hour',
+        SoundQuality.low => 'Light on data, still lovely · about 22 MB an hour',
       };
 }
 
