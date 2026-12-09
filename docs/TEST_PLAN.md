@@ -126,3 +126,31 @@ real phones (your S24, Oppo and vivo). Re-run it after big changes.
    - the Queue sheet's handle was 40×30 px and unnamed;
    - the song details handle was too short;
    - both "tap outside to close" areas were unnamed for TalkBack.
+
+## Why a stale label got through, and what changed
+
+The Settings row said a left swipe on a song offers **Like**; the swipe
+really offers **Add to queue**, **Playlist** and **Delete**. Over a thousand
+tests passed the whole time. Why:
+
+1. **The tests checked the code, not the promise.** Every test was written
+   alongside the code by the same author, so each one checked what the code
+   did, never what the app *says* it does. Nothing compared the Settings text
+   with the swipe.
+2. **Nobody looked at the screens.** Widget tests find widgets by key; they
+   do not read a screen the way a person does.
+3. **"Green" was the finish line.** A passing suite was reported as "done",
+   when it only means "nothing we thought to check broke".
+
+What the process is now:
+
+| Step | What it catches |
+|------|-----------------|
+| **Text matches behaviour.** Every sentence the app shows about what a gesture or button does gets a test that performs the action and compares (`settings_text_matches_app_test.dart`). | Stale labels and help text |
+| **Red first.** A new test is run once against the old code and must fail there (the Settings test failed on "Like"; the Windows test failed before the rows were hidden). A test that cannot fail proves nothing. | Tests that pass by accident |
+| **Screenshots before pushing.** Changed screens are rendered (`tool/readme/screens_test.dart`) and looked at, and sent along with the change. | Overlaps, wrong wording, odd spacing |
+| **Real-device flows in CI.** The emulator workflow drives the real APK on Android; the Windows workflow starts the real `noor.exe`. | Crashes that mocks hide |
+| **An honest split.** Each report says what was checked by a machine and what still needs a person (sound, feel, real networks; see above). | Over-claiming |
+
+The Windows build is checked by CI to **build** and to **start and stay
+up**. Playing sound on Windows needs a person to listen.
