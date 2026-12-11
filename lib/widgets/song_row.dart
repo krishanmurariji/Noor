@@ -396,8 +396,9 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
     _busy = true;
     HapticFeedback.mediumImpact();
     final notifier = ref.read(playlistProvider.notifier);
-    if (pl.songs.any((s) => s.videoId == widget.song.videoId)) {
-      await notifier.removeSong(pl.id, widget.song.videoId);
+    final there = pl.songs.where((s) => s.isSameSongAs(widget.song));
+    if (there.isNotEmpty) {
+      await notifier.removeSong(pl.id, there.first.videoId);
     } else {
       await notifier.addSong(pl.id, widget.song);
     }
@@ -502,7 +503,7 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
       if (open != _token && _stage != _Stage.closed) _close();
     });
     final t = NoorTheme.of(context);
-    final liked = ref.watch(isLikedProvider(widget.song.videoId));
+    final liked = ref.watch(isSongLikedProvider(widget.song));
     // Offline, a song that is neither on the phone nor saved by Noor cannot
     // play: it is faded and a tap explains why instead of trying.
     final needsNet = ref.watch(connectionProvider) == Connection.offline &&
@@ -757,7 +758,7 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
 
   bool get _inPlaylist => ref
       .read(playlistProvider)
-      .any((p) => p.songs.any((s) => s.videoId == widget.song.videoId));
+      .any((p) => p.songs.any((s) => s.isSameSongAs(widget.song)));
 
   Widget _centreButton(NoorTheme t) => Semantics(
         container: true,
@@ -927,8 +928,7 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
               final p =
                   from + (c - from) * e + Offset(cos(a), sin(a)) * (r * e);
               final pl = playlists[i];
-              final inIt =
-                  pl.songs.any((s) => s.videoId == widget.song.videoId);
+              final inIt = pl.songs.any((s) => s.isSameSongAs(widget.song));
               final picked = _pickedId == pl.id;
 
               // Name outside the ring, kept on screen: a name that would run

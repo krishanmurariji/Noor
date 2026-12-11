@@ -384,7 +384,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         ref.watch(gestureOnProvider(NoorGesture.playerRecordSwipe)) &&
             !ref.watch(roomProvider.select((r) => r.isListener));
     final t = NoorTheme.of(context);
-    final liked = song != null && ref.watch(isLikedProvider(song.videoId));
+    final liked = song != null && ref.watch(isSongLikedProvider(song));
     final volume = ref.watch(phoneVolumeProvider);
     final eq = ref.watch(equalizerProvider);
     final playlists = ref.watch(playlistProvider);
@@ -683,12 +683,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       onTapPlaylist: (pl) async {
                         if (song == null) return;
                         HapticFeedback.selectionClick();
-                        await ref
+                        final added = await ref
                             .read(playlistProvider.notifier)
                             .addSong(pl.id, song);
                         _closeList();
                         if (mounted) {
-                          NoorToast.show(context, 'Added to ${pl.name} ✓');
+                          NoorToast.show(
+                              context,
+                              added
+                                  ? 'Added to ${pl.name} ✓'
+                                  : 'Already in ${pl.name}');
                         }
                       },
                     ),
@@ -897,9 +901,7 @@ class _AddToPlaylistPanel extends ConsumerWidget {
                 itemBuilder: (_, i) {
                   final pl = playlists[i];
                   final hasIt = song != null &&
-                      ref
-                          .read(playlistProvider.notifier)
-                          .contains(pl.id, song!.videoId);
+                      ref.read(playlistProvider.notifier).hasSong(pl.id, song!);
                   return GestureDetector(
                     onTap: hasIt ? null : () => onTapPlaylist(pl),
                     child: Container(

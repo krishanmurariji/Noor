@@ -57,6 +57,30 @@ final likedSongsProvider = likedProvider;
 final isLikedProvider = Provider.family<bool, String>(
     (ref, id) => ref.watch(likedProvider).any((s) => s.videoId == id));
 
+/// Whether [song], or another upload of it, is in My Favorites.
+final isSongLikedProvider = Provider.family<bool, Song>(
+    (ref, song) => ref.watch(likedProvider).any((s) => s.isSameSongAs(song)));
+
+/// [songs] with later copies of a song (the same video, or another upload
+/// of it) left out.
+List<Song> dedupeSongs(List<Song> songs) {
+  final ids = <String>{}, keys = <String>{};
+  final out = <Song>[];
+  for (final s in songs) {
+    final k = s.songKey;
+    if (ids.contains(s.videoId) || (k.isNotEmpty && keys.contains(k))) continue;
+    ids.add(s.videoId);
+    if (k.isNotEmpty) keys.add(k);
+    out.add(s);
+  }
+  return out;
+}
+
+Playlist _deduped(Playlist l) {
+  final d = dedupeSongs(l.songs);
+  return d.length == l.songs.length ? l : l.copyWith(songs: d);
+}
+
 /// [list] with the song [videoId] moved to [to] (an index in the list as it
 /// is before the move, the way a dragged row reports it).
 List<Song> moveSongInList(List<Song> list, String videoId, int to) {
@@ -83,7 +107,9 @@ class LikedNotifier extends StateNotifier<List<Song>> {
         onCorrupt: (_) => _backupCorrupt(p, _kLiked, raw));
     if (!mounted) return;
     // Merge: keep anything the user liked while this was still loading.
-    state = [...state, ...loaded.where((s) => !state.contains(s))];
+    // Merge: keep anything the user liked while this was still loading
+    // (and clear out copies of one song saved by earlier versions).
+    state = dedupeSongs([...state, ...loaded]);
   }
 
   /// Moves a song within My Favorites (Up next: hold and drag).
@@ -98,9 +124,11 @@ class LikedNotifier extends StateNotifier<List<Song>> {
         _kLiked, json.encode(state.map((s) => s.toMap()).toList()));
   }
 
+  /// Likes [song], or unlikes it if it (or another upload of it) is
+  /// already liked.
   Future<void> toggle(Song song) async {
-    state = state.any((s) => s.videoId == song.videoId)
-        ? state.where((s) => s.videoId != song.videoId).toList()
+    state = state.any((s) => s.isSameSongAs(song))
+        ? state.where((s) => !s.isSameSongAs(song)).toList()
         : [song, ...state];
     await _save();
   }
@@ -113,7 +141,7 @@ class LikedNotifier extends StateNotifier<List<Song>> {
 
   /// Puts a removed song back where it was (Undo).
   Future<void> restore(Song song, int index) async {
-    if (state.any((s) => s.videoId == song.videoId)) return;
+    if (state.any((s) => s.isSameSongAs(song))) return;
     state = [...state]..insert(index.clamp(0, state.length), song);
     await _save();
   }
@@ -188,7 +216,14 @@ class PlaylistNotifier extends StateNotifier<List<Playlist>> {
         raw, (m) => Playlist.fromMap(m).id.isEmpty ? null : Playlist.fromMap(m),
         onCorrupt: (_) => _backupCorrupt(p, _kPlaylists, raw));
     if (!mounted) return;
-    state = [...state, ...loaded.where((l) => !state.any((s) => s.id == l.id))];
+    state = [
+      for (final l in [
+        ...state,
+        ...loaded.where((l) => !state.any((s) => s.id == l.id))
+      ])
+        // Copies of one song saved by earlier versions: keep the first.
+        _deduped(l)
+    ];
   }
 
   /// Moves a song within a playlist (Up next: hold and drag).
@@ -244,19 +279,24 @@ class PlaylistNotifier extends StateNotifier<List<Playlist>> {
   }
 
   /// Adds [song] to a playlist. A song lives in at most one playlist, so it
-  /// is taken out of any other playlist first.
-  Future<void> addSong(String playlistId, Song song) async {
+  /// is taken out of any other playlist first. A playlist holds a song once:
+  /// another upload of a song already there (same title and singer) is not
+  /// added again. Returns false when it was already there.
+  Future<bool> addSong(String playlistId, Song song) async {
+    var added = false;
     state = state.map((p) {
       if (p.id != playlistId) {
-        return p.songs.any((s) => s.videoId == song.videoId)
+        return p.songs.any((s) => s.isSameSongAs(song))
             ? p.copyWith(
-                songs: p.songs.where((s) => s.videoId != song.videoId).toList())
+                songs: p.songs.where((s) => !s.isSameSongAs(song)).toList())
             : p;
       }
-      if (p.songs.any((s) => s.videoId == song.videoId)) return p;
+      if (p.songs.any((s) => s.isSameSongAs(song))) return p;
+      added = true;
       return p.copyWith(songs: [...p.songs, song]);
     }).toList();
     await _save();
+    return added;
   }
 
   /// Takes [videoId] out of every playlist; returns where it was (playlist
@@ -278,7 +318,7 @@ class PlaylistNotifier extends StateNotifier<List<Playlist>> {
   Future<void> restoreSong(Song song, Map<String, int> was) async {
     state = state.map((p) {
       final i = was[p.id];
-      if (i == null || p.songs.any((s) => s.videoId == song.videoId)) return p;
+      if (i == null || p.songs.any((s) => s.isSameSongAs(song))) return p;
       return p.copyWith(
           songs: [...p.songs]..insert(i.clamp(0, p.songs.length), song));
     }).toList();
@@ -310,6 +350,11 @@ class PlaylistNotifier extends StateNotifier<List<Playlist>> {
   bool contains(String playlistId, String videoId) => state
       .where((p) => p.id == playlistId)
       .any((p) => p.songs.any((s) => s.videoId == videoId));
+
+  /// Whether the playlist has [song] or another upload of it.
+  bool hasSong(String playlistId, Song song) => state
+      .where((p) => p.id == playlistId)
+      .any((p) => p.songs.any((s) => s.isSameSongAs(song)));
 }
 
 // ── History ────────────────────────────────────────────────────────────────
