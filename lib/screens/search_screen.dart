@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/song.dart';
+import '../providers/singer_provider.dart';
+import '../services/ytmusic_service.dart' show ArtistRef;
 import '../providers/library_provider.dart';
 import '../providers/queue_rules.dart';
 import '../providers/player_provider.dart';
@@ -17,6 +21,16 @@ import '../widgets/song_row.dart';
 import 'mini_player.dart';
 import 'singer_screen.dart';
 import '../theme/noor_search_button.dart';
+
+/// How long the songs wait for the singer answer, so the singer card and
+/// the songs appear together instead of the card pushing the songs down.
+const kSingerWait = Duration(milliseconds: 700);
+
+/// True once a singer answer came too late for the list (the user was
+/// already touching or scrolling it): the singer then shows as a small
+/// chip in the label row under the search bar, which moves nothing.
+final singerAsChipProvider =
+    StateProvider.autoDispose.family<bool, String>((ref, query) => false);
 
 /// What sits under the search bar on Home: the Best match / Official only
 /// chips, a centred label between two thin lines, then the results as song
@@ -64,8 +78,21 @@ class SearchPanel extends ConsumerWidget {
       children: [
         // The filters live in the pop-up of the settings button above.
         const SizedBox(height: 2),
-        NoorLinedLabel(label),
-        const SizedBox(height: 6),
+        // A fixed height, so the singer chip appearing moves nothing.
+        SizedBox(
+          height: 26,
+          child: Stack(alignment: Alignment.center, children: [
+            NoorLinedLabel(label),
+            if (search.status == SearchStatus.loaded &&
+                ref.watch(singerAsChipProvider(search.query)))
+              Positioned(
+                  right: 14,
+                  top: 0,
+                  bottom: 0,
+                  child: _SingerChip(query: search.query)),
+          ]),
+        ),
+        const SizedBox(height: 4),
         Expanded(child: _body(context, ref, t, search, filter)),
       ],
     );
@@ -147,21 +174,127 @@ class SearchPanel extends ConsumerWidget {
             ),
           );
         }
-        return _Results(songs: visible, query: search.query);
+        return _Results(
+            key: ValueKey('results_${search.query}'),
+            songs: visible,
+            query: search.query);
     }
   }
 }
 
-class _Results extends ConsumerWidget {
-  const _Results({required this.songs, this.query = ''});
+/// The singer a late answer named, as a small chip ("Arijit Singh →").
+class _SingerChip extends ConsumerWidget {
+  const _SingerChip({required this.query});
+  final String query;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final a = ref.watch(singerForQueryProvider(query)).valueOrNull;
+    if (a == null) return const SizedBox.shrink();
+    final t = NoorTheme.of(context);
+    return Center(
+      child: GestureDetector(
+        key: const ValueKey('singer-chip'),
+        onTap: () => openSinger(context, artist: a),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 170),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          decoration: BoxDecoration(
+              color: t.bg,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: t.ac, width: 0.8)),
+          child: Text('${a.name} →',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  color: t.ac, fontSize: 12, fontWeight: FontWeight.w600)),
+        ),
+      ),
+    );
+  }
+}
+
+/// The songs, with the singer card on top when the search names a singer.
+///
+/// The songs wait up to [kSingerWait] for the singer answer, then both
+/// appear together. A later answer slides the card in only while the list
+/// is untouched; once the user has touched or scrolled it, the singer goes
+/// to a chip instead, so nothing moves under their finger.
+class _Results extends ConsumerStatefulWidget {
+  const _Results({super.key, required this.songs, this.query = ''});
   final List<Song> songs;
 
   /// What was searched: a clear singer's name puts their card on top.
   final String query;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_Results> createState() => _ResultsState();
+}
+
+class _ResultsState extends ConsumerState<_Results> {
+  bool _shown = false;
+  bool _touched = false;
+  ArtistRef? _card;
+  Timer? _wait;
+  ProviderSubscription<AsyncValue<ArtistRef?>>? _sub;
+
+  @override
+  void initState() {
+    super.initState();
+    if (sanitizeQuery(widget.query).length < 3) {
+      _shown = true;
+      return;
+    }
+    _sub = ref.listenManual(singerForQueryProvider(widget.query), (_, next) {
+      if (!next.isLoading) _answered(next.valueOrNull);
+    }, fireImmediately: true);
+    if (!_shown) _wait = Timer(kSingerWait, () => _show(null));
+  }
+
+  void _show(ArtistRef? a) {
+    _wait?.cancel();
+    if (!mounted || _shown) return;
+    setState(() {
+      _shown = true;
+      _card = a;
+    });
+  }
+
+  void _answered(ArtistRef? a) {
+    if (!_shown) {
+      // Still inside initState when the answer was already known.
+      if (_sub == null) {
+        _shown = true;
+        _card = a;
+      } else {
+        _show(a);
+      }
+      return;
+    }
+    if (a == null || _card != null || !mounted) return;
+    if (_touched) {
+      ref.read(singerAsChipProvider(widget.query).notifier).state = true;
+    } else {
+      setState(() => _card = a);
+    }
+  }
+
+  @override
+  void dispose() {
+    _wait?.cancel();
+    _sub?.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final songs = widget.songs;
     final ps = ref.watch(playerProvider);
+    if (!_shown) {
+      final t = NoorTheme.of(context);
+      return Center(
+          child: CircularProgressIndicator(color: t.ac, strokeWidth: 1.6));
+    }
 
     void play(Song s) {
       HapticFeedback.lightImpact();
@@ -172,14 +305,27 @@ class _Results extends ConsumerWidget {
           .playSong(s, queue: ref.read(playQueueProvider)(s));
     }
 
-    return ListView.builder(
+    void touched() => _touched = true;
+
+    final card = _card;
+    final list = ListView.builder(
       padding: EdgeInsets.only(
           bottom: 120 + MediaQuery.viewInsetsOf(context).bottom),
       physics: const BouncingScrollPhysics(),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       itemCount: songs.length + 1,
       itemBuilder: (context, i) {
-        if (i == 0) return SingerSearchCard(query: query);
+        if (i == 0) {
+          // Grows gently when a late answer comes before any touch.
+          return AnimatedSize(
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: card == null
+                ? const SizedBox(width: double.infinity)
+                : SingerSearchCard.of(card),
+          );
+        }
         final s = songs[i - 1];
         final targetId = ps.pendingSong?.videoId ?? ps.song?.videoId;
         final isCurrent = s.videoId == targetId;
@@ -207,6 +353,21 @@ class _Results extends ConsumerWidget {
               : play(s),
         );
       },
+    );
+    return Listener(
+      onPointerDown: (_) => touched(),
+      child: NotificationListener<ScrollStartNotification>(
+        onNotification: (_) {
+          touched();
+          return false;
+        },
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 220),
+          builder: (_, v, child) => Opacity(opacity: v, child: child),
+          child: list,
+        ),
+      ),
     );
   }
 }

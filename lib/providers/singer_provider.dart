@@ -40,8 +40,10 @@ final singerForQueryProvider =
   if (q.length < 3) return null;
   try {
     final list = await ref.read(ytMusicProvider).searchArtists(q);
-    if (list.isEmpty || !clearlyNames(q, list.first.name)) return null;
+    // Remembered either way (a clear "no singer" too), so searching it
+    // again shows the results at once. Errors are not remembered.
     ref.keepAlive();
+    if (list.isEmpty || !clearlyNames(q, list.first.name)) return null;
     return list.first;
   } catch (_) {
     return null; // no card is fine: the songs still show
