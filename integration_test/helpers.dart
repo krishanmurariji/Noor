@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -30,10 +32,12 @@ bool _surfaceReady = false;
 /// Saves a screenshot through the driver (build/emulator_shots/<name>.png).
 Future<void> shot(
     IntegrationTestWidgetsFlutterBinding b, WidgetTester t, String name) async {
-  if (!_surfaceReady) {
+  // Only Android needs its surface turned into an image first; iOS takes
+  // screenshots as is (and has no such call).
+  if (!_surfaceReady && Platform.isAndroid) {
     await b.convertFlutterSurfaceToImage();
-    _surfaceReady = true;
   }
+  _surfaceReady = true;
   await t.pump();
   await b.takeScreenshot(name);
 }

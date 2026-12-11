@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'dart:math' as math;
+import '../platform.dart';
 import '../providers/gesture_settings_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -75,7 +76,9 @@ List<HomeCategory> homeCategories({
     // Only once a singer has been saved.
     if (savedSingers.isNotEmpty)
       HomeCategory('singers', 'Saved Singers', const [], singers: savedSingers),
-    HomeCategory('music', 'My Music', onDevice),
+    // Songs saved on the phone: Android only (iOS keeps its music library
+    // closed to apps like this).
+    if (isAndroid) HomeCategory('music', 'My Music', onDevice),
     for (final p in playlists) HomeCategory(p.id, p.name, p.songs),
   ], (c) => c.id, order);
 }

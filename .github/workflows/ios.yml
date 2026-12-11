@@ -1,0 +1,133 @@
+name: iOS
+
+# The iPhone app, from the ios branch only (master is the Android app).
+#   simulator: the real app on an iPhone 16 Pro simulator — first run,
+#              search, tap a song, playback, and a room through Firebase.
+#   ipa:       an unsigned Noor.ipa as a pre-release "ios-<number>", to
+#              install with Sideloadly or AltStore (they sign it with your
+#              Apple ID). See docs/IOS.md.
+
+on:
+  push:
+    branches: [ios]
+  workflow_dispatch:
+
+permissions:
+  contents: write # publish the pre-release
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.47.9
+
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode on the runner
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X/Contents/Developer"
+          xcodebuild -version
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Start an iPhone 16 Pro simulator
+        id: sim
+        run: |
+          RT=$(xcrun simctl list runtimes -j | python3 -c "
+          import json, sys
+          r = [x for x in json.load(sys.stdin)['runtimes'] if x['platform'] == 'iOS' and x['isAvailable']]
+          r.sort(key=lambda x: [int(p) for p in x['version'].split('.')])
+          print(r[-1]['identifier'])")
+          echo "runtime: $RT"
+          UDID=$(xcrun simctl create "Noor iPhone 16 Pro" com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro "$RT")
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Run Noor on the simulator
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+          NOOR_FIREBASE_DB_URL: ${{ secrets.NOOR_FIREBASE_DB_URL }}
+          NOOR_FIREBASE_API_KEY: ${{ secrets.NOOR_FIREBASE_API_KEY }}
+        run: |
+          mkdir -p build/emulator_shots
+          flutter drive --driver=test_driver/integration_test.dart --target=integration_test/online_test.dart -d "$UDID" 2>&1 | tee build/online.log
+          flutter drive --driver=test_driver/integration_test.dart --target=integration_test/room_sync_test.dart -d "$UDID" --dart-define=NOOR_FIREBASE_DB_URL="$NOOR_FIREBASE_DB_URL" --dart-define=NOOR_FIREBASE_API_KEY="$NOOR_FIREBASE_API_KEY" 2>&1 | tee build/rooms.log
+          xcrun simctl io "$UDID" screenshot build/emulator_shots/zz_simulator.png || true
+          grep "NOOR-E2E" build/online.log build/rooms.log || true
+          # flutter drive can print "All tests passed." even when a test
+          # failed, so decide from the output.
+          ! grep -qE "Some tests failed|Test timed out|tests? failed" build/online.log build/rooms.log
+          grep -q "All tests passed" build/online.log && grep -q "All tests passed" build/rooms.log
+
+      - name: Keep screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-results
+          path: |
+            build/emulator_shots/
+            build/*.log
+          retention-days: 14
+
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode on the runner
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$X/Contents/Developer"
+          xcodebuild -version
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Build Noor.ipa (unsigned)
+        env:
+          NOOR_FIREBASE_DB_URL: ${{ secrets.NOOR_FIREBASE_DB_URL }}
+          NOOR_FIREBASE_API_KEY: ${{ secrets.NOOR_FIREBASE_API_KEY }}
+        run: |
+          flutter build ios --release --no-codesign \
+            --build-number=${{ github.run_number }} \
+            --dart-define=NOOR_VERSION="ios-${{ github.run_number }}" \
+            --dart-define=NOOR_BUILD="${{ github.run_number }}" \
+            --dart-define=NOOR_COMMIT="${GITHUB_SHA::7}" \
+            --dart-define=NOOR_FIREBASE_DB_URL="${NOOR_FIREBASE_DB_URL}" \
+            --dart-define=NOOR_FIREBASE_API_KEY="${NOOR_FIREBASE_API_KEY}"
+          mkdir -p build/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
+          (cd build/ipa && zip -qr ../Noor.ipa Payload)
+          shasum -a 256 build/Noor.ipa | tee build/Noor.ipa.sha256
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" -c "Print :CFBundleDisplayName" -c "Print :MinimumOSVersion" build/ios/iphoneos/Runner.app/Info.plist
+          ls -la build/Noor.ipa
+
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="ios-${{ github.run_number }}"
+          gh release create "$TAG" build/Noor.ipa build/Noor.ipa.sha256 \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Noor for iPhone · build ${{ github.run_number }}" \
+            --notes "Unsigned iPhone app from the ios branch (${GITHUB_SHA::7}). Install with Sideloadly or AltStore using your Apple ID; see docs/IOS.md."

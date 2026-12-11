@@ -2,14 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+import '../platform.dart';
+
 /// Completes once Noor's Android side answers on its channels.
 ///
 /// With background audio, Flutter starts before the Android activity has
 /// registered its channels. Listening to an event channel that early fails
 /// quietly (reported, not retried), so Noor never heard earbuds connect.
 /// Everything that listens at start-up waits for this first. Gives up
-/// (returns false) after [patience].
+/// (returns false) after [patience]. Only Android has these channels, so
+/// elsewhere (iOS) the answer is an immediate false, not minutes of waiting.
 Future<bool> nativeReady({Duration patience = const Duration(minutes: 2)}) {
+  if (!isAndroid) return Future.value(false);
   return _ready ??= _probe(patience);
 }
 
