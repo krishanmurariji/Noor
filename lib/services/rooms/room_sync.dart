@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../models/song.dart';
 import 'room.dart';
 
@@ -126,6 +128,14 @@ const kRoomSettleMs = 1500;
 const kRoomStuckMs = 250;
 const kRoomStuckForMs = 3000;
 
+/// On a player whose speed can't be changed (iOS's, in practice: the speed
+/// is accepted but the song plays on at 1×), small gaps are closed with a
+/// precise jump instead: one when it's this far off for
+/// [kRoomNoNudgeForMs], and at most one every [kRoomNoNudgeEveryMs].
+const kRoomNoNudgeMs = 45;
+const kRoomNoNudgeForMs = 2000;
+const kRoomNoNudgeEveryMs = 6000;
+
 /// What a listener's player should do to match the star's [play].
 ///
 /// [last] is the star's song and play/pause as last applied here: a
@@ -144,6 +154,7 @@ FollowStep followStep({
   double mySpeed = 1.0,
   int leadMs = 0,
   bool force = false,
+  bool canNudge = true,
 }) {
   final song = play.song;
   final changed = last == null ||
@@ -189,6 +200,13 @@ FollowStep followStep({
   if (drift.abs() > kRoomSeekMs) {
     return FollowStep(FollowKind.seek, at: aim, driftMs: drift);
   }
+  // A player that ignores its speed: keep it at 1× (the follower jumps
+  // instead, see [RoomFollower.speedWorks]).
+  if (!canNudge) {
+    return mySpeed != 1.0
+        ? FollowStep(FollowKind.speed, speed: 1.0, driftMs: drift)
+        : FollowStep(FollowKind.none, driftMs: drift);
+  }
   // Small gaps close smoothly: ahead → a little slower, behind → faster,
   // in proportion (a 300 ms gap closes in about 5 s, at most 6 % off).
   double want;
@@ -209,7 +227,8 @@ FollowStep followStep({
 /// A listener's side: run [tick] twice a second with the star's latest
 /// [RoomPlay]; it drives the [player] to match.
 class RoomFollower {
-  RoomFollower(this.player, {this.log});
+  RoomFollower(this.player, {this.log, bool? speedWorks})
+      : speedWorks = speedWorks ?? defaultTargetPlatform != TargetPlatform.iOS;
 
   final FollowPlayer player;
   final void Function(String line)? log;
@@ -221,6 +240,20 @@ class RoomFollower {
 
   /// Seeks so far (the simulator checks they stay rare).
   int seeks = 0;
+
+  /// Whether this phone's player really changes speed. iOS's doesn't (in a
+  /// room on an iPhone the gap stayed put at 1.05× for 12 s, and each
+  /// change set the song back ~200 ms), so there small gaps are closed by
+  /// precise jumps from the start. Elsewhere it's found out by watching: if
+  /// nudges twice leave the gap where it was, jumps from then on.
+  bool speedWorks;
+  int? _nudgeFrom;
+  int _nudgeDrift0 = 0;
+  double _nudgeExpect = 0;
+  int? _lastTickMs;
+  int? _smallOffSince;
+  int _speedStrikes = 0;
+  int _lastCorrection = -1 << 40;
 
   ({String id, bool playing})? _last;
   int? _settleUntil;
@@ -262,6 +295,44 @@ class RoomFollower {
 
   int? _offSince;
 
+  /// While nudging, adds up how far the speed should have moved the song;
+  /// after 4 s, if it moved less than a third of that, the speed is being
+  /// ignored.
+  void _watchSpeed(int? off, int nowMs, bool settling) {
+    final last = _lastTickMs;
+    _lastTickMs = nowMs;
+    if (!speedWorks ||
+        speed == 1.0 ||
+        off == null ||
+        settling ||
+        player.loading ||
+        !player.playing) {
+      _nudgeFrom = null;
+      return;
+    }
+    if (_nudgeFrom == null || last == null) {
+      _nudgeFrom = nowMs;
+      _nudgeDrift0 = off;
+      _nudgeExpect = 0;
+      return;
+    }
+    _nudgeExpect += (speed - 1.0) * (nowMs - last);
+    if (nowMs - _nudgeFrom! < 4000 || _nudgeExpect.abs() < 80) return;
+    final moved = (off - _nudgeDrift0) * _nudgeExpect.sign;
+    // Two windows in a row, so one unlucky stretch of a slow network can't
+    // turn smooth nudging off for good.
+    _speedStrikes = moved < _nudgeExpect.abs() / 3 ? _speedStrikes + 1 : 0;
+    if (_speedStrikes >= 2) {
+      speedWorks = false;
+      log?.call('[R] sync: this player ignores its speed (moved ${moved}ms of '
+          '${_nudgeExpect.round().abs()}ms); jumping into place instead');
+      _setSpeed(1.0);
+      _force = true;
+      _lastCorrection = nowMs;
+    }
+    _nudgeFrom = null;
+  }
+
   void tick(RoomPlay? play,
       {required int serverNow, required int nowMs, int? clockRtt}) {
     if (play == null) return;
@@ -283,6 +354,7 @@ class RoomFollower {
       leadMs: leadMs,
       last: _last,
       force: _force && !player.loading,
+      canNudge: speedWorks,
     );
     if (_force && !player.loading && player.songId == play.song?.videoId) {
       _force = false;
@@ -290,7 +362,10 @@ class RoomFollower {
     }
     driftMs = step.driftMs;
     final off = step.driftMs;
-    if (off != null && off.abs() > kRoomStuckMs && !player.loading && !settling) {
+    if (off != null &&
+        off.abs() > kRoomStuckMs &&
+        !player.loading &&
+        !settling) {
       _offSince ??= nowMs;
       if (nowMs - _offSince! >= kRoomStuckForMs && !_force) {
         _force = true;
@@ -299,6 +374,27 @@ class RoomFollower {
       }
     } else {
       _offSince = null;
+    }
+    _watchSpeed(off, nowMs, settling);
+    // Without speed: a small gap that stays is closed with one jump.
+    if (!speedWorks &&
+        off != null &&
+        off.abs() > kRoomNoNudgeMs &&
+        play.playing &&
+        player.playing &&
+        !player.loading &&
+        !settling) {
+      _smallOffSince ??= nowMs;
+      if (nowMs - _smallOffSince! >= kRoomNoNudgeForMs &&
+          nowMs - _lastCorrection >= kRoomNoNudgeEveryMs &&
+          !_force) {
+        _force = true;
+        _smallOffSince = null;
+        _lastCorrection = nowMs;
+        log?.call('[R] sync: ${off}ms off, one jump into place');
+      }
+    } else {
+      _smallOffSince = null;
     }
     // Just settled after a seek: how far off it landed teaches the lead.
     if (_settleUntil != null && !settling && !player.loading) {

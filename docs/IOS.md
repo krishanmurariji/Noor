@@ -41,7 +41,8 @@ can be extended to sign it and send it to TestFlight.
 
 | Feature | iPhone |
 |---|---|
-| Search, play, queue, gestures, rooms, themes | Same as Android |
+| Search, play, queue, gestures, themes | Same as Android |
+| Listening rooms | Same as Android. iOS's player can't change speed, so a listener keeps in step with small, precise jumps instead of speeding up or slowing down |
 | Background playback and lock-screen controls | Yes |
 | Equalizer | No (iOS gives apps no system equalizer) |
 | My Music (songs saved on the phone) | No (iOS keeps its music library closed to apps like Noor) |

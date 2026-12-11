@@ -24,8 +24,13 @@ class _World {
 
 /// A phone's player: the true place in the song, plus what it reports.
 class _Player implements FollowPlayer {
-  _Player(this.w, this.rng, {required this.seekMs, required this.loadMs});
+  _Player(this.w, this.rng,
+      {required this.seekMs, required this.loadMs, this.speedWorks = true});
   final _World w;
+
+  /// false: like iOS's player in a room, which takes a new speed, plays on
+  /// at 1× all the same, and slips back ~200 ms each time it's changed.
+  final bool speedWorks;
   final Random rng;
   final int seekMs;
   final int loadMs;
@@ -36,6 +41,7 @@ class _Player implements FollowPlayer {
   bool isPlaying = false;
   double rate = 1;
   int frozenUntil = 0; // seeking or stalled: no sound moves
+  int speedChanges = 0;
   int loadedAt = -1;
 
   void advance(int dt) {
@@ -78,7 +84,13 @@ class _Player implements FollowPlayer {
   @override
   void setSpeed(double speed) {
     expect(speed, inInclusiveRange(1 - kRoomMaxNudge, 1 + kRoomMaxNudge));
-    rate = speed;
+    if (speedWorks) {
+      rate = speed;
+    } else if (speed != rate) {
+      speedChanges++;
+      if (isPlaying) pos -= 150 + rng.nextInt(100);
+      rate = 1;
+    }
   }
 
   void stall(int ms) => frozenUntil = w.t + ms;
@@ -132,6 +144,9 @@ _Result simulate(int seed,
     _Net? listenerDown,
     int seconds = 160,
     bool script = true,
+    bool speedWorks = true,
+    bool? followerSpeed,
+    void Function(RoomFollower f)? done,
     List<(int, int)> outages = const []}) {
   final rng = Random(seed);
   final w = _World();
@@ -141,10 +156,12 @@ _Result simulate(int seed,
       _Clock(w, rng.nextInt(240000) - 120000, rng.nextDouble() * 100 - 50);
   final star = _Player(w, rng, seekMs: 80 + rng.nextInt(300), loadMs: 600);
   final lis = _Player(w, rng,
-      seekMs: 60 + rng.nextInt(540), loadMs: 400 + rng.nextInt(2000));
+      seekMs: 60 + rng.nextInt(540),
+      loadMs: 400 + rng.nextInt(2000),
+      speedWorks: speedWorks);
   final starSync = ClockSync(), lisSync = ClockSync();
   final publisher = RoomPublisher();
-  final follower = RoomFollower(lis);
+  final follower = RoomFollower(lis, speedWorks: followerSpeed ?? true);
   final lUp = listenerUp ?? up, lDown = listenerDown ?? down;
 
   void readClock(ClockSync sync, _Clock clock, _Net u, _Net d) {
@@ -250,6 +267,7 @@ _Result simulate(int seed,
     }
   }
   r.seeks = follower.seeks;
+  done?.call(follower);
   return r;
 }
 
@@ -328,14 +346,15 @@ void main() {
       }
     });
 
-    test('a shaky connection (a 2 s drop-out every 20 s): still together',
-        () {
+    test('a shaky connection (a 2 s drop-out every 20 s): still together', () {
       for (var seed = 400; seed < 420; seed++) {
         final rng = Random(seed);
         final r = simulate(seed,
             up: _Net(rng, 15, 60),
             down: _Net(rng, 15, 60),
-            outages: [for (var t = 20000; t < 160000; t += 20000) (t, t + 2000)]);
+            outages: [
+              for (var t = 20000; t < 160000; t += 20000) (t, t + 2000)
+            ]);
         expect(r.pct(.95), lessThan(60), reason: 'seed $seed: ${r.describe()}');
       }
     });
@@ -382,5 +401,55 @@ void main() {
       }
     });
 
+    test("an iPhone (its player ignores speed): kept together by jumps", () {
+      final all = _Result();
+      for (var seed = 800; seed < 840; seed++) {
+        final rng = Random(seed * 7 + 1);
+        var learned = false;
+        final r = simulate(seed,
+            up: _Net(rng, 15, 60),
+            down: _Net(rng, 15, 60),
+            speedWorks: false,
+            followerSpeed: false,
+            done: (f) => learned = !f.speedWorks);
+        all.gaps.addAll(r.gaps);
+        expect(learned, isTrue, reason: 'seed $seed: stays in jump mode');
+        expect(r.pct(.95), lessThan(220),
+            reason: 'seed $seed: ${r.describe()}');
+        // A jump is a small audible skip: a handful per disturbance at most.
+        expect(r.seeks, lessThanOrEqualTo(r.events * 7 + 6),
+            reason: 'seed $seed: ${r.describe()}');
+      }
+      // ignore: avoid_print
+      print('iPhone: ${all.describe()}');
+      expect(all.pct(.5), lessThan(30));
+      expect(all.pct(.95), lessThan(120));
+    });
+
+    test('a player that ignores speed is found out, and jumps take over', () {
+      for (var seed = 850; seed < 880; seed++) {
+        final rng = Random(seed * 7 + 1);
+        var learned = false;
+        final r = simulate(seed,
+            up: _Net(rng, 15, 60),
+            down: _Net(rng, 15, 60),
+            speedWorks: false,
+            done: (f) => learned = !f.speedWorks);
+        expect(learned, isTrue, reason: 'seed $seed: ${r.describe()}');
+      }
+    });
+
+    test('a player whose speed works is never mistaken for one that does not',
+        () {
+      for (var seed = 900; seed < 960; seed++) {
+        final rng = Random(seed * 7 + 1);
+        var works = false;
+        simulate(seed,
+            up: _Net(rng, 40, 250, spikes: .05),
+            down: _Net(rng, 40, 250, spikes: .05),
+            done: (f) => works = f.speedWorks);
+        expect(works, isTrue, reason: 'seed $seed');
+      }
+    });
   });
 }
