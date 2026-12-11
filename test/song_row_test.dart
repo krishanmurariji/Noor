@@ -230,6 +230,35 @@ void main() {
         ['Beta', 'Alpha']);
   });
 
+  testWidgets(
+      'delete takes every upload of the song (another video of it liked and '
+      'in a playlist); Undo brings back what was there', (t) async {
+    final b = song('b', 'Beta');
+    final lyric = Song(
+        videoId: 'alyricxxxxx',
+        title: 'Alpha (Lyric Video)',
+        artist: 'A',
+        thumbnailUrl: '');
+    final c = await open(t, {
+      'nebula_history': jsonEncode([a.toMap(), b.toMap()]),
+      'nebula_liked': jsonEncode([b.toMap(), lyric.toMap()]),
+      ...playlists(2, songsInFirst: [lyric, b]),
+    });
+    await swipeOpen(t);
+    await t.tap(find.bySemanticsLabel('Delete everywhere'));
+    await settle(t, 6);
+    expect(c.read(historyProvider).map((s) => s.title), ['Beta']);
+    expect(c.read(likedProvider).map((s) => s.title), ['Beta']);
+    expect(c.read(playlistProvider)[0].songs.map((s) => s.title), ['Beta']);
+    await t.tap(find.text('Undo'));
+    await settle(t, 3);
+    expect(c.read(historyProvider).map((s) => s.title), ['Alpha', 'Beta']);
+    expect(c.read(likedProvider).map((s) => s.title),
+        ['Beta', 'Alpha (Lyric Video)']);
+    expect(c.read(playlistProvider)[0].songs.map((s) => s.title),
+        ['Alpha (Lyric Video)', 'Beta']);
+  });
+
   testWidgets('deleting the playing song stops it and clears the bottom card',
       (t) async {
     final p =

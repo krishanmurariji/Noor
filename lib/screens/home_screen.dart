@@ -416,8 +416,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       onAction: removed == null
           ? null
           : () async {
-              await ref.read(playlistProvider.notifier).restore(removed, at);
+              final back = await ref
+                  .read(playlistProvider.notifier)
+                  .restore(removed, at);
               if (!mounted) return;
+              if (!back) {
+                NoorToast.show(context,
+                    'You can have up to $kMaxPlaylists playlists. Delete one to bring this back.');
+                return;
+              }
               setState(() => _arrangeOrder = orderBefore);
               ref.read(homeOrderProvider.notifier).set(orderBefore);
             },

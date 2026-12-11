@@ -284,7 +284,8 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
   }
 
   bool _isAnywhere(String id) {
-    bool has(List<Song> l) => l.any((s) => s.videoId == id);
+    final song = widget.song;
+    bool has(List<Song> l) => l.any((s) => s.isSameSongAs(song));
     return has(ref.watch(historyProvider)) ||
         has(ref.watch(likedSongsProvider)) ||
         ref.watch(playlistProvider).any((p) => has(p.songs)) ||
@@ -292,43 +293,66 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
   }
 
   /// Deletes the song from everywhere at once: My History, My Favorites,
-  /// its playlist and the queue. Undo puts it all back.
+  /// its playlist and the queue, whichever upload of it is there. Undo puts
+  /// back exactly what was taken.
   Future<void> _deleteEverywhere() async {
     HapticFeedback.mediumImpact();
     final song = widget.song;
-    final id = song.videoId;
-    final history = ref.read(historyProvider);
-    final liked = ref.read(likedSongsProvider);
-    final inHistory = history.indexWhere((s) => s.videoId == id);
-    final inLiked = liked.indexWhere((s) => s.videoId == id);
-    final q = ref.read(userQueueProvider);
-    if (q != null && q.has(song)) {
-      ref.read(userQueueProvider.notifier).state =
-          q.without(id).list.isEmpty ? null : q.without(id);
+    bool same(Song s) => s.isSameSongAs(song);
+    List<(int, Song)> found(List<Song> l) => [
+          for (var i = 0; i < l.length; i++)
+            if (same(l[i])) (i, l[i])
+        ];
+    final inHistory = found(ref.read(historyProvider));
+    final inLiked = found(ref.read(likedSongsProvider));
+    final inLists = {
+      for (final p in ref.read(playlistProvider))
+        for (final s in p.songs)
+          if (same(s)) s.videoId: s
+    };
+    var q = ref.read(userQueueProvider);
+    if (q != null) {
+      for (final s in [...q.list]) {
+        if (same(s)) q = q!.without(s.videoId);
+      }
+      ref.read(userQueueProvider.notifier).state = q!.list.isEmpty ? null : q;
     }
     // Deleting the song that is playing (or waiting in the bottom card after
     // a restart) stops it and clears the bottom card.
-    if (ref.read(playerProvider).displaySong?.videoId == id) {
+    final playing = ref.read(playerProvider).displaySong;
+    if (playing != null && same(playing)) {
       await ref.read(playerProvider.notifier).stopAndClear();
     }
     final last = ref.read(lastPlayedProvider.notifier);
     await last.loaded;
     if (!mounted) return;
-    if (ref.read(lastPlayedProvider)?.videoId == id) await last.clear();
+    final lastSong = ref.read(lastPlayedProvider);
+    if (lastSong != null && same(lastSong)) await last.clear();
     if (!mounted) return;
     final histories = ref.read(historyProvider.notifier);
     final likes = ref.read(likedProvider.notifier);
     final playlists = ref.read(playlistProvider.notifier);
-    await histories.remove(id);
-    await likes.remove(id);
-    final inPlaylists = await playlists.removeEverywhere(id);
+    for (final (_, s) in inHistory) {
+      await histories.remove(s.videoId);
+    }
+    for (final (_, s) in inLiked) {
+      await likes.remove(s.videoId);
+    }
+    final wasIn = <(Song, Map<String, int>)>[
+      for (final s in inLists.values)
+        (s, await playlists.removeEverywhere(s.videoId))
+    ];
     if (!mounted) return;
     NoorToast.show(context, '"${song.title}" deleted', action: 'Undo',
         onAction: () async {
-      if (inHistory >= 0) await histories.restore(song, inHistory);
-      if (inLiked >= 0) await likes.restore(song, inLiked);
-      if (inPlaylists.isNotEmpty) {
-        await playlists.restoreSong(song, inPlaylists);
+      for (final (i, s) in inHistory) {
+        await histories.restore(s, i);
+      }
+      for (final (i, s) in inLiked) {
+        await likes.restore(s, i);
+      }
+      for (final (s, was) in wasIn) {
+        if (was.isNotEmpty) await playlists.restoreSong(s, was);
       }
     });
     _close();

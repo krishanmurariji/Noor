@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/song.dart';
+import '../services/rooms/room.dart' show cleanText;
 import 'local_music_provider.dart';
 
 /// Decodes a saved JSON list defensively: a corrupt file yields an empty list
@@ -245,21 +246,25 @@ class PlaylistNotifier extends StateNotifier<List<Playlist>> {
 
   bool get isFull => state.length >= kMaxPlaylists;
 
-  /// True when a playlist already has this name (ignoring case and spaces).
+  /// A name as it is kept: trimmed, at most 60 characters.
+  /// Invisible control and direction characters are taken out, and a long
+  /// name is cut between letters (never inside an emoji).
+  static String keptName(String name) {
+    final t = cleanText(name, 60);
+    return t.isEmpty ? 'New Playlist' : t;
+  }
+
+  /// True when a playlist already has this name, as it would be kept
+  /// (ignoring case and spaces at the ends).
   bool nameTaken(String name) {
-    final n = name.trim().toLowerCase();
+    final n = keptName(name).toLowerCase();
     return state.any((p) => p.name.trim().toLowerCase() == n);
   }
 
   Future<Playlist> create(String name) async {
     if (isFull) throw const PlaylistLimitException();
     final pl = Playlist(
-        id: '${DateTime.now().microsecondsSinceEpoch}',
-        name: name.trim().isEmpty
-            ? 'New Playlist'
-            : (name.trim().length > 60
-                ? name.trim().substring(0, 60)
-                : name.trim()));
+        id: '${DateTime.now().microsecondsSinceEpoch}', name: keptName(name));
     state = [...state, pl];
     await _save();
     return pl;
@@ -270,12 +275,24 @@ class PlaylistNotifier extends StateNotifier<List<Playlist>> {
     await _save();
   }
 
-  /// Puts a deleted playlist back where it was (Undo).
-  Future<void> restore(Playlist playlist, int index) async {
-    if (state.any((p) => p.id == playlist.id)) return;
-    final list = [...state]..insert(index.clamp(0, state.length), playlist);
-    state = list;
+  /// Puts a deleted playlist back where it was (Undo). The library's rules
+  /// hold as they are now: not past [kMaxPlaylists] (false: not put back),
+  /// a name taken meanwhile gets a number, and songs that went into
+  /// another playlist meanwhile stay there.
+  Future<bool> restore(Playlist playlist, int index) async {
+    if (state.any((p) => p.id == playlist.id)) return true;
+    if (isFull) return false;
+    var name = playlist.name;
+    for (var n = 2; nameTaken(name); n++) {
+      name = keptName('${cleanText(playlist.name, 54)} ($n)');
+    }
+    final songs = playlist.songs
+        .where((x) => !state.any((p) => p.songs.any((y) => y.isSameSongAs(x))))
+        .toList();
+    final back = Playlist(id: playlist.id, name: name, songs: songs);
+    state = [...state]..insert(index.clamp(0, state.length), back);
     await _save();
+    return true;
   }
 
   /// Adds [song] to a playlist. A song lives in at most one playlist, so it
@@ -314,8 +331,10 @@ class PlaylistNotifier extends StateNotifier<List<Playlist>> {
     return was;
   }
 
-  /// Puts [song] back into the playlists it was taken out of (Undo).
+  /// Puts [song] back into the playlists it was taken out of (Undo), unless
+  /// it has gone into a playlist meanwhile (a song lives in one playlist).
   Future<void> restoreSong(Song song, Map<String, int> was) async {
+    if (state.any((p) => p.songs.any((s) => s.isSameSongAs(song)))) return;
     state = state.map((p) {
       final i = was[p.id];
       if (i == null || p.songs.any((s) => s.isSameSongAs(song))) return p;
@@ -374,9 +393,7 @@ class HistoryNotifier extends StateNotifier<List<Song>> {
     final loaded = decodeList<Song>(raw, _parseSong,
         onCorrupt: (_) => _backupCorrupt(p, _kHistory, raw));
     if (!mounted) return;
-    state = [...state, ...loaded.where((s) => !state.contains(s))]
-        .take(30)
-        .toList();
+    state = dedupeSongs([...state, ...loaded]).take(30).toList();
   }
 
   /// Moves a song within My History (Up next: hold and drag).
@@ -391,10 +408,10 @@ class HistoryNotifier extends StateNotifier<List<Song>> {
         _kHistory, json.encode(state.map((s) => s.toMap()).toList()));
   }
 
+  /// [song] first; any earlier play of it (this upload or another) goes.
   Future<void> add(Song song) async {
-    state = [song, ...state.where((s) => s.videoId != song.videoId)]
-        .take(30)
-        .toList();
+    state =
+        [song, ...state.where((s) => !s.isSameSongAs(song))].take(30).toList();
     await _save();
   }
 
@@ -412,7 +429,7 @@ class HistoryNotifier extends StateNotifier<List<Song>> {
 
   /// Puts a removed song back where it was (Undo).
   Future<void> restore(Song song, int index) async {
-    if (state.any((s) => s.videoId == song.videoId)) return;
+    if (state.any((s) => s.isSameSongAs(song))) return;
     state = ([...state]..insert(index.clamp(0, state.length), song))
         .take(30)
         .toList();

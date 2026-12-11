@@ -44,9 +44,10 @@ class RoomNameNotifier extends StateNotifier<String> {
   static const _k = 'room_my_name';
 
   Future<void> set(String name) async {
-    final n = name.trim();
+    // As the room keeps it: no invisible characters, cut between letters.
+    final n = cleanRoomName(name);
     if (n.isEmpty) return;
-    state = n.length > kRoomNameMax ? n.substring(0, kRoomNameMax).trim() : n;
+    state = n;
     try {
       (await SharedPreferences.getInstance()).setString(_k, state);
     } catch (_) {}
