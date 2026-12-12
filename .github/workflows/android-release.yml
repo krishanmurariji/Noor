@@ -122,7 +122,7 @@ jobs:
           path: |
             noor.apk
             noor.apk.sha256
-          retention-days: 14
+          retention-days: 3 # the release keeps the APK
 
       # ── Publish ────────────────────────────────────────────────────────────
       - name: Publish versioned release (tags)
