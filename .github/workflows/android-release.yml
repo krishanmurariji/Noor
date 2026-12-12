@@ -170,3 +170,15 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Noor build #${{ steps.ver.outputs.number }} (${SHORT})" \
             --notes-file notes.md
+
+      # ── Tidy up ────────────────────────────────────────────────────────────
+      # Only on master, after a release went out: keep the newest 10 builds,
+      # the newest 3 stable ones (the app's updater needs one) and the newest
+      # 3 Windows releases; delete the rest. See tool/ci/prune_releases.sh.
+      - name: Delete old releases
+        if: github.ref == 'refs/heads/master'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: bash tool/ci/prune_releases.sh
