@@ -27,7 +27,35 @@ REPO, SHOTS, ART, OUT = sys.argv[1:5]
 FR = os.path.join(OUT, "frames")
 os.makedirs(FR, exist_ok=True)
 
-W, H, FPS = 1080, 1920, 30
+FPS = 30
+# LAYOUT picks the frame shape, so a website can serve one per screen:
+#   portrait 1080x1920 (9:16, phones), tall 1080x1350 (4:5, tablets in
+#   portrait), square 1080x1080 (1:1), landscape 1920x1080 (16:9, desktop).
+LAYOUTS = {
+    "portrait": dict(size=(1080, 1920), ts=1.0, tx=0.5, tw=970, chip=110, title=178, sub=312,
+                     pcx=0.5, pcy=1160, ps=1.0,
+                     f_tx=0.5, f_logo=230, f_name=300, f_tag=500, f_bottom=1830,
+                     f_pcx=0.5, f_pcy=1240, f_ps=1.0, f_spread=300),
+    "tall": dict(size=(1080, 1350), ts=0.88, tx=0.5, tw=980, chip=50, title=100, sub=214,
+                 pcx=0.5, pcy=800, ps=0.76,
+                 f_tx=0.5, f_logo=120, f_name=170, f_tag=330, f_bottom=1265,
+                 f_pcx=0.5, f_pcy=830, f_ps=0.74, f_spread=250),
+    "square": dict(size=(1080, 1080), ts=0.78, tx=0.5, tw=990, chip=34, title=74, sub=170,
+                   pcx=0.5, pcy=650, ps=0.62,
+                   f_tx=0.5, f_logo=88, f_name=128, f_tag=262, f_bottom=1000,
+                   f_pcx=0.5, f_pcy=650, f_ps=0.58, f_spread=225),
+    "landscape": dict(size=(1920, 1080), ts=1.05, tx=0.31, tw=960, chip=330, title=400, sub=545,
+                      pcx=0.70, pcy=550, ps=0.69,
+                      f_tx=0.30, f_logo=290, f_name=360, f_tag=575, f_bottom=700,
+                      f_pcx=0.70, f_pcy=575, f_ps=0.80, f_spread=290),
+}
+LAY = LAYOUTS[os.environ.get("LAYOUT", "portrait")]
+W, H = LAY["size"]
+TS = LAY["ts"]
+TX = W * LAY["tx"]          # centre of the words column
+TW = LAY["tw"]              # its width
+PCX, PCY, PS = W * LAY["pcx"], LAY["pcy"], LAY["ps"]
+GRAIN = float(os.environ.get("GRAIN", "5.0"))
 BEAT = 0.9375  # 64 bpm, four beats to a bar
 IVORY = (253, 249, 243)
 COPPER = (142, 74, 39)
@@ -415,7 +443,7 @@ def post(img, t):
         d = np.sqrt(((x - W / 2) / (W * 0.75)) ** 2 + ((y - H / 2) / (H * 0.75)) ** 2)
         return (1 - np.clip(d - 0.55, 0, 1) * 0.55)[..., None].astype(np.float32)
     v = cached("vig", vig)
-    grains = cached("grain", lambda: [np.random.default_rng(i).normal(0, 5.0, (H, W, 1)).astype(np.float32)
+    grains = cached("grain", lambda: [np.random.default_rng(i).normal(0, GRAIN, (H, W, 1)).astype(np.float32)
                                       for i in range(6)])
     a = np.asarray(img.convert("RGB"), np.float32)
     a = a * v + grains[int(t * FPS) % 6]
@@ -445,17 +473,19 @@ def paste_alpha(c, im, x, y, a):
     _paste_clip(c, im, int(x), int(y))
 
 
-def kinetic_title(c, title, t, out_t, y, color, size=92):
+def kinetic_title(c, title, t, out_t, y, color, size=None, cx=None, maxw=None):
     """Words rise in one after another; at the end they lift away."""
+    size = size or int(92 * TS)
+    cx = TX if cx is None else cx
+    maxw = maxw or TW
     f = font(SCRIPT, size)
     words = title.split(" ")
     ims = [text_img(w, f, color) for w in words]
     space = f.size * 0.28
     total = sum(i.width - 20 for i in ims) + space * (len(ims) - 1)
-    while total > W - 110 and size > 56:
-        size -= 4
-        return kinetic_title(c, title, t, out_t, y, color, size)
-    x = (W - total) / 2
+    if total > maxw and size > 48:
+        return kinetic_title(c, title, t, out_t, y, color, size - 4, cx, maxw)
+    x = cx - total / 2
     for k, im in enumerate(ims):
         p = ease_back((t - 0.12 * k) / 0.55, 1.2)
         q = ease(out_t / 0.35) if out_t > 0 else 0
@@ -465,10 +495,15 @@ def kinetic_title(c, title, t, out_t, y, color, size=92):
         x += im.width - 20 + space
 
 
-def line(c, txt, t, out_t, y, f, color, delay=0.45, tracking=0):
+def line(c, txt, t, out_t, y, f, color, delay=0.45, tracking=0, cx=None, maxw=None):
     a = clamp((t - delay) / 0.5) * (1 - ease(out_t / 0.3))
     if a <= 0:
         return
+    cx = W / 2 if cx is None else cx
+    maxw = maxw or W - 80
+    d0 = ImageDraw.Draw(Image.new("L", (1, 1)))
+    while f.size > 18 and d0.textlength(txt, font=f) + tracking * len(txt) > maxw:
+        f = font(f.path, f.size - 2)
     if tracking:
         txt2 = txt
         im = text_img(txt2, f, color)
@@ -485,29 +520,29 @@ def line(c, txt, t, out_t, y, f, color, delay=0.45, tracking=0):
     else:
         im = text_img(txt, f, color)
     dy = (1 - ease((t - delay) / 0.5)) * 24
-    paste_alpha(c, im, (W - im.width) / 2, y + dy, a)
+    paste_alpha(c, im, cx - im.width / 2, y + dy, a)
 
 
 def chip(c, txt, t, out_t, y, color):
     a = clamp(t / 0.4) * (1 - ease(out_t / 0.3))
     if a <= 0:
         return
-    f = font(SANS_M, 24)
+    f = font(SANS_M, int(24 * TS))
     d0 = ImageDraw.Draw(Image.new("L", (1, 1)))
     tr = 5
     ws = [d0.textlength(ch, font=f) for ch in txt]
     tw = sum(ws) + tr * (len(txt) - 1)
-    w, h = int(tw + 52), 50
+    w, h = int(tw + 52 * TS), int(50 * TS)
     im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     d.rounded_rectangle((1, 1, w - 2, h - 2), h // 2, outline=color + (200,), width=2)
-    x = 26
+    x = 26 * TS
     for ch, w_ in zip(txt, ws):
-        d.text((x, 12), ch, font=f, fill=color + (255,))
+        d.text((x, 12 * TS), ch, font=f, fill=color + (255,))
         x += w_ + tr
     s = 0.8 + 0.2 * ease_back(t / 0.5)
     im = im.resize((max(1, int(w * s)), max(1, int(h * s))), Image.LANCZOS)
-    paste_alpha(c, im, (W - im.width) / 2, y + (h - im.height) / 2, a)
+    paste_alpha(c, im, TX - im.width / 2, y + (h - im.height) / 2, a)
 
 
 # ── Sequences and touches ─────────────────────────────────────────────────
@@ -616,21 +651,21 @@ def S(beats, chip_, title, sub, screen, motion, dark=0.0, dark_ui=False):
 
 def m_rise(t):  # rises from below, tilted, then sways
     p = ease(t / 1.1)
-    return dict(cy=1150 + (1 - p) * 700, yaw=lerp(-24, 0, p) + sway(t, 5), pitch=lerp(28, 4, p),
+    return dict(cy=PCY - 10 + (1 - p) * H * 0.38, yaw=lerp(-24, 0, p) + sway(t, 5), pitch=lerp(28, 4, p),
                 roll=lerp(-8, 0, p), s=lerp(0.86, 0.94, p))
 
 
 def m_float(yaw0=10, yaw1=-6, s0=0.92, s1=0.96):
     def f(t, dur):
         p = ease_io(t / dur)
-        return dict(cy=1160 + math.sin(t * 1.3) * 10, yaw=lerp(yaw0, yaw1, p), pitch=4 + sway(t, 2, 0.8),
+        return dict(cy=PCY + math.sin(t * 1.3) * 10 * PS, yaw=lerp(yaw0, yaw1, p), pitch=4 + sway(t, 2, 0.8),
                     roll=sway(t, 1.2, 0.6), s=lerp(s0, s1, p))
     return f
 
 
 def m_flat(s=0.95):
     def f(t, dur):
-        return dict(cy=1160 + math.sin(t * 1.3) * 8, yaw=sway(t, 3, 0.5), pitch=2, roll=0, s=s)
+        return dict(cy=PCY + math.sin(t * 1.3) * 8 * PS, yaw=sway(t, 3, 0.5), pitch=2, roll=0, s=s)
     return f
 
 
@@ -700,18 +735,18 @@ def scene_device(sc, lt):
 def draw_phone_scene(c, sc, lt, enter, leave, dark):
     """The scene's phone and words. enter/leave: 0..1 transition progress."""
     mot = sc["motion"](lt, sc["dur"])
-    cx = W / 2
+    cx = PCX
     cy = mot["cy"]
-    yaw, pitch, roll, s = mot["yaw"], mot["pitch"], mot["roll"], mot["s"]
+    yaw, pitch, roll, s = mot["yaw"], mot["pitch"], mot["roll"], mot["s"] * PS
     alpha = 1.0
     if enter < 1:
         p = ease_io(enter)
-        cx += (1 - p) * 1000
+        cx += (1 - p) * max(1000, W * 0.75)
         yaw += (1 - p) * -38
         s *= lerp(0.9, 1, p)
     if leave > 0:
         p = ease_io(leave)
-        cx -= p * 1000
+        cx -= p * max(1000, W * 0.75)
         yaw += p * 38
         s *= lerp(1, 0.9, p)
     if sc["title"] == "Golden by night":
@@ -727,9 +762,9 @@ def draw_phone_scene(c, sc, lt, enter, leave, dark):
     col = lerpc(COPPER, GOLD, dark)
     mute = lerpc((118, 82, 58), (214, 190, 150), dark)
     if sc["chip"]:
-        chip(c, sc["chip"], lt - 0.05, out_t, 110, col)
-    kinetic_title(c, sc["title"], lt - 0.15, out_t, 178, col)
-    line(c, sc["sub"], lt, out_t, 312, font(SANS, 36), mute)
+        chip(c, sc["chip"], lt - 0.05, out_t, LAY["chip"], col)
+    kinetic_title(c, sc["title"], lt - 0.15, out_t, LAY["title"], col)
+    line(c, sc["sub"], lt, out_t, LAY["sub"], font(SANS, int(36 * TS)), mute, cx=TX, maxw=TW)
 
 
 LOGO = None
@@ -766,19 +801,19 @@ def draw_intro(c, t, out):
     # Light rays behind the logo.
     rays = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(rays)
-    cx, cy = W / 2, 760
+    cx, cy = W / 2, H / 2 - 200 * TS
     for k in range(14):
         ang = math.radians(k * 360 / 14 + t * 9)
-        x2, y2 = cx + math.cos(ang) * 1400, cy + math.sin(ang) * 1400
+        x2, y2 = cx + math.cos(ang) * 2200, cy + math.sin(ang) * 2200
         ang2 = ang + math.radians(5)
-        x3, y3 = cx + math.cos(ang2) * 1400, cy + math.sin(ang2) * 1400
+        x3, y3 = cx + math.cos(ang2) * 2200, cy + math.sin(ang2) * 2200
         d.polygon([(cx, cy), (x2, y2), (x3, y3)], fill=GOLD + (int(26 * ease(t / 1.5) * a),))
     rays = rays.filter(ImageFilter.GaussianBlur(10))
     c.alpha_composite(rays)
     p = ease_back(t / 1.2, 1.1)
-    draw_logo(c, cx, cy, 120 + 180 * p, clamp(t / 0.6) * a, -t * 25 + (1 - p) * 140, glow_a=0.9)
+    draw_logo(c, cx, cy, (120 + 180 * p) * TS, clamp(t / 0.6) * a, -t * 25 + (1 - p) * 140, glow_a=0.9)
     # Letters of "Noor", one by one.
-    f = font(SCRIPT, 220)
+    f = font(SCRIPT, int(220 * TS))
     letters = "Noor"
     ims = [text_img(ch, f, GOLD) for ch in letters]
     total = sum(i.width - 20 for i in ims)
@@ -786,9 +821,10 @@ def draw_intro(c, t, out):
     for k, im in enumerate(ims):
         q = ease_back((t - 0.7 - 0.13 * k) / 0.6, 1.3)
         al = clamp((t - 0.7 - 0.13 * k) / 0.3) * a
-        paste_alpha(c, im, x - 10, 930 + (1 - q) * 80, al)
+        paste_alpha(c, im, x - 10, H / 2 - 30 * TS + (1 - q) * 80, al)
         x += im.width - 20
-    line(c, "MUSIC IN A WARM LIGHT", t, out * 0.3, 1230, font(SANS_M, 34), GOLD, delay=1.6, tracking=9)
+    line(c, "MUSIC IN A WARM LIGHT", t, out * 0.3, H / 2 + 270 * TS, font(SANS_M, int(34 * TS)), GOLD,
+         delay=1.6, tracking=9)
 
 
 FINALE_SCREENS = ["home_dark", "player_dark", "set_open_039"]
@@ -801,18 +837,21 @@ def draw_finale(c, t, enter):
     specs = [(-1, "home_dark", 22), (1, "set_open_039", -22), (0, "player_dark", 0)]
     for side, name, yaw in specs:
         q = ease_back((t - 0.15 * abs(side)) / 1.3, 1.0)
-        cx = W / 2 + side * lerp(0, 300, q) + (1 - e) * 1000
-        cy = 1240 + abs(side) * 40 + math.sin(t * 1.2 + side) * 8
-        s = 0.62 if side else 0.68
+        cx = W * LAY["f_pcx"] + side * lerp(0, LAY["f_spread"], q) + (1 - e) * max(1000, W * 0.75)
+        cy = LAY["f_pcy"] + (abs(side) * 40 + math.sin(t * 1.2 + side) * 8) * LAY["f_ps"]
+        s = (0.62 if side else 0.68) * LAY["f_ps"]
         dev = build_device(screen_img(name), name.endswith("_dark"), glare_shift=yaw / 60 + t * 0.04)
         place_device(c, dev, cx, cy, s, yaw * q + sway(t, 3, 0.6, side), 6, side * -4 * q, 1.0, 1.0)
     # Logo and words above.
-    draw_logo(c, W / 2, 230, 150 * (0.7 + 0.3 * ease_back(t / 1.0)), clamp(t / 0.6), -t * 12, glow_a=0.8)
-    f = font(SCRIPT, 150)
+    ftx = W * LAY["f_tx"]
+    draw_logo(c, ftx, LAY["f_logo"], 150 * TS * (0.7 + 0.3 * ease_back(t / 1.0)), clamp(t / 0.6), -t * 12, glow_a=0.8)
+    f = font(SCRIPT, int(150 * TS))
     im = text_img("Noor", f, GOLD)
-    paste_alpha(c, im, (W - im.width) / 2, 300 + (1 - ease((t - 0.3) / 0.7)) * 40, clamp((t - 0.3) / 0.5))
-    line(c, "MUSIC IN A WARM LIGHT", t, 0, 500, font(SANS_M, 30), GOLD, delay=0.9, tracking=8)
-    line(c, "Free on Android and Windows", t, 0, 1830, font(SERIF, 52), CREAM, delay=1.6)
+    paste_alpha(c, im, ftx - im.width / 2, LAY["f_name"] + (1 - ease((t - 0.3) / 0.7)) * 40, clamp((t - 0.3) / 0.5))
+    line(c, "MUSIC IN A WARM LIGHT", t, 0, LAY["f_tag"], font(SANS_M, int(30 * TS)), GOLD, delay=0.9,
+         tracking=8, cx=ftx)
+    line(c, "Free on Android and Windows", t, 0, LAY["f_bottom"], font(SERIF, int(52 * TS)), CREAM, delay=1.6,
+         cx=ftx)
 
 
 def frame(n):

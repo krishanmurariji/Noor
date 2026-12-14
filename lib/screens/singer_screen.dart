@@ -977,12 +977,16 @@ class AlbumScreen extends ConsumerWidget {
 /// names a singer. Tapping the card opens their page; the play ring plays
 /// their top songs.
 class SingerSearchCard extends ConsumerWidget {
-  const SingerSearchCard({super.key, required this.query});
+  const SingerSearchCard({super.key, required this.query}) : singer = null;
+
+  /// The card for a singer already found.
+  const SingerSearchCard.of(ArtistRef this.singer, {super.key}) : query = '';
   final String query;
+  final ArtistRef? singer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final a = ref.watch(singerForQueryProvider(query)).valueOrNull;
+    final a = singer ?? ref.watch(singerForQueryProvider(query)).valueOrNull;
     if (a == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),

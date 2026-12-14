@@ -177,7 +177,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer>
             onDoubleTap: () {
               HapticFeedback.mediumImpact();
               setState(() {
-                _becomingLiked = !ref.read(isLikedProvider(song.videoId));
+                _becomingLiked = !ref.read(isSongLikedProvider(song));
                 _likeTick++;
               });
               ref.read(likedProvider.notifier).toggle(song);

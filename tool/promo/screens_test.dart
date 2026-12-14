@@ -31,7 +31,7 @@ import 'package:noor/theme/noor_search_button.dart';
 import 'package:noor/widgets/song_info_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _out = 'build/promo2';
+final _out = Platform.environment['PROMO_OUT'] ?? 'build/promo2';
 
 /// Where the finger is, per frame sequence (logical pixels), for the video
 /// to draw a real finger on the screen.
