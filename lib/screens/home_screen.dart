@@ -1343,8 +1343,19 @@ class _HomeTabSwitch extends StatelessWidget {
   final ValueChanged<HomeTab> onPick;
   final bool enabled;
 
+  /// Fades out while a card is held, so the delete drop's hint is not
+  /// written over it.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => IgnorePointer(
+        ignoring: !enabled,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 200),
+          opacity: enabled ? 1 : 0,
+          child: _drawn(context),
+        ),
+      );
+
+  Widget _drawn(BuildContext context) {
     final t = NoorTheme.of(context);
     const tabs = HomeTab.values;
     // The drawn switch is 38 high; each tab's tap area is the full 48.
@@ -1396,10 +1407,12 @@ class _HomeTabSwitch extends StatelessWidget {
                           child: Center(
                             child: AnimatedDefaultTextStyle(
                               duration: const Duration(milliseconds: 250),
-                              style: TextStyle(
-                                  color: x == tab ? t.bg : t.mute,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700),
+                              style: DefaultTextStyle.of(context)
+                                  .style
+                                  .copyWith(
+                                      color: x == tab ? t.bg : t.mute,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700),
                               child: Text(x.label),
                             ),
                           ),
