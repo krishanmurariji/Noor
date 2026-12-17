@@ -35,26 +35,46 @@ import '../theme/noor_search_button.dart';
 /// on Home.
 final homeSearchRequestProvider = StateProvider<int>((ref) => 0);
 
+/// The three groups Home's switch picks between. Each has its own slider.
+enum HomeTab {
+  /// My History, My Favorites, My Music.
+  library('Library'),
+
+  /// The saved albums and the user's own playlists.
+  albums('Albums'),
+
+  /// The saved singers.
+  singers('Singers');
+
+  const HomeTab(this.label);
+  final String label;
+}
+
 /// One card of the Home slider.
 class HomeCategory {
   const HomeCategory(this.id, this.title, this.songs,
-      {this.albums = const [], this.singers = const []});
+      {this.tab = HomeTab.library, this.album, this.singer});
   final String id;
   final String title;
   final List<Song> songs;
 
-  /// Saved Albums: albums instead of songs.
-  final List<AlbumRef> albums;
+  /// Which slider the card belongs to.
+  final HomeTab tab;
 
-  /// Saved Singers: singers instead of songs.
-  final List<ArtistRef> singers;
+  /// A saved album's card: its songs are read from the album when it opens.
+  final AlbumRef? album;
 
-  bool get isEmpty => songs.isEmpty && albums.isEmpty && singers.isEmpty;
+  /// A saved singer's card: the singer's top songs are read when it opens.
+  final ArtistRef? singer;
+
+  bool get isEmpty => songs.isEmpty && album == null && singer == null;
 }
 
-/// The Home slider: My History, My Favorites and My Music are always there
-/// (even when empty); every playlist follows. [order] is the user's own
-/// arrangement (hold a card and drag), if any.
+/// Every card of Home, all three sliders in one list. Library: My History,
+/// My Favorites and My Music (always there, even when empty). Albums: each
+/// saved album, then each playlist. Singers: each saved singer. [order] is
+/// the user's own arrangement (hold a card and drag), if any; it applies
+/// inside each slider.
 List<HomeCategory> homeCategories({
   required List<Song> liked,
   required List<Song> history,
@@ -69,20 +89,38 @@ List<HomeCategory> homeCategories({
   return applyHomeOrder<HomeCategory>([
     HomeCategory('hist', 'My History', distinctHistory),
     HomeCategory('fav', 'My Favorites', liked),
-    // Only once an album has been saved.
-    if (savedAlbums.isNotEmpty)
-      HomeCategory('albums', 'Saved Albums', const [], albums: savedAlbums),
-    // Only once a singer has been saved.
-    if (savedSingers.isNotEmpty)
-      HomeCategory('singers', 'Saved Singers', const [], singers: savedSingers),
     HomeCategory('music', 'My Music', onDevice),
-    for (final p in playlists) HomeCategory(p.id, p.name, p.songs),
+    for (final a in savedAlbums)
+      HomeCategory(albumCardId(a.id), a.title, const [],
+          tab: HomeTab.albums, album: a),
+    for (final p in playlists)
+      HomeCategory(p.id, p.name, p.songs, tab: HomeTab.albums),
+    for (final a in savedSingers)
+      HomeCategory(singerCardId(a.id), a.name, const [],
+          tab: HomeTab.singers, singer: a),
   ], (c) => c.id, order);
 }
 
-/// The cards that are not playlists (History, Favorites, My Music, and the
-/// saved albums and singers once there are some).
-const kFixedHomeCards = {'hist', 'fav', 'music', 'albums', 'singers'};
+/// The id of a saved album's card / a saved singer's card.
+String albumCardId(String albumId) => 'album:$albumId';
+String singerCardId(String singerId) => 'singer:$singerId';
+
+/// The cards that cannot be deleted (History, Favorites, My Music). Playlists,
+/// saved albums and saved singers can be dragged up to the delete drop.
+const kFixedHomeCards = {'hist', 'fav', 'music'};
+
+/// The slider's cards for one switch position, in order.
+List<HomeCategory> homeTabCards(List<HomeCategory> all, HomeTab tab) => [
+      for (final c in all)
+        if (c.tab == tab) c
+    ];
+
+/// [tabIds] (one slider, as arranged) written into the saved [order], leaving
+/// the other sliders' places in it alone.
+List<String> mergeHomeOrder(List<String> saved, List<String> tabIds) {
+  final mine = tabIds.toSet();
+  return [...tabIds, ...saved.where((id) => !mine.contains(id))];
+}
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -94,6 +132,11 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen>
     with TickerProviderStateMixin {
   String? _selectedId;
+
+  /// Which slider the switch on top shows, and the card each one was last
+  /// left on (so switching back lands where you were).
+  HomeTab _tab = HomeTab.library;
+  final Map<HomeTab, String> _lastCard = {};
 
   /// Picks which song's artwork fills each slider card; new every launch.
   final int _artSeed = Random().nextInt(1 << 30);
@@ -144,24 +187,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 
   String _artFor(HomeCategory c) {
-    if (c.singers.isNotEmpty) {
-      final photos = [
-        for (final a in c.singers)
-          if (a.photoUrl.isNotEmpty) a.photoUrl
-      ];
-      return photos.isEmpty
-          ? ''
-          : photos[(_artSeed + c.id.hashCode).abs() % photos.length];
-    }
-    if (c.albums.isNotEmpty) {
-      final covers = [
-        for (final a in c.albums)
-          if (a.coverUrl.isNotEmpty) a.coverUrl
-      ];
-      return covers.isEmpty
-          ? ''
-          : covers[(_artSeed + c.id.hashCode).abs() % covers.length];
-    }
+    if (c.singer != null) return c.singer!.photoUrl;
+    if (c.album != null) return c.album!.coverUrl;
     if (c.songs.isEmpty) return '';
     final withArt = c.songs.where((s) => s.thumbnailUrl.isNotEmpty).toList();
     if (withArt.isEmpty) return '';
@@ -172,9 +199,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   void _select(String id) {
     if (_selectedId == id) return;
     HapticFeedback.selectionClick();
-    setState(() => _selectedId = id);
+    setState(() {
+      _selectedId = id;
+      _lastCard[_tab] = id;
+    });
     // Access to the phone's music may have been given meanwhile.
     if (id == 'music') ref.read(localMusicProvider.notifier).checkAgain();
+  }
+
+  /// Switches the slider to [tab]'s cards, on the card it was last left on.
+  void _setTab(HomeTab tab) {
+    if (tab == _tab || _arranging) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _tab = tab;
+      _selectedId = _lastCard[tab];
+    });
   }
 
   bool _pullFired = false;
@@ -344,7 +384,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   /// Letting go ends arranging (no Done button): the order is kept.
   void _dragEnded() {
     _stopEdgeScroll();
-    ref.read(homeOrderProvider.notifier).set(_arrangeOrder);
+    ref
+        .read(homeOrderProvider.notifier)
+        .set(mergeHomeOrder(ref.read(homeOrderProvider), _arrangeOrder));
     if (_falling != null) {
       setState(() => _draggingId = null); // the notch finishes first
       return;
@@ -394,11 +436,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     });
     await _binDrop.forward(from: 0);
     if (!mounted) return;
-    final playlists = ref.read(playlistProvider);
-    final at = playlists.indexWhere((p) => p.id == c.id);
-    final removed = at < 0 ? null : playlists[at];
     final orderBefore = _arrangeOrder;
-    await ref.read(playlistProvider.notifier).delete(c.id);
+    final savedBefore = ref.read(homeOrderProvider);
+    // What deleting means for each kind of card, and how to bring it back.
+    Future<bool> Function()? undo;
+    final album = c.album, singer = c.singer;
+    if (album != null) {
+      await ref.read(savedAlbumsProvider.notifier).toggle(album);
+      undo = () async {
+        await ref.read(savedAlbumsProvider.notifier).toggle(album);
+        return true;
+      };
+    } else if (singer != null) {
+      await ref.read(savedSingersProvider.notifier).toggle(singer);
+      undo = () async {
+        await ref.read(savedSingersProvider.notifier).toggle(singer);
+        return true;
+      };
+    } else {
+      final playlists = ref.read(playlistProvider);
+      final at = playlists.indexWhere((p) => p.id == c.id);
+      final removed = at < 0 ? null : playlists[at];
+      await ref.read(playlistProvider.notifier).delete(c.id);
+      if (removed != null) {
+        undo = () => ref.read(playlistProvider.notifier).restore(removed, at);
+      }
+    }
     final left = _arrangeOrder.where((id) => id != c.id).toList();
     if (!mounted) return;
     setState(() {
@@ -406,19 +469,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       _arrangeOrder = left;
       _arranging = false;
       if (_selectedId == c.id) _selectedId = null;
+      if (_lastCard[_tab] == c.id) _lastCard.remove(_tab);
     });
     _binDrop.value = 0;
-    ref.read(homeOrderProvider.notifier).set(left);
+    ref.read(homeOrderProvider.notifier).set(mergeHomeOrder(savedBefore, left));
+    final what = singer != null ? 'removed' : 'deleted';
     NoorToast.show(
       context,
-      '"${c.title}" deleted',
-      action: removed == null ? null : 'Undo',
-      onAction: removed == null
+      '"${c.title}" $what',
+      action: undo == null ? null : 'Undo',
+      onAction: undo == null
           ? null
           : () async {
-              final back = await ref
-                  .read(playlistProvider.notifier)
-                  .restore(removed, at);
+              final back = await undo!();
               if (!mounted) return;
               if (!back) {
                 NoorToast.show(context,
@@ -426,7 +489,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 return;
               }
               setState(() => _arrangeOrder = orderBefore);
-              ref.read(homeOrderProvider.notifier).set(orderBefore);
+              ref
+                  .read(homeOrderProvider.notifier)
+                  .set(mergeHomeOrder(savedBefore, orderBefore));
             },
     );
   }
@@ -577,9 +642,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       duration: const Duration(milliseconds: 200),
                       opacity: show && _falling == null ? 1 : 0,
                       child: Text(
-                          hot
-                              ? 'Let go to delete'
-                              : 'Drag here to delete the playlist',
+                          hot ? 'Let go to delete' : 'Drag here to delete',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                               color: Color.lerp(t.mute, red, armed),
@@ -647,8 +710,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Widget _slider(List<HomeCategory> cats, int index, double activeWidth,
       HomeCategory current, NoorTheme t) {
     final byId = {for (final c in cats) c.id: c};
+    final n = cats.length;
+    // The slider loops: after the last card comes the first. With three or
+    // more cards the neighbour across the seam sits on the other side of the
+    // open card (the last card before the first, the first after the last).
+    final looped = [...cats];
+    if (n >= 3 && index == 0) looped.insert(0, looped.removeLast());
+    if (n >= 3 && index == n - 1) looped.add(looped.removeAt(0));
     final shown = !_arranging
-        ? cats
+        ? looped
         : [
             for (final id in _arrangeOrder)
               if (byId.containsKey(id)) byId[id]!,
@@ -660,7 +730,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     Widget card(HomeCategory c) {
       final i = indexOf[c.id]!;
       final active = !_arranging && i == index;
-      final adjacent = !_arranging && (i - index).abs() == 1;
+      final gap = (i - index + n) % n;
+      final adjacent = !_arranging && n > 1 && (gap == 1 || gap == n - 1);
       final visible = _arranging || active || adjacent;
       final box = AnimatedContainer(
         duration: const Duration(milliseconds: 450),
@@ -741,13 +812,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   : (d) {
                       final v = d.primaryVelocity ?? 0;
                       if (v < -200) {
-                        if (index < cats.length - 1)
-                          _select(cats[index + 1].id);
+                        if (n > 1) _select(cats[(index + 1) % n].id);
                       } else if (v > 200) {
-                        if (index > 0) {
-                          _select(cats[index - 1].id);
+                        if (n > 1) {
+                          _select(cats[(index - 1 + n) % n].id);
                         } else if (_swipeSearchOn) {
-                          _openSearch(); // before the first card
+                          _openSearch(); // a slider of one card has no before
                         }
                       }
                     },
@@ -923,7 +993,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final topPad = MediaQuery.of(context).padding.top;
     final screenWidth = MediaQuery.of(context).size.width;
 
-    final cats = homeCategories(
+    final allCats = homeCategories(
         liked: liked,
         history: history,
         onDevice: onDevice,
@@ -932,16 +1002,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         savedSingers: ref.watch(savedSingersProvider),
         order: ref.watch(homeOrderProvider));
 
-    // Start on the first card that has songs; keep the user's own choice.
+    // The slider shows only the cards of the tab picked on top.
+    final cats = homeTabCards(allCats, _tab);
+
+    // Start on the card the tab was left on, else the first card that has
+    // songs; keep the user's own choice.
     var index = cats.indexWhere((c) => c.id == _selectedId);
-    if (index < 0) {
-      index = max(0, cats.indexWhere((c) => c.songs.isNotEmpty));
+    if (index < 0 && cats.isNotEmpty) {
+      index = cats.indexWhere((c) => c.id == _lastCard[_tab]);
+      if (index < 0) index = max(0, cats.indexWhere((c) => !c.isEmpty));
       if (libraryReady) _selectedId = cats[index].id;
     }
-    final current = cats[index];
+    if (index < 0) index = 0;
+    // A slider with no cards yet (no saved albums or playlists, no singers).
+    final current = cats.isEmpty
+        ? HomeCategory(
+            'none:${_tab.name}',
+            _tab == HomeTab.albums
+                ? 'No albums or playlists yet'
+                : 'No singers yet',
+            const [],
+            tab: _tab)
+        : cats[index];
     final askPhone = current.id == 'music' && _needsPhoneAccess;
 
-    final visible = 1 + (index > 0 ? 1 : 0) + (index < cats.length - 1 ? 1 : 0);
+    // The open card, and the narrow strips either side of it (the slider
+    // loops, so with three or more cards there are always two).
+    final visible = cats.length >= 3 ? 3 : max(1, cats.length);
     final activeWidth =
         screenWidth - 24 - visible * 12.0 - (visible - 1) * 48.0 - 1;
 
@@ -1058,6 +1145,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                   // down that opens search.
                                   // One wrapper in both modes, so starting to
                                   // arrange never rebuilds the card being held.
+                                  _HomeTabSwitch(
+                                      tab: _tab,
+                                      enabled: !_arranging,
+                                      onPick: _setTab),
                                   PopScope(
                                     canPop: !_arranging,
                                     onPopInvokedWithResult: (didPop, _) {
@@ -1108,22 +1199,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                                                                 'music' &&
                                                             _needsPhoneAccess
                                                         ? const _PhoneAccess()
-                                                        : const _EmptyList(),
+                                                        : _EmptyList(
+                                                            message: switch (
+                                                                current.tab) {
+                                                            HomeTab.albums =>
+                                                              'No albums or playlists yet',
+                                                            HomeTab.singers =>
+                                                              'No singers yet',
+                                                            _ =>
+                                                              'No song available',
+                                                          }),
                                                   )
                                                 : NotificationListener<
                                                     ScrollNotification>(
                                                     onNotification:
                                                         _onListScroll,
-                                                    child: current
-                                                            .singers.isNotEmpty
-                                                        ? SavedSingersList(
-                                                            singers:
-                                                                current.singers)
-                                                        : current.albums
-                                                                .isNotEmpty
-                                                            ? SavedAlbumsList(
-                                                                albums: current
-                                                                    .albums)
+                                                    child: current.singer !=
+                                                            null
+                                                        ? SavedSingerSongs(
+                                                            singer:
+                                                                current.singer!)
+                                                        : current.album != null
+                                                            ? SavedAlbumSongs(
+                                                                album: current
+                                                                    .album!)
                                                             : _songList(
                                                                 context,
                                                                 t,
@@ -1185,8 +1284,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         'fav' => Icons.favorite_rounded,
         'hist' => Icons.history_rounded,
         'music' => Icons.download_done_rounded,
-        'albums' => Icons.album_rounded,
-        'singers' => Icons.mic_external_on_rounded,
+        _ when id.startsWith('album:') => Icons.album_rounded,
+        _ when id.startsWith('singer:') => Icons.mic_external_on_rounded,
         _ => Icons.queue_music_rounded,
       };
 
@@ -1233,6 +1332,88 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ),
         ),
       );
+}
+
+/// The switch above the slider: Library, Albums and Singers. The pill slides
+/// to the one picked.
+class _HomeTabSwitch extends StatelessWidget {
+  const _HomeTabSwitch(
+      {required this.tab, required this.onPick, this.enabled = true});
+  final HomeTab tab;
+  final ValueChanged<HomeTab> onPick;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NoorTheme.of(context);
+    const tabs = HomeTab.values;
+    // The drawn switch is 38 high; each tab's tap area is the full 48.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+      child: SizedBox(
+        height: 48,
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final w = box.maxWidth / tabs.length;
+            return Stack(
+              children: [
+                Positioned.fill(
+                  top: 5,
+                  bottom: 5,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(19),
+                      border:
+                          Border.all(color: t.ac.withOpacity(0.5), width: 1),
+                    ),
+                  ),
+                ),
+                AnimatedPositioned(
+                  duration: const Duration(milliseconds: 300),
+                  curve: Curves.easeOutCubic,
+                  left: tabs.indexOf(tab) * w + 3,
+                  width: w - 6,
+                  top: 8,
+                  bottom: 8,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                        color: t.ac, borderRadius: BorderRadius.circular(16)),
+                  ),
+                ),
+                Row(children: [
+                  for (final x in tabs)
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        selected: x == tab,
+                        label: x.label,
+                        excludeSemantics: true,
+                        onTap: enabled ? () => onPick(x) : null,
+                        child: GestureDetector(
+                          key: ValueKey('home-tab-${x.name}'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: enabled ? () => onPick(x) : null,
+                          child: Center(
+                            child: AnimatedDefaultTextStyle(
+                              duration: const Duration(milliseconds: 250),
+                              style: TextStyle(
+                                  color: x == tab ? t.bg : t.mute,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700),
+                              child: Text(x.label),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ]),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
 }
 
 /// A slider card: one song's artwork filling a rounded card with a thin
@@ -1288,7 +1469,8 @@ class _CategoryCard extends StatelessWidget {
 /// Shown in the list area when the open card has no songs: a "no song"
 /// icon and one line of text over the faded Noor girl.
 class _EmptyList extends StatelessWidget {
-  const _EmptyList();
+  const _EmptyList({this.message = 'No song available'});
+  final String message;
 
   @override
   Widget build(BuildContext context) {
@@ -1305,7 +1487,7 @@ class _EmptyList extends StatelessWidget {
               children: [
                 Icon(Icons.music_off_rounded, size: 40, color: t.ac),
                 const SizedBox(height: 12),
-                Text('No song available',
+                Text(message,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                         color: t.ac,

@@ -23,6 +23,7 @@ import 'package:noor/widgets/song_info_sheet.dart';
 import 'package:noor/theme/noor_artwork.dart';
 import 'package:noor/theme/noor_play_pause.dart';
 import 'package:noor/widgets/album_sleeve.dart';
+import 'package:noor/widgets/song_row.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 String fx(String name) =>
@@ -231,25 +232,38 @@ void main() {
     expect(find.text('Top Songs'), findsOneWidget);
   });
 
-  testWidgets('Home: Saved Albums appears once an album is saved', (t) async {
+  testWidgets('Home: each saved album is its own card in the Albums slider',
+      (t) async {
     expect(
         homeCategories(liked: [], history: [], onDevice: [], playlists: [])
-            .map((c) => c.id),
-        isNot(contains('albums')));
+            .where((c) => c.tab == HomeTab.albums),
+        isEmpty);
     const a = AlbumRef(id: 'MPREb_p9UzAek29Dn', title: 'KING', coverUrl: '');
     final cats = homeCategories(
         liked: [], history: [], onDevice: [], playlists: [], savedAlbums: [a]);
-    final albums = cats.firstWhere((c) => c.id == 'albums');
-    expect(albums.title, 'Saved Albums');
-    expect(albums.isEmpty, isFalse);
-    expect(kFixedHomeCards, contains('albums')); // never deleted as a playlist
+    final card = cats.firstWhere((c) => c.id == albumCardId(a.id));
+    expect(card.title, 'KING');
+    expect(card.tab, HomeTab.albums);
+    expect(card.album, a);
+    expect(card.isEmpty, isFalse);
+    // An album can be dragged up to the delete drop (it is just unsaved).
+    expect(kFixedHomeCards, isNot(contains(card.id)));
 
+    // Its songs are the album's tracks; tapping one plays the album.
     final (p, _) =
-        await pump(t, const Scaffold(body: SavedAlbumsList(albums: [a])));
-    expect(find.text('KING'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel(RegExp('Play')).last);
+        await pump(t, const Scaffold(body: SavedAlbumSongs(album: a)));
+    expect(find.text('Tu Mil Jaaye (From "KING")'), findsWidgets);
+    expect(find.text('Open album'), findsOneWidget);
+    await t.tap(find.text('Tu Mil Jaaye (From "KING")').first);
     await settle(t);
     expect(p.played, hasLength(1));
+    expect(p.played.single.$2, hasLength(2)); // the album's own queue
+    final c =
+        ProviderScope.containerOf(t.element(find.byType(SavedAlbumSongs)));
+    expect(c.read(playingAlbumProvider), a.id);
+    await t.tap(find.text('Open album'));
+    await settle(t);
+    expect(find.byType(AlbumScreen), findsOneWidget);
   });
 
   test('saved albums survive a restart and a corrupt file', () async {
@@ -341,22 +355,37 @@ void main() {
 
     expect(
         homeCategories(liked: [], history: [], onDevice: [], playlists: [])
-            .map((c) => c.id),
-        isNot(contains('singers')));
+            .where((c) => c.tab == HomeTab.singers),
+        isEmpty);
     final cats = homeCategories(
         liked: [],
         history: [],
         onDevice: [],
         playlists: [],
         savedSingers: [arijit]);
-    final singers = cats.firstWhere((c) => c.id == 'singers');
-    expect(singers.title, 'Saved Singers');
-    expect(singers.isEmpty, isFalse);
-    expect(kFixedHomeCards, contains('singers'));
+    final card = cats.firstWhere((c) => c.id == singerCardId(arijit.id));
+    expect(card.title, 'Arijit Singh');
+    expect(card.tab, HomeTab.singers);
+    expect(card.singer, arijit);
+    expect(card.isEmpty, isFalse);
+    expect(kFixedHomeCards, isNot(contains(card.id)));
 
-    await pump(t, const Scaffold(body: SavedSingersList(singers: [arijit])));
-    expect(find.text('Arijit Singh'), findsOneWidget);
-    await t.tap(find.text('Arijit Singh'));
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Home: a saved singer\'s card lists their top songs, played through them',
+      (t) async {
+    final (p, _) =
+        await pump(t, const Scaffold(body: SavedSingerSongs(singer: arijit)));
+    expect(find.text('Open singer'), findsOneWidget);
+    await t.tap(find.byType(NoorSongRow).first);
+    await settle(t);
+    expect(p.played, hasLength(1));
+    final c =
+        ProviderScope.containerOf(t.element(find.byType(SavedSingerSongs)));
+    expect(c.read(playingSingerProvider), arijit.id);
+    await t.tap(find.text('Open singer'));
     await settle(t);
     expect(find.text('Top Songs'), findsOneWidget);
     expect(t.takeException(), isNull);
@@ -623,7 +652,8 @@ void main() {
       for (final screen in <Widget>[
         const SingerScreen(artist: arijit),
         const AlbumScreen(album: album),
-        const Scaffold(body: SavedAlbumsList(albums: [album])),
+        const Scaffold(body: SavedAlbumSongs(album: album)),
+        const Scaffold(body: SavedSingerSongs(singer: arijit)),
         const Scaffold(body: SingerSearchCard(query: 'arijit')),
       ]) {
         await pump(

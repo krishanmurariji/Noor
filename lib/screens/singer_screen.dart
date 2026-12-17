@@ -1118,87 +1118,84 @@ class _SingerPillState extends ConsumerState<SingerPill> {
   }
 }
 
-/// Home's Saved Singers card: each saved singer as a pill.
-class SavedSingersList extends StatelessWidget {
-  const SavedSingersList({super.key, required this.singers});
-  final List<ArtistRef> singers;
+/// The songs of a saved album's card on Home: the album's tracks, played
+/// through the album (Up next shows it). The first row opens the album.
+class SavedAlbumSongs extends ConsumerWidget {
+  const SavedAlbumSongs({super.key, required this.album});
+  final AlbumRef album;
 
   @override
-  Widget build(BuildContext context) => ListView.builder(
-        padding: const EdgeInsets.only(top: 4, bottom: 130),
-        physics: const AlwaysScrollableScrollPhysics(
-            parent: BouncingScrollPhysics()),
-        itemCount: singers.length,
-        itemBuilder: (context, i) => Padding(
-          padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
-          child: SingerPill(
-              key: ValueKey('saved_singer_${singers[i].id}'),
-              singer: singers[i],
-              subtitle: 'Singer · top songs on play'),
-        ),
-      );
-}
-
-/// Home's Saved Albums card: the saved albums as sleeves. The play ring
-/// plays an album; tapping the card opens it.
-class SavedAlbumsList extends ConsumerStatefulWidget {
-  const SavedAlbumsList({super.key, required this.albums});
-  final List<AlbumRef> albums;
-
-  @override
-  ConsumerState<SavedAlbumsList> createState() => _SavedAlbumsListState();
-}
-
-class _SavedAlbumsListState extends ConsumerState<SavedAlbumsList> {
-  String? _loading;
-
-  Future<void> _playAlbum(AlbumRef a) async {
-    final ps = ref.read(playerProvider);
-    if (ref.read(playingAlbumProvider) == a.id && ps.song != null) {
-      ref.read(playerProvider.notifier).togglePlay();
-      return;
-    }
-    setState(() => _loading = a.id);
-    try {
-      final page = await ref.read(albumPageProvider(a).future);
-      if (!mounted) return;
-      _play(ref, page.tracks, from: _ofAlbum(page.album));
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Could not open this album. Try again.')));
-      }
-    } finally {
-      if (mounted) setState(() => _loading = null);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ps = ref.watch(playerProvider);
-    final playingId = ref.watch(playingAlbumProvider);
-    final playing = ps.status == NebulaPlayerStatus.playing;
-    return ListView.builder(
-      padding: const EdgeInsets.only(top: 4, bottom: 130),
-      physics:
-          const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-      itemCount: widget.albums.length,
-      itemBuilder: (context, i) {
-        final a = widget.albums[i];
-        final current = playingId == a.id && ps.song != null;
-        return AlbumSleeveCard(
-          key: ValueKey('saved_${a.id}'),
-          album: a,
-          subtitle: [if (a.artist.isNotEmpty) a.artist, a.line].join(' · '),
-          current: current && playing,
-          onTap: () => openAlbum(context, a),
-          trailing: NoorPlayPauseButton(
-            playing: current && playing,
-            loading: _loading == a.id,
-            onTap: () => _playAlbum(a),
-          ),
-        );
-      },
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = NoorTheme.of(context);
+    final page = ref.watch(albumPageProvider(album));
+    return page.when(
+      loading: () => _loading(t),
+      error: (e, _) => _Failed(
+          message: e is YtMusicException
+              ? e.message
+              : 'Could not open this album. Try again.',
+          retry: () => ref.invalidate(albumPageProvider(album)),
+          name: '${album.title} ${album.artist}'),
+      data: (p) => _savedSongs(
+        context,
+        songs: p.tracks,
+        from: _ofAlbum(p.album),
+        openLabel: 'Open album',
+        onOpen: () => openAlbum(context, album),
+        keyPrefix: 'saved_album',
+      ),
     );
   }
 }
+
+/// The songs of a saved singer's card on Home: the singer's top songs,
+/// played through the singer. The first row opens the singer's page.
+class SavedSingerSongs extends ConsumerWidget {
+  const SavedSingerSongs({super.key, required this.singer});
+  final ArtistRef singer;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = NoorTheme.of(context);
+    final page = ref.watch(singerPageProvider(singer.id));
+    return page.when(
+      loading: () => _loading(t),
+      error: (e, _) => _Failed(
+          message: e is YtMusicException
+              ? e.message
+              : 'Could not reach YouTube Music.',
+          retry: () => ref.invalidate(singerPageProvider(singer.id)),
+          name: singer.name),
+      data: (p) => _savedSongs(
+        context,
+        songs: p.topSongs,
+        from: _ofSinger(p.id, p.name),
+        openLabel: 'Open singer',
+        onOpen: () => openSinger(context, artist: singer),
+        keyPrefix: 'saved_singer',
+      ),
+    );
+  }
+}
+
+Widget _savedSongs(BuildContext context,
+        {required List<Song> songs,
+        required _From from,
+        required String openLabel,
+        required VoidCallback onOpen,
+        required String keyPrefix}) =>
+    ListView(
+      padding: const EdgeInsets.only(top: 4, bottom: 130),
+      physics:
+          const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+      children: [
+        Center(
+          child: _Pill(openLabel,
+              key: ValueKey('${keyPrefix}_open'),
+              icon: Icons.open_in_new_rounded,
+              onTap: onOpen),
+        ),
+        const SizedBox(height: 6),
+        for (final s in songs) _SongCard(song: s, list: songs, from: from),
+      ],
+    );
