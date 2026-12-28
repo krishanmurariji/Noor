@@ -83,6 +83,14 @@ class AppLog {
     }
   }
 
+  /// Lets go of the log file. Windows cannot delete a file that is open.
+  @visibleForTesting
+  void closeFile() {
+    _file?.closeSync();
+    _file = null;
+    _path = null;
+  }
+
   void _write(String line) {
     final f = _file;
     if (f == null) return;
