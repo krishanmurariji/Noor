@@ -29,7 +29,7 @@
     </queries>
 
     <application
-        android:label="Noor"
+        android:label="${appLabel}"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon"
         android:allowBackup="false"

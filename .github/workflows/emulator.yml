@@ -61,6 +61,7 @@ jobs:
           # made between the two runs is lost. A background loop keeps
           # granting for four minutes, so the second run's fresh install
           # gets it (the app checks again each time My Music opens).
+          # These are debug builds, so the app is com.noor.music.dev.
           script: |
             adb logcat -c || true
             mkdir -p build
@@ -73,7 +74,7 @@ jobs:
             # on the real audio stack (skipped when the settings are missing).
             timeout 600 flutter drive --driver=test_driver/integration_test.dart --target=integration_test/room_sync_test.dart -d emulator-5554 --dart-define=NOOR_FIREBASE_DB_URL="$NOOR_FIREBASE_DB_URL" --dart-define=NOOR_FIREBASE_API_KEY="$NOOR_FIREBASE_API_KEY" 2>&1 | tee build/rooms.log
             adb shell cmd connectivity airplane-mode enable
-            (for i in $(seq 1 240); do adb shell pm grant com.noor.music android.permission.READ_MEDIA_AUDIO 2>/dev/null && adb shell pm grant com.noor.music android.permission.POST_NOTIFICATIONS 2>/dev/null && echo "granted at ${i}s"; sleep 1; done) > build/grants.log 2>&1 &
+            (for i in $(seq 1 240); do adb shell pm grant com.noor.music.dev android.permission.READ_MEDIA_AUDIO 2>/dev/null && adb shell pm grant com.noor.music.dev android.permission.POST_NOTIFICATIONS 2>/dev/null && echo "granted at ${i}s"; sleep 1; done) > build/grants.log 2>&1 &
             timeout 600 flutter drive --driver=test_driver/integration_test.dart --target=integration_test/offline_test.dart -d emulator-5554 2>&1 | tee build/offline.log
             adb shell cmd connectivity airplane-mode disable
             adb logcat -d > build/logcat.txt || true
