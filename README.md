@@ -268,11 +268,12 @@ flowchart LR
   SIGN -- yes --> S1["Signed: installs<br/>over earlier builds"]
   SIGN -- no --> S2["Throwaway key:<br/>uninstall first"]
   S1 & S2 --> PUB{"Branch or tag?"}
-  PUB -- branch --> DEV["Release build-N,<br/>marked latest"]
+  PUB -- master --> DEV["Release build-N,<br/>marked latest"]
+  PUB -- "claude/**" --> TEST["Test version build-N,<br/>marked pre-release"]
   PUB -- tag --> REL["Versioned release"]
 ```
 
-- Every push to `master` or a `claude/**` branch publishes a release `build-<number>` and marks it **latest**, so `releases/latest/download/noor.apk` always gives the newest APK. This works with GitHub's *immutable releases* setting on, because no release tag is ever reused.
+- Every push to `master` publishes a release `build-<number>` and marks it **latest**, so `releases/latest/download/noor.apk` always gives the newest `master` APK. A push to a `claude/**` branch publishes a test version, marked **pre-release**, which never becomes the download. This works with GitHub's *immutable releases* setting on, because no release tag is ever reused.
 - A tag such as `v1.2.0` publishes a permanent release, and refuses to publish without the signing key.
 - One-time signing setup, step by step: [`docs/RELEASING.md`](docs/RELEASING.md).
 
