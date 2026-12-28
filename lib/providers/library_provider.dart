@@ -263,8 +263,13 @@ class PlaylistNotifier extends StateNotifier<List<Playlist>> {
 
   Future<Playlist> create(String name) async {
     if (isFull) throw const PlaylistLimitException();
-    final pl = Playlist(
-        id: '${DateTime.now().microsecondsSinceEpoch}', name: keptName(name));
+    // Some clocks tick slowly: two playlists made in the same tick would share
+    // an id, and a song put into one would show up in both.
+    var id = DateTime.now().microsecondsSinceEpoch;
+    while (state.any((p) => p.id == '$id')) {
+      id++;
+    }
+    final pl = Playlist(id: '$id', name: keptName(name));
     state = [...state, pl];
     await _save();
     return pl;
