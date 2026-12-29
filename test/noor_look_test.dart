@@ -32,6 +32,24 @@ void main() {
     expect(contrast(NoorLook.onInk, NoorLook.ink), greaterThan(7));
   });
 
+  test('every text style names its letter spacing', () {
+    for (final style in [
+      NoorLook.logo,
+      NoorLook.message,
+      NoorLook.slider,
+      NoorLook.sheetTitle,
+      NoorLook.section,
+      NoorLook.row,
+      NoorLook.body,
+      NoorLook.small,
+      NoorLook.button,
+      NoorLook.chip,
+      NoorLook.emptyTitle,
+    ]) {
+      expect(style.letterSpacing, isNotNull, reason: '$style');
+    }
+  });
+
   test('a wave has eight crests, a star twelve points, an album none', () {
     int crests(NoorShape shape) {
       const n = 3600;
