@@ -243,9 +243,24 @@ void main() {
   testWidgets('library: new',
       (t) => _library(t, 'library-new', null, empty: true, silent: true));
   testWidgets(
-      'library: a pill held',
+      'library: sliding',
+      (t) => _library(t, 'library-sliding', '2', then: () async {
+            for (var i = 0; i < 5; i++) {
+              await t.pump(const Duration(milliseconds: 100));
+            }
+            final g = await t.startGesture(const Offset(330, 220));
+            for (var i = 0; i < 13; i++) {
+              await g.moveBy(const Offset(-10, 0));
+              await t.pump(const Duration(milliseconds: 30));
+            }
+          }));
+  testWidgets(
+      'library: a card held',
       (t) => _library(t, 'library-held', '1', then: () async {
-            final g = await t.startGesture(t.getCenter(labelled('Road Trip')));
+            for (var i = 0; i < 5; i++) {
+              await t.pump(const Duration(milliseconds: 100));
+            }
+            final g = await t.startGesture(const Offset(150, 220));
             await t.pump(const Duration(milliseconds: 500));
             await g.moveBy(const Offset(-30, -20));
             await t.pump(const Duration(milliseconds: 300));

@@ -17,13 +17,14 @@ import 'package:noor/screens/noor_library.dart';
 import 'package:noor/screens/noor_settings.dart';
 import 'package:noor/screens/noor_stage_scope.dart';
 import 'package:noor/services/ytmusic_service.dart';
-import 'package:noor/widgets/noor3/pill_slider.dart';
+import 'package:noor/theme/noor_artwork.dart';
+import 'package:noor/widgets/noor3/card_slider.dart';
 import 'package:noor/widgets/noor3/song_row.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/noor_frame.dart';
 
-/// The Library: its pills, what they open, and playing from them.
+/// The Library: its cards, what they open, and playing from them.
 
 final songs = [
   for (final n in ['Kesariya', 'Raataan', 'Chaleya', 'Satranga', 'Lahore'])
@@ -86,16 +87,20 @@ String playlists(Map<String, List<Song>> l) => jsonEncode([
 List<String> titles(Iterable<Song> l) => [for (final s in l) s.title];
 Finder row(String title) =>
     find.byWidgetPredicate((w) => w is NoorSongRow && w.song.title == title);
-NoorPillSlider slider(WidgetTester t) =>
-    t.widget<NoorPillSlider>(find.byType(NoorPillSlider));
-List<String> pills(WidgetTester t) => [for (final i in slider(t).items) i.name];
+NoorCardSlider slider(WidgetTester t) =>
+    t.widget<NoorCardSlider>(find.byType(NoorCardSlider));
+List<String> cards(WidgetTester t) => [for (final i in slider(t).items) i.name];
 String open(WidgetTester t) => slider(t).items[slider(t).open].name;
 
-/// Without the gaps beside it, which can be tapped too.
-Rect pill(WidgetTester t, String name) {
-  final r = t.getRect(find.descendant(
-      of: find.byType(NoorPillSlider), matching: find.bySemanticsLabel(name)));
-  return Rect.fromLTRB(r.left + 6, r.top, r.right - 6, r.bottom);
+Rect card(WidgetTester t, String name) => t.getRect(find
+    .descendant(
+        of: find.byType(NoorCardSlider), matching: find.bySemanticsLabel(name))
+    .last);
+
+/// The part of it that is on the screen, to tap the next one.
+Offset seen(WidgetTester t, String name) {
+  final r = card(t, name);
+  return Offset(r.left + 20, r.top + 40);
 }
 
 void main() {
@@ -112,13 +117,13 @@ void main() {
     testWidgets('liked songs, playlists and albums; nothing without songs',
         (t) async {
       await start(t, all: false, prefs: some);
-      expect(pills(t), ['Liked songs', 'Road', 'Album number 0']);
+      expect(cards(t), ['Liked songs', 'Road', 'Album number 0']);
     });
 
     testWidgets('on a new phone: what will be here, and no question',
         (t) async {
       await start(t, all: false);
-      expect(find.byType(NoorPillSlider), findsNothing);
+      expect(find.byType(NoorCardSlider), findsNothing);
       expect(find.text('Nothing here yet'), findsOneWidget);
       expect(find.text('Allow access'), findsNothing);
       expect(t.takeException(), isNull);
@@ -136,7 +141,7 @@ void main() {
       }
       await back(t);
       await back(t);
-      expect(pills(t), ['History', 'Liked songs', 'Road']);
+      expect(cards(t), ['History', 'Liked songs', 'Road']);
       // Only hidden: the album is still kept.
       expect(box(t).read(savedAlbumsProvider), hasLength(1));
       final p = await SharedPreferences.getInstance();
@@ -146,7 +151,7 @@ void main() {
 
     testWidgets('a broken choice is as on a new phone', (t) async {
       await start(t, prefs: {...some, 'noor_library_shows': '{"history":'});
-      expect(pills(t), ['Liked songs', 'Road', 'Album number 0']);
+      expect(cards(t), ['Liked songs', 'Road', 'Album number 0']);
     });
 
     testWidgets(
@@ -157,22 +162,22 @@ void main() {
           'Road': [songs[0]]
         })
       });
-      expect(pills(t), contains('Road'));
+      expect(cards(t), contains('Road'));
       final done =
           await box(t).read(songActionsProvider).deleteEverywhere(songs[0]);
       await rest(t);
-      expect(pills(t), isNot(contains('Road')));
+      expect(cards(t), isNot(contains('Road')));
       await done.undo!();
       await rest(t);
-      expect(pills(t), contains('Road'));
+      expect(cards(t), contains('Road'));
     });
   });
 
-  testWidgets('a new phone: one wide pill, Local music, and what to do',
+  testWidgets('a new phone: one wide card, Local music, and what to do',
       (t) async {
     await start(t);
-    expect(pills(t), ['Local music']);
-    expect(pill(t, 'Local music').width, closeTo(393 - 40, 1));
+    expect(cards(t), ['Local music']);
+    expect(card(t, 'Local music').width, closeTo(393 - 40, 1));
     expect(find.text('Nothing here yet'), findsOneWidget);
     await t.tap(find.text('Allow access'));
     expect(local.asked, 1);
@@ -190,20 +195,19 @@ void main() {
       'nebula_playlists': playlists({'Road': songs.sublist(0, 3)}),
       'noor_saved_albums': albums(1),
     });
-    expect(pills(t),
+    expect(cards(t),
         ['History', 'Liked songs', 'Local music', 'Road', 'Album number 0']);
     expect(open(t), 'History');
     expect(find.text('5 songs'), findsOneWidget);
-    expect(pill(t, 'History').width, greaterThan(220));
-    expect(pill(t, 'Liked songs').width, 48);
-    expect(pill(t, 'Album number 0').left, lessThan(pill(t, 'History').left),
-        reason: 'the last one stands before the first');
-    expect(pill(t, 'Album number 0').height, 152);
-    await t.tapAt(pill(t, 'Liked songs').center);
+    // It stands at the left, and the next one looks in from the right.
+    expect(card(t, 'History').left, closeTo(20, 1));
+    expect(card(t, 'History').width, greaterThan(280));
+    expect(card(t, 'Liked songs').left, inExclusiveRange(320, 340));
+    await t.tapAt(seen(t, 'Liked songs'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 100));
-    expect(pill(t, 'Liked songs').width, inExclusiveRange(50, 220),
-        reason: 'it grows');
+    expect(card(t, 'Liked songs').left, inExclusiveRange(21, 320),
+        reason: 'it slides');
     await rest(t);
     expect(open(t), 'Liked songs');
     expect(find.text('2 songs'), findsOneWidget);
@@ -226,13 +230,62 @@ void main() {
     expect(open(t), 'Road');
   });
 
+  testWidgets('a finger can catch a card on its way and bring it back',
+      (t) async {
+    await start(t, prefs: {
+      'nebula_history': saved(songs),
+      'nebula_liked': saved(songs.sublist(0, 2)),
+    });
+    expect(open(t), 'History');
+    // Slowly past the middle: the songs change, and back again.
+    final g = await t.startGesture(const Offset(300, 200));
+    for (final (by, name) in [(-11.0, 'Liked songs'), (11.0, 'History')]) {
+      for (var i = 0; i < 20; i++) {
+        await g.moveBy(Offset(by, 0));
+        await t.pump(const Duration(milliseconds: 16));
+      }
+      expect(open(t), name);
+    }
+    await g.up();
+    await rest(t);
+    // A swipe on the songs, caught at once.
+    await t.timedDragFrom(const Offset(200, 700), const Offset(-80, 0),
+        const Duration(milliseconds: 100));
+    await t.pump(const Duration(milliseconds: 30));
+    final catching = await t.startGesture(const Offset(200, 200));
+    await catching.moveBy(const Offset(40, 0));
+    await catching.moveBy(const Offset(120, 0));
+    await t.pump(const Duration(milliseconds: 100));
+    await catching.up();
+    await rest(t);
+    expect(card(t, open(t)).left, closeTo(20, 1),
+        reason: 'the songs are those of the card in front');
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('its picture stands softly behind the top', (t) async {
+    await start(t, tab: 'MPREb_album0', prefs: {
+      'nebula_liked': saved(songs),
+      'noor_saved_albums': jsonEncode([
+        const AlbumRef(
+                id: 'MPREb_album0',
+                title: 'A',
+                coverUrl: 'https://i.ytimg.com/a.jpg')
+            .toMap()
+      ])
+    });
+    expect(t.widget<NoorSoftArtwork>(find.byType(NoorSoftArtwork)).url,
+        'https://i.ytimg.com/a.jpg');
+    t.takeException();
+  });
+
   group('local music', () {
     const id = NoorList.local;
     testWidgets('opening it looks again whether access was given', (t) async {
       await start(t,
           tab: NoorList.liked, prefs: {'nebula_liked': saved(songs)});
       final before = local.checked;
-      await t.tapAt(pill(t, 'Local music').center);
+      await t.tapAt(seen(t, 'Local music'));
       await rest(t);
       expect(open(t), 'Local music');
       expect(local.checked, before + 1);
@@ -360,15 +413,15 @@ void main() {
         ['Kesariya', 'Chaleya', 'Satranga', 'Raataan', 'Lahore']);
   });
 
-  group('holding a pill', () {
+  group('holding a card', () {
     /// Holds [name], drags it to [to], and lets go unless [look] keeps it.
     Future<void> carry(WidgetTester t, String name, Offset to,
         [void Function()? look]) async {
-      final g = await t.startGesture(pill(t, name).center);
+      final g = await t.startGesture(seen(t, name));
       await t.pump(const Duration(milliseconds: 420));
       await g.moveBy(const Offset(0, -4));
       await rest(t, 9);
-      final from = pill(t, name).center;
+      final from = card(t, name).center;
       for (var i = 1; i <= 12; i++) {
         await g.moveTo(Offset.lerp(from, to, i / 12)!);
         await t.pump(const Duration(milliseconds: 40));
@@ -390,12 +443,12 @@ void main() {
 
     testWidgets('moves it, and the order is kept', (t) async {
       await start(t, prefs: some);
-      expect(pills(t),
+      expect(cards(t),
           ['History', 'Liked songs', 'Local music', 'Road', 'Bollywood']);
       await carry(t, 'Liked songs', const Offset(300, 240), () {
         expect(find.text('Drag here to delete'), findsOneWidget);
       });
-      final now = pills(t);
+      final now = cards(t);
       expect(now.indexOf('Liked songs'), greaterThan(1));
       final order = box(t).read(homeOrderProvider);
       expect(order.first, 'hist');
@@ -409,7 +462,7 @@ void main() {
     testWidgets('dropped at the top a playlist goes, Undo brings it back',
         (t) async {
       await start(t, tab: 'p1', prefs: some);
-      final was = pills(t);
+      final was = cards(t);
       expect(open(t), 'Bollywood');
       await carry(t, 'Bollywood', const Offset(196, 97));
       expect(box(t).read(playlistProvider), hasLength(1));
@@ -417,7 +470,7 @@ void main() {
       expect(find.text('Bollywood deleted'), findsOneWidget);
       await t.tap(find.text('Undo'));
       await rest(t);
-      expect(pills(t), was);
+      expect(cards(t), was);
       expect(titles(box(t).read(playlistProvider)[1].songs),
           ['Raataan', 'Chaleya']);
     });
@@ -426,17 +479,17 @@ void main() {
       await start(t,
           tab: 'MPREb_album1',
           prefs: {...some, 'noor_saved_albums': albums(3)});
-      final was = pills(t);
+      final was = cards(t);
       await carry(t, 'Album number 1', const Offset(196, 97));
       expect(box(t).read(savedAlbumsProvider), hasLength(2));
       await t.tap(find.text('Undo'));
       await rest(t);
-      expect(pills(t), was);
+      expect(cards(t), was);
       box(t).read(libraryOpenProvider.notifier).state = NoorList.history;
       await rest(t);
       await carry(t, 'History', const Offset(196, 97));
       expect(box(t).read(historyProvider), hasLength(5));
-      expect(pills(t), contains('History'));
+      expect(cards(t), contains('History'));
     });
   });
 
@@ -447,7 +500,7 @@ void main() {
           tab: 'MPREb_album0',
           prefs: {'noor_saved_albums': albums(1)},
           page: page);
-      expect(find.text('2010, 5 songs'), findsOneWidget);
+      expect(find.text('Album, 2010, 5 songs'), findsOneWidget);
       await t.tap(row('Raataan'));
       await rest(t);
       expect(player.did, ['play Raataan']);
@@ -476,7 +529,7 @@ void main() {
     await start(t, tab: 'p0', prefs: {
       'nebula_playlists': playlists({'Road Trip': songs})
     });
-    expect(find.text('5 songs'), findsOneWidget);
+    expect(find.text('Playlist, 5 songs'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Play'));
     await rest(t);
     expect(player.did, ['play Kesariya']);
@@ -499,9 +552,9 @@ void main() {
         ])
       });
       final w = Stopwatch()..start();
-      await t.tapAt(pill(t, 'Liked songs').center);
+      await t.tapAt(seen(t, 'Liked songs'));
       await t.pump();
-      expect(find.text('$n songs'), findsOneWidget);
+      expect(find.text('$n songs'), findsWidgets);
       expect(find.byType(NoorSongRow).evaluate().length, lessThan(30));
       for (var i = 0; i < 20; i++) {
         await t.drag(find.byType(CustomScrollView).last, const Offset(0, -600));
@@ -537,7 +590,7 @@ void main() {
         await rest(t);
         expect(t.takeException(), isNull, reason: item.name);
       }
-      final g = await t.startGesture(pill(t, open(t)).center);
+      final g = await t.startGesture(card(t, open(t)).center);
       await t.pump(const Duration(milliseconds: 420));
       await g.moveBy(const Offset(-20, 0));
       await rest(t);

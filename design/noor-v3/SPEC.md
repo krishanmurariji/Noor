@@ -727,3 +727,11 @@ After test build 281. This counts before section 19.
 * **Singers:** "Singers" in the letters of the logo, Settings on the right, no
   heading. Holding one puts an × on each; × removes at once, with Undo. A tap
   anywhere else or Back ends it. More singers: Settings, Set up Noor.
+* **Library:** large cards instead of pills, 190 high, corners of 28, at the
+  left, with about a sixth of the screen for the next one. Each has the picture
+  of its list, dark at the bottom, its name, "Playlist, 18 songs", Shuffle and
+  Play. They follow the finger, and after the last comes the first. The songs
+  of the open card stand below and change with it; a swipe on them slides too.
+  Behind the top, up to the end of the cards, stands the same picture, soft and
+  pale, and changes with the card. Holding a card makes all narrow, to move it
+  or drag it to the top to delete it, with Undo, as before.

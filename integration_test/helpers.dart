@@ -63,8 +63,11 @@ Future<void> openLocalMusic(WidgetTester t) async {
       .read(libraryShowsProvider.notifier)
       .set(LibraryPart.phone, true);
   await idle(t, const Duration(seconds: 1));
-  final pill = find.bySemanticsLabel('Local music');
-  if (pill.evaluate().isNotEmpty) await t.tap(pill.first);
+  final card = find.bySemanticsLabel('Local music');
+  // The next card is mostly off the screen: its left side can be tapped.
+  if (card.evaluate().isNotEmpty) {
+    await t.tapAt(t.getTopLeft(card.last) + const Offset(20, 40));
+  }
   await idle(t, const Duration(seconds: 1));
 }
 

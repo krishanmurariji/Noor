@@ -448,5 +448,7 @@ SPEC 18 and built.
 
 **After the third phone test.** SPEC 20, built. The server calls some singers
 by a shorter name ("Diljit"): `findSinger` then believes only what their page
-says of them. `singersWithPageProvider` leaves out who has no page. Open, for
-the owner to decide: the Library with large cards and a faded cover behind.
+says of them. `singersWithPageProvider` leaves out who has no page. The owner's
+idea of large cards in the Library is built too (`card_slider.dart`).
+`NoorSoftArtwork` is a tiny picture drawn large, not a blur: a real blur would
+be worked out again with every picture of the moving ring.
