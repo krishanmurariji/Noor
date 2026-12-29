@@ -9,6 +9,7 @@ import '../providers/library_provider.dart';
 import '../providers/now_playing_provider.dart';
 import '../providers/room_provider.dart';
 import '../providers/singer_provider.dart';
+import '../services/daily_message.dart' show shortTitle;
 import '../services/song_details.dart';
 import '../theme/noor_icons.dart';
 import '../theme/noor_look.dart';
@@ -38,7 +39,6 @@ class NoorFrameSize {
     cover = math.max(120, math.min(room, math.max(250, screen.width * .72)));
     smallCover = math.min(105, screen.width * .267);
     singer = math.min(76, screen.width * .193);
-    detailsTop = coverTop + text.scale(20) * 1.2 + 12;
   }
 
   final Size screen;
@@ -59,9 +59,6 @@ class NoorFrameSize {
   late final double smallCover;
   late final double singer;
   double get smallCoverTop => top + 72;
-
-  /// Where the small cover stands while the details are open.
-  late final double detailsTop;
 
   double get sheetTop => screen.height - sheet;
 
@@ -121,7 +118,10 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
     final known = song.isLocal || now.loading || now.failed
         ? null
         : ref.watch(songDetailsProvider(song.videoId)).valueOrNull;
-    final singers = allSingersOf(song, known);
+    final named = allSingersOf(song, known);
+    final singers = song.isLocal
+        ? named
+        : ref.watch(singersWithPageProvider(named.join('\n')));
     final many = singers.length > 1;
     void details() {
       HapticFeedback.selectionClick();
@@ -134,16 +134,14 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
     // Loading or failed: said where the second line of the name would be.
     final status = now.loading || now.failed ? now.line : null;
 
-    Text title(int lines, [TextAlign align = TextAlign.start]) =>
-        Text(song.title,
-            maxLines: lines,
-            textAlign: align,
-            overflow: TextOverflow.ellipsis,
-            style: NoorLook.sheetTitle.copyWith(
-                fontSize: 20,
-                height: 1.2,
-                letterSpacing: -.3,
-                fontWeight: FontWeight.w500));
+    Text title(int lines) => Text(shortTitle(song),
+        maxLines: lines,
+        overflow: TextOverflow.ellipsis,
+        style: NoorLook.sheetTitle.copyWith(
+            fontSize: 20,
+            height: 1.2,
+            letterSpacing: -.3,
+            fontWeight: FontWeight.w500));
     final said = status == null
         ? null
         : Semantics(
@@ -164,48 +162,34 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
         ),
       ],
     ];
-    // One singer stands across from the name; more get a line of their own.
-    final bigName = many
-        ? Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-                Row(children: [Flexible(child: title(1)), ...heart]),
-                if (said != null)
-                  said
-                else
-                  NoorSingerGroup(singers, onTap: details),
-              ])
-        : ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Row(children: [
-              Expanded(
-                child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(children: [
-                        Flexible(child: title(said == null ? 2 : 1)),
-                        ...heart
-                      ]),
-                      if (said != null) said,
-                    ]),
-              ),
-              if (singers.isNotEmpty) ...[
-                const SizedBox(width: 14),
-                // Too narrow for two names: the photo alone.
-                if (width / textScale < 260)
-                  NoorSingerStack(singers, height: 48, onTap: details)
-                else
-                  ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: width * .42),
-                      child: NoorSingerGroup(singers, onTap: details)),
-              ],
-            ]),
-          );
-    final detailsName = Center(child: title(1, TextAlign.center));
+    // Whoever sings stands across from the name, one or many.
+    final bigName = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(children: [
+        Expanded(
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Flexible(child: title(said == null ? 2 : 1)),
+                  ...heart
+                ]),
+                if (said != null) said,
+              ]),
+        ),
+        if (singers.isNotEmpty) ...[
+          const SizedBox(width: 14),
+          NoorSingerGroup(singers,
+              most: width * (many ? .54 : .42),
+              // Too narrow for two names: the photos alone.
+              photosOnly: width / textScale < 260,
+              onTap: details),
+        ],
+      ]),
+    );
     final smallName = Column(mainAxisSize: MainAxisSize.min, children: [
-      Text(song.title,
+      Text(shortTitle(song),
           // Beside a small cover large text has room for one line.
           maxLines: size.smallCover < 66 * textScale ? 1 : 2,
           textAlign: TextAlign.center,
@@ -219,7 +203,7 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
         // A small phone with large text: smaller, but all of it.
         const FittedBox(fit: BoxFit.scaleDown, child: _Time(small: true)),
     ]);
-    const header = _Header();
+    final header = _Header(details: widget.details);
     const time = Center(child: _Time());
     final small = size.smallCover;
 
@@ -267,31 +251,21 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
                 Positioned(
                     left: 20,
                     right: 20,
-                    top: size.coverTop + size.cover + (many ? 2 : 8),
+                    top: size.coverTop + size.cover + 8,
                     child: Opacity(opacity: big, child: bigName)),
               if (told > 0) ...[
                 Positioned(
-                    left: 20,
-                    right: 20,
-                    top: size.coverTop,
-                    child: Opacity(opacity: told, child: detailsName)),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: size.detailsTop,
-                  // It goes on under the queue card.
-                  bottom: size.screen.height - size.sheet + size.dock - 34,
+                  left: 20,
+                  right: 20,
+                  top: size.coverTop,
+                  bottom: size.screen.height - size.sheet + size.dock + 12,
                   child: NoorSongDetails(song,
-                      corner: small,
-                      open: told,
-                      onClose: () =>
-                          NoorStageScope.of(context)?.showDetails(false)),
+                      singers: singers, corner: small, open: told),
                 ),
               ],
               Positioned(
                 left: at(open((width - size.cover) / 2, 20), 20),
-                top: at(
-                    open(size.coverTop, size.detailsTop), size.smallCoverTop),
+                top: at(size.coverTop, size.smallCoverTop),
                 child: Transform.scale(
                   alignment: Alignment.topLeft,
                   scale: at(open(1, small / size.cover), small / size.cover),
@@ -326,7 +300,10 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
 }
 
 class _Header extends ConsumerWidget {
-  const _Header();
+  const _Header({required this.details});
+
+  /// The details of the song are open: the arrow leaves them, as on a page.
+  final bool details;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -334,19 +311,27 @@ class _Header extends ConsumerWidget {
     final room = state.room;
     final together = state.inRoom && room != null && room.members.length > 1;
     return Row(children: [
-      NoorCircleButton(
-          icon: NoorGlyph.together,
-          iconSize: 19,
-          label: 'Listen together',
-          filled: together,
-          onTap: () => NoorStageScope.of(context)?.open(NoorPage.room)),
+      if (details)
+        NoorCircleButton(
+            icon: NoorGlyph.back,
+            label: 'Close the details',
+            onTap: () => NoorStageScope.of(context)?.showDetails(false))
+      else
+        NoorCircleButton(
+            icon: NoorGlyph.together,
+            iconSize: 19,
+            label: 'Listen together',
+            filled: together,
+            onTap: () => NoorStageScope.of(context)?.open(NoorPage.room)),
       Expanded(
         child: Text(
-            !together
-                ? 'Now playing'
-                : state.isStar
-                    ? 'You lead the room'
-                    : '${room.starName} leads',
+            details
+                ? 'Song details'
+                : !together
+                    ? 'Now playing'
+                    : state.isStar
+                        ? 'You lead the room'
+                        : '${room.starName} leads',
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

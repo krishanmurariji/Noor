@@ -8,10 +8,12 @@ import 'noor_buttons.dart';
 EdgeInsets _place(BuildContext context) => EdgeInsets.fromLTRB(NoorLook.gutter,
     MediaQuery.paddingOf(context).top + 16, NoorLook.gutter, 0);
 
-/// The first row of Library and Singers: "Noor", and one button.
+/// The first row of Library and Singers: "Noor" or the name of the page in
+/// the same letters, and one button.
 class NoorTopRow extends StatelessWidget {
-  const NoorTopRow({super.key, this.action});
+  const NoorTopRow({super.key, this.name = 'Noor', this.action});
 
+  final String name;
   final Widget? action;
 
   @override
@@ -22,9 +24,14 @@ class NoorTopRow extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Semantics(
-                  header: true,
-                  child: const Text('Noor', style: NoorLook.logo)),
+              Flexible(
+                child: Semantics(
+                    header: true,
+                    // Large text on a small phone: smaller, but all of it.
+                    child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(name, style: NoorLook.logo))),
+              ),
               if (action != null) action!,
             ],
           ),

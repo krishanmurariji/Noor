@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noor/providers/library_provider.dart';
 import 'package:noor/providers/now_playing_provider.dart';
@@ -10,6 +11,7 @@ import 'package:noor/screens/noor_dock.dart';
 import 'package:noor/services/rooms/room.dart';
 import 'package:noor/providers/singer_provider.dart';
 import 'package:noor/services/song_details.dart';
+import 'package:noor/services/ytmusic_service.dart';
 import 'package:noor/theme/noor_shapes.dart';
 import 'package:noor/widgets/noor3/noor_picture.dart';
 import 'package:noor/screens/noor_player_sheet.dart';
@@ -32,6 +34,7 @@ Future<void> start(WidgetTester t,
     double text = 1,
     bool still = false,
     SongDetails? details,
+    List<Override> more = const [],
     PlaybackProgress at = place}) async {
   await startApp(t,
       playing: playing ?? on(songs[0]),
@@ -42,6 +45,7 @@ Future<void> start(WidgetTester t,
       still: still,
       overrides: [
         songPlaceProvider.overrideWithValue(at),
+        ...more,
         songDetailsSourceProvider.overrideWithValue(_Known(details)),
         playingListProvider.overrideWith(
             (ref) => PlayingList(id: 'l', title: 'L', songs: songs)),
@@ -185,7 +189,8 @@ void main() {
     final small = t.getRect(picture());
     expect(small.width, lessThan(big.width / 2));
     expect(small.left, lessThan(big.left));
-    expect(small.top, greaterThan(t.getRect(find.text('Kesariya').first).top));
+    expect(find.text('Song details'), findsOneWidget);
+    expect(find.text('Now playing'), findsNothing);
     await slide(t, -80);
     expect(player.did, isEmpty, reason: 'it only slides when it is large');
     await t.tap(cover());
@@ -198,8 +203,8 @@ void main() {
     expect(t.getRect(picture()), rectMoreOrLessEquals(big, epsilon: .5));
     // A pull down closes them and leaves the player, also on the handle.
     for (final from in [
-      () => t.getCenter(find.text('Now playing')),
-      () => t.getCenter(labelled('Close the details')),
+      () => t.getCenter(find.text('Song details')),
+      () => t.getCenter(labelled('Open Arijit Singh')),
     ]) {
       await t.longPress(cover());
       await rest(t);
@@ -242,14 +247,14 @@ void main() {
       expect(find.byType(NoorPlayerSheet), findsNothing);
     });
 
-    testWidgets('two: on the left under the name, the second a circle',
+    testWidgets('two: across from the name too, the second a circle',
         (t) async {
       await start(t,
           playing: on(song('Duet', 'Arijit Singh, Shreya Ghoshal - Topic')));
       final all = labelled('Singers: Arijit Singh, Shreya Ghoshal');
-      expect(t.getRect(all).left, closeTo(20, 1));
-      expect(t.getRect(all).top,
-          greaterThan(t.getRect(find.text('Duet').first).top));
+      expect(t.getRect(all).right, closeTo(373, 1));
+      expect(t.getRect(all).center.dy,
+          closeTo(t.getRect(find.text('Duet').first).center.dy, 3));
       expect(find.text('Arijit Singh'), findsWidgets);
       expect(find.text('Shreya Ghoshal'), findsNothing);
       await openPlace(t, 2);
@@ -264,7 +269,8 @@ void main() {
     });
 
     for (final size in const [Size(280, 653), Size(393, 852)]) {
-      testWidgets('eight on ${size.width.round()}: five, and how many more',
+      testWidgets(
+          'eight on ${size.width.round()}: those that fit, and how many more',
           (t) async {
         await start(t,
             size: size,
@@ -273,9 +279,12 @@ void main() {
                 'Party',
                 'Aa One, Bb Two, Cc Three, Dd Four, Ee Five, Ff Six, Gg Seven, '
                     'Hh Eight')));
-        expect(find.text('+3'), findsOneWidget);
+        expect(find.textContaining(RegExp(r'^\+[3-7]$')), findsOneWidget);
         final all = t.getRect(labelled('Singers: Aa One'));
-        expect(all.right, lessThanOrEqualTo(size.width - 20 + 1));
+        expect(all.right, closeTo(size.width - 20, 1));
+        // The name of the song keeps its place.
+        expect(all.left, greaterThan(size.width * .4));
+        expect(find.text('Party'), findsWidgets);
         expect(all.bottom,
             lessThanOrEqualTo(t.getTopLeft(find.byType(NoorDock)).dy + 1));
         await openPlace(t, 2);
@@ -290,6 +299,30 @@ void main() {
       expect(allSingersOf(song('Duet', 'Arijit Singh, Shreya Ghoshal'), d),
           ['Arijit Singh', 'Shreya Ghoshal']);
       expect(allSingersOf(song('Kesariya', 'T-Series'), d), ['Arijit Singh']);
+    });
+
+    testWidgets('without a page nobody shows, and each person once', (t) async {
+      final names = {
+        'Diljit Dosanjh':
+            const ArtistRef(id: 'UCaaaaaaaaaaaaaaaa1', name: 'Diljit'),
+        'Diljit': const ArtistRef(id: 'UCaaaaaaaaaaaaaaaa1', name: 'Diljit'),
+        'Speed Records': null,
+      };
+      await start(t,
+          playing: on(song('Channo | Punjab 1984', names.keys.join(', '))),
+          more: [
+            singerByNameProvider.overrideWith((ref, n) async => names[n])
+          ]);
+      expect(labelled('Diljit Dosanjh. Song details'), findsOneWidget);
+      expect(find.textContaining('Speed Records'), findsNothing);
+      expect(find.text('Channo'), findsWidgets);
+      player.show(on(song('Kaim', 'Speed Records')));
+      await rest(t);
+      expect(labelled('Speed Records'), findsNothing);
+      stage(t).showDetails(true);
+      await rest(t);
+      expect(labelled('Open Speed'), findsNothing);
+      expect(t.takeException(), isNull);
     });
 
     testWidgets('the details know more than the channel', (t) async {

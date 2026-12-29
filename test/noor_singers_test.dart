@@ -90,7 +90,8 @@ void main() {
     testWidgets('none yet', (t) async {
       await start(t);
       expect(find.text('No singers yet'), findsOneWidget);
-      expect(labelled('Edit'), findsNothing);
+      expect(find.text('Singers'), findsNWidgets(2), reason: 'top and bar');
+      expect(find.text('Noor'), findsNothing);
       await t.tap(find.text('Pick singers'));
       await rest(t);
       expect(find.byType(NoorPickSingers), findsOneWidget);
@@ -102,31 +103,51 @@ void main() {
           listened: ['Singer 3', 'Singer 1', 'Singer 3 & Somebody']);
       expect(box(t).read(keptSingersProvider).singers.first.name, 'Singer 3');
       expect(t.getCenter(find.text('Singer 3')).dx, closeTo(196.5, 1));
-      expect(find.text('5 singers. The biggest is who you play most.'),
+      expect(find.textContaining('The biggest is who you play most.'),
           findsOneWidget);
+      expect(find.textContaining('you keep', findRichText: true), findsNothing);
       await t.tap(find.text('Singer 4'));
       await rest(t);
       expect(find.byType(NoorSingerPage), findsOneWidget);
     });
 
-    testWidgets('nothing played: only the count', (t) async {
+    testWidgets('nothing played: nobody is the biggest; Settings on top',
+        (t) async {
       await start(t, kept: [singer(0)]);
-      expect(find.text('1 singer'), findsOneWidget);
+      expect(find.textContaining('The biggest'), findsNothing);
+      await t.tap(labelled('Settings'));
+      await rest(t);
+      expect(find.text('Set up Noor'), findsOneWidget);
     });
 
-    testWidgets('× removes one, Undo puts them back in their place', (t) async {
+    testWidgets('held: × removes one at once, Undo puts them back', (t) async {
       await start(t, kept: [for (var i = 0; i < 4; i++) singer(i)]);
-      await t.tap(labelled('Edit'));
+      expect(labelled('Remove Singer'), findsNothing);
+      await t.longPress(find.text('Singer 1'));
       await rest(t);
+      expect(labelled('Remove Singer'), findsNWidgets(4));
       await t.tap(labelled('Remove Singer 2'));
       await rest(t);
       expect(kept(t), ['Singer 0', 'Singer 1', 'Singer 3']);
       await t.tap(find.text('Undo'));
       await rest(t);
       expect(kept(t), [for (var i = 0; i < 4; i++) 'Singer $i']);
-      await t.tap(find.text('Singer 2'), warnIfMissed: false);
-      await rest(t);
-      expect(find.byType(NoorSingerPage), findsNothing);
+      // A tap beside them, on a singer, or Back ends it and opens nothing.
+      for (final end in [
+        () => t.tapAt(const Offset(20, 600)),
+        () => t.tap(find.text('Singer 2')),
+        () => t.binding.handlePopRoute(),
+      ]) {
+        expect(labelled('Remove Singer'), findsNWidgets(4));
+        await end();
+        await rest(t);
+        expect(labelled('Remove Singer'), findsNothing);
+        expect(find.byType(NoorSingerPage), findsNothing);
+        expect(find.byType(NoorSingers), findsOneWidget);
+        await t.longPress(find.text('Singer 1'));
+        await rest(t);
+      }
+      expect(kept(t), hasLength(4));
     });
 
     for (final (size, text) in const [

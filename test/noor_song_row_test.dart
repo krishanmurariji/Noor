@@ -649,11 +649,8 @@ void main() {
               description: 'Song: Kesariya\nLyrics: Amitabh Bhattacharya\n'
                   'Label: Sony Music India'));
       for (final text in [
-        for (final (a, b) in [
-          ('500M', 'views'),
-          ('5M', 'likes'),
-          ('Jul 2022', 'released')
-        ]) ...[a, b],
+        for (final (a, b) in [('500M', 'views'), ('5M', 'likes')]) ...[a, b],
+        'Released Jul 2022',
         'Sony Music India',
       ]) {
         expect(find.text(text, findRichText: true), findsOneWidget,

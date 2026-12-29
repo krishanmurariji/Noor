@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -53,7 +54,9 @@ final keptSingersProvider =
   );
 });
 
-/// The singers you keep, scattered around the one you play most.
+/// The singers you keep, scattered around the one you play most. Holding one
+/// puts an × on each: a tap on it takes them away, a tap anywhere else or Back
+/// ends that.
 class NoorSingers extends ConsumerStatefulWidget {
   const NoorSingers({super.key});
 
@@ -63,6 +66,11 @@ class NoorSingers extends ConsumerStatefulWidget {
 
 class _NoorSingersState extends ConsumerState<NoorSingers> {
   bool _editing = false;
+
+  void _edit(bool on) {
+    if (on) HapticFeedback.mediumImpact();
+    setState(() => _editing = on);
+  }
 
   void _remove(ArtistRef singer) {
     HapticFeedback.mediumImpact();
@@ -78,31 +86,21 @@ class _NoorSingersState extends ConsumerState<NoorSingers> {
   Widget build(BuildContext context) {
     final (:singers, :played) = ref.watch(keptSingersProvider);
     final editing = _editing && singers.isNotEmpty;
-    return Material(
+    final page = Material(
       color: NoorLook.page,
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             NoorTopRow(
-              action: singers.isEmpty
-                  ? null
-                  : NoorCircleButton(
-                      icon: editing ? NoorGlyph.check : NoorGlyph.edit,
-                      iconSize: 19,
-                      filled: editing,
-                      label: editing ? 'Done' : 'Edit',
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _editing = !editing);
-                      },
-                    ),
+              name: 'Singers',
+              action: NoorCircleButton(
+                  icon: NoorGlyph.settings,
+                  label: 'Settings',
+                  onTap: () =>
+                      NoorStageScope.of(context)?.open(NoorPage.settings)),
             ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 18, 20, 0),
-              child:
-                  NoorHeading('**Singers** you keep', style: NoorLook.message),
-            ),
+            const SizedBox(height: 10),
             if (singers.isEmpty)
               NoorEmpty(
                   shape: NoorShape.wave,
@@ -117,23 +115,24 @@ class _NoorSingersState extends ConsumerState<NoorSingers> {
             else ...[
               _Scatter(
                 singers: singers,
-                onTap:
-                    editing ? null : (a) => openSingerPage(context, artist: a),
-                onRemove: editing ? _remove : null,
+                onTap: (a) =>
+                    editing ? _edit(false) : openSingerPage(context, artist: a),
+                onHold: () => _edit(true),
+                onRemove: _remove,
+                editing: editing,
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: SizedBox(
                   width: double.infinity,
                   child: Text(
-                      [
-                            singers.length == 1
-                                ? '1 singer'
-                                : '${singers.length} singers',
-                            if (played && singers.length > 1)
-                              'The biggest is who you play most',
-                          ].join('. ') +
-                          (played && singers.length > 1 ? '.' : ''),
+                      editing
+                          ? 'Tap × to remove, anywhere else to go back.'
+                          : [
+                              if (played && singers.length > 1)
+                                'The biggest is who you play most.',
+                              'Hold one to remove singers.',
+                            ].join(' '),
                       textAlign: TextAlign.center,
                       style: NoorLook.small.copyWith(fontSize: 13.5)),
                 ),
@@ -143,6 +142,17 @@ class _NoorSingersState extends ConsumerState<NoorSingers> {
           ],
         ),
       ),
+    );
+    return PopScope(
+      canPop: !editing,
+      onPopInvokedWithResult: (gone, _) {
+        if (!gone) _edit(false);
+      },
+      child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true, // a tap on a singer or Back does it too
+          onTap: editing ? () => _edit(false) : null,
+          child: page),
     );
   }
 }
@@ -163,9 +173,18 @@ const _places = [
 ];
 
 class _Scatter extends StatelessWidget {
-  const _Scatter({required this.singers, this.onTap, this.onRemove});
+  const _Scatter(
+      {required this.singers,
+      required this.onTap,
+      required this.onHold,
+      required this.onRemove,
+      required this.editing});
   final List<ArtistRef> singers;
-  final void Function(ArtistRef)? onTap, onRemove;
+  final void Function(ArtistRef) onTap, onRemove;
+  final VoidCallback onHold;
+
+  /// Each has its ×.
+  final bool editing;
 
   static final _name = NoorLook.small.copyWith(color: NoorLook.ink);
   static final _first = NoorLook.row.copyWith(fontSize: 15);
@@ -221,44 +240,59 @@ class _Scatter extends StatelessWidget {
       top: y - size / 2,
       width: wide,
       child: Stack(clipBehavior: Clip.none, children: [
-        NoorTap(
-          onTap: onTap == null ? null : () => onTap!(a),
-          radius: 24,
-          child: Column(children: [
-            NoorPicture(
-                shape: NoorShape.wave,
-                size: size,
-                gap: i == 0 ? 10 : null,
-                icon: NoorGlyph.person,
-                url: photo),
-            SizedBox(height: i == 0 ? 2 : 6),
-            SizedBox(
-              width: room,
-              child: Text(a.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: i == 0 ? _first : _name),
-            ),
-          ]),
-        ),
-        if (onRemove != null)
+        GestureDetector(
+            excludeFromSemantics: true,
+            onLongPress: editing ? null : onHold,
+            child: Semantics(
+                customSemanticsActions: {
+                  CustomSemanticsAction(label: 'Remove ${a.name}'): () =>
+                      onRemove(a),
+                },
+                child: NoorTap(
+                  onTap: () => onTap(a),
+                  radius: 24,
+                  child: Column(children: [
+                    NoorPicture(
+                        shape: NoorShape.wave,
+                        size: size,
+                        gap: i == 0 ? 10 : null,
+                        icon: NoorGlyph.person,
+                        url: photo),
+                    SizedBox(height: i == 0 ? 2 : 6),
+                    SizedBox(
+                      width: room,
+                      child: Text(a.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: i == 0 ? _first : _name),
+                    ),
+                  ]),
+                ))),
+        if (editing)
           Positioned(
             right: (wide - size) / 2 - 8,
             top: -8,
             child: NoorTap(
-              onTap: () => onRemove!(a),
+              onTap: () => onRemove(a),
               label: 'Remove ${a.name}',
               radius: 16,
               around: const EdgeInsets.all(8),
-              child: Container(
-                width: 32,
-                height: 32,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                    shape: BoxShape.circle, color: NoorLook.ink),
-                child: const NoorIcon(NoorGlyph.close,
-                    size: 16, color: NoorLook.onInk),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: still ? 1 : 0, end: 1),
+                duration: NoorLook.quick,
+                curve: Curves.easeOutBack,
+                builder: (_, v, child) =>
+                    Transform.scale(scale: v, child: child),
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(
+                      shape: BoxShape.circle, color: NoorLook.ink),
+                  child: const NoorIcon(NoorGlyph.close,
+                      size: 16, color: NoorLook.onInk),
+                ),
               ),
             ),
           ),

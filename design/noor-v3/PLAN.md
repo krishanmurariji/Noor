@@ -445,3 +445,8 @@ SPEC 18 and built.
   is open and the song plays: that is where a second singer is named.
 * Words about servers go through `plainServers` in `app_log.dart`. Hosts and
   addresses in the code stay as they are.
+
+**After the third phone test.** SPEC 20, built. The server calls some singers
+by a shorter name ("Diljit"): `findSinger` then believes only what their page
+says of them. `singersWithPageProvider` leaves out who has no page. Open, for
+the owner to decide: the Library with large cards and a faded cover behind.

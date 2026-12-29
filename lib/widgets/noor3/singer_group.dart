@@ -20,17 +20,54 @@ String _said(List<String> names) =>
 
 /// Everyone who sings a song, in the player: the first with photo and name,
 /// the others as circles that lie over each other. All of it is one button.
+/// It stands across from the name of the song and is at most [most] wide: the
+/// first name comes first, then as many photos as there is room for.
 class NoorSingerGroup extends StatelessWidget {
-  const NoorSingerGroup(this.names, {super.key, required this.onTap});
+  const NoorSingerGroup(this.names,
+      {super.key,
+      required this.most,
+      required this.onTap,
+      this.photosOnly = false});
   final List<String> names;
+  final double most;
   final VoidCallback onTap;
 
-  static const _size = 40.0, _step = 27.0;
+  /// No room for a name at all.
+  final bool photosOnly;
+
+  static const _size = 40.0, _step = 22.0;
+
+  /// How wide [n] circles are behind the pill, or alone.
+  double _wide(int n) => n * _step + _size - _step - (photosOnly ? 0 : 10);
+
+  /// How many circles there are, with the one for "+3".
+  int _circles(BuildContext context, int others) {
+    var room = most;
+    if (!photosOnly) {
+      final name = TextPainter(
+          text: TextSpan(text: names.first, style: _First.style),
+          maxLines: 1,
+          textScaler: MediaQuery.textScalerOf(context),
+          textDirection: TextDirection.ltr)
+        ..layout();
+      room -= name.width + _First.around;
+      name.dispose();
+    }
+    var n = math.min(others, _most);
+    // Rather a shorter name than nobody else.
+    while (n > math.min(others, 2) && _wide(n) > room) {
+      n--;
+    }
+    return n;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final others = names.skip(1).take(_most - 1).toList();
-    final more = names.length - _most;
+    final rest = photosOnly ? names : names.skip(1).toList();
+    final n = _circles(context, rest.length);
+    final others =
+        rest.take(rest.length <= math.min(n, _most - 1) ? n : n - 1).toList();
+    final more = rest.length - others.length;
     final circles = [
       for (final n in others) _Circle(name: n, size: _size),
       if (more > 0) _Circle(more: more, size: _size),
@@ -39,21 +76,26 @@ class NoorSingerGroup extends StatelessWidget {
       onTap: onTap,
       label: _said(names),
       radius: 22,
-      around: const EdgeInsets.symmetric(vertical: 2),
+      // A photo alone is 40 wide.
+      around: EdgeInsets.symmetric(vertical: 2, horizontal: photosOnly ? 4 : 0),
       child: ExcludeSemantics(
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Flexible(child: _First(names.first)),
-          if (circles.isNotEmpty)
-            SizedBox(
-              // The first circle lies over the end of the pill.
-              width: circles.length * _step + _size - _step - 10,
-              height: _size,
-              child: Stack(clipBehavior: Clip.none, children: [
-                for (final (i, c) in circles.indexed)
-                  Positioned(left: i * _step - 10, child: c),
-              ]),
-            ),
-        ]),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: most, minHeight: 44),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (!photosOnly) Flexible(child: _First(names.first)),
+            if (circles.isNotEmpty)
+              SizedBox(
+                // The first circle lies over the end of the pill.
+                width: _wide(circles.length),
+                height: _size,
+                child: Stack(clipBehavior: Clip.none, children: [
+                  for (final (i, c) in circles.indexed)
+                    Positioned(
+                        left: i * _step - (photosOnly ? 0 : 10), child: c),
+                ]),
+              ),
+          ]),
+        ),
       ),
     );
   }
@@ -108,6 +150,11 @@ class _First extends ConsumerWidget {
   const _First(this.name);
   final String name;
 
+  static final style = NoorLook.row.copyWith(fontSize: 13.5);
+
+  /// Everything beside the letters: photo, gaps and rim.
+  static const around = 67.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final photo = ref.watch(songSingerProvider(name))?.photoUrl ?? '';
@@ -128,9 +175,7 @@ class _First extends ConsumerWidget {
         const SizedBox(width: 9),
         Flexible(
           child: Text(name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: NoorLook.row.copyWith(fontSize: 13.5)),
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
         ),
       ]),
     );

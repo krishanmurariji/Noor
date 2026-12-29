@@ -135,6 +135,24 @@ void main() {
       'the player: seven singers, small phone, large text',
       (t) => _frame(t, 'player-many-small', 1,
           song: party, size: const Size(280, 653), text: 1.35));
+  for (final (name, song) in [
+    ('details-many', party),
+    (
+      'details-two',
+      _song('raataan', 'Raataan Lambiyan', 'Jubin Nautiyal, Asees Kaur')
+    ),
+    ('details-bare', _song('softly', 'Softly', 'Karan Aujla')),
+  ]) {
+    testWidgets(
+        'song details: $name',
+        (t) => _frame(t, name, 1, song: song, more: [
+              if (name == 'details-bare')
+                songDetailsSourceProvider.overrideWithValue(_Bare()),
+            ], then: () async {
+              NoorStageScope.of(t.element(find.byType(NoorDock)))!
+                  .showDetails(true);
+            }));
+  }
   testWidgets(
       'the player: two singers',
       (t) => _frame(t, 'player-two', 1,
@@ -240,6 +258,10 @@ void main() {
       'singers: loading',
       (t) => _singers(t, 'singer-loading',
           loading: true, then: () => t.tap(find.text('Karan Aujla'))));
+  testWidgets(
+      'singers: held',
+      (t) => _singers(t, 'singers-held',
+          then: () => t.longPress(find.text('Karan Aujla'))));
   testWidgets('singers: kept', (t) => _singers(t, 'singers'));
   testWidgets(
       'singers: small',
@@ -548,6 +570,16 @@ Future<void> _somePlaylists(WidgetTester t, {int more = 0}) async {
     final p = await lists.create(name);
     await lists.addSong(p.id, _song(song.$1, song.$2, song.$3));
   }
+}
+
+class _Bare implements SongDetailsSource {
+  @override
+  Future<SongDetails?> fetch(String videoId) async => SongDetails(
+      videoId: videoId,
+      channel: 'x',
+      views: 25400000,
+      likes: 150000,
+      published: DateTime(2025, 8, 17));
 }
 
 class _Details implements SongDetailsSource {

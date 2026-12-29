@@ -362,7 +362,9 @@ void main() {
     testWidgets('singers and albums from YouTube Music', (t) async {
       await start(t);
       await ask(t, 'arijit singh');
-      await t.tap(find.text('Singers').first);
+      // Not the title of the page behind the card.
+      await t.tap(find.descendant(
+          of: find.byType(NoorSearch), matching: find.text('Singers')));
       await rest(t);
       expect(find.text('Arijit Singh'), findsWidgets);
       await t.drag(find.byType(CustomScrollView).last, const Offset(0, 500));

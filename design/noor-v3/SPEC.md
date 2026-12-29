@@ -707,3 +707,23 @@ Also 29 December 2026, after test build 279. This counts before section 18.
   more, no face could be told from the next.
 * **Cover:** a tap pauses and plays on, two like the song, holding opens the
   details.
+
+## 20. Changed by the owner after the third phone test
+
+After test build 281. This counts before section 19.
+
+* **Who sings, in the player:** always across from the name, on the right, one
+  or many. At most a bit over half the width: the first name, as many photos as
+  fit, then "+n". On a very narrow phone only photos.
+* **Nobody without a page:** a singer who was looked for and has no page does
+  not show, in the player or in the details. While that is not known, also
+  offline, the name stays. The same person never shows twice.
+* **Song details:** no second card. The cover goes to its corner with the name
+  and the release beside it; under it tiles share all the room: views and
+  likes, the singer (one takes the whole width, two share it, more slide
+  sideways), album and label. The button top left becomes the back arrow.
+* The player shows the name of a song without its decoration: "Channo", not
+  "Channo | Punjab 1984 | …".
+* **Singers:** "Singers" in the letters of the logo, Settings on the right, no
+  heading. Holding one puts an × on each; × removes at once, with Undo. A tap
+  anywhere else or Back ends it. More singers: Settings, Set up Noor.

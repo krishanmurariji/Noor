@@ -67,8 +67,19 @@ Future<ArtistRef?> findSinger(YtMusicService s, String name) async {
   for (final a in list.take(3)) {
     if (norm(a.name) == norm(first)) return a;
   }
-  return list.isNotEmpty && clearlyNames(first, list.first.name)
-      ? list.first
+  if (list.isEmpty) return null;
+  final best = list.first;
+  if (clearlyNames(first, best.name)) return best;
+  // Some go by a shorter name there: Diljit Dosanjh is "Diljit". Only what
+  // their page says of them tells them from somebody else.
+  final words = norm(first).split(' ');
+  if (!norm(best.name)
+      .split(' ')
+      .any((w) => w.length > 2 && words.contains(w))) {
+    return null;
+  }
+  return norm((await s.artist(best.id)).bio).contains(norm(first))
+      ? best
       : null;
 }
 
@@ -287,6 +298,23 @@ final songSingerProvider =
     if (a.name.toLowerCase() == name.toLowerCase()) return a;
   }
   return ref.watch(singerByNameProvider(name)).valueOrNull;
+});
+
+/// Of [names] (joined with "\n") those who have a page, each person once.
+/// Somebody who was looked for and is not there has nothing to show: a label,
+/// or a name that was read wrongly. While that is not known, also offline,
+/// the name stays.
+final singersWithPageProvider =
+    Provider.autoDispose.family<List<String>, String>((ref, names) {
+  final seen = <String>{};
+  return [
+    for (final n in names.split('\n'))
+      if (n.isNotEmpty)
+        if (ref.watch(songSingerProvider(n)) case final a?) ...[
+          if (seen.add(a.id)) n
+        ] else if (!ref.watch(singerByNameProvider(n)).hasValue)
+          n
+  ];
 });
 
 /// The first singer of [song], or null when nobody is named.
