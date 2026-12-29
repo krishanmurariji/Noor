@@ -15,6 +15,7 @@ import '../widgets/noor3/noor_small_sheet.dart';
 import '../widgets/noor_toast.dart';
 import 'home_screen.dart';
 import 'noor_dock.dart';
+import 'noor_home.dart';
 import 'noor_player_sheet.dart';
 import 'noor_queue_sheet.dart';
 import 'noor_stage_scope.dart';
@@ -251,18 +252,22 @@ class _NoorStageState extends ConsumerState<NoorStage>
 
   Route<void> _routeOf(NoorPage page) => MaterialPageRoute<void>(
       settings: page.route,
-      builder: (_) => widget.pageFor?.call(page) ?? _oldPage(page));
+      builder: (_) => widget.pageFor?.call(page) ?? _pageOf(page));
 
-  /// Today's pages, until each of them has its new one.
-  static Widget _oldPage(NoorPage page) => switch (page) {
+  /// The pages. The ones in [NoorOldPage], and Settings, are still today's.
+  static Widget _pageOf(NoorPage page) => switch (page) {
         NoorPage.settings => const SettingsScreen(),
         NoorPage.search => const NoorOldPage(child: SearchPage()),
         NoorPage.library =>
-          const NoorOldPage(child: HomeScreen(tab: HomeTab.albums)),
+          // Its first slider has History, My Favorites and My Music.
+          const NoorOldPage(child: HomeScreen()),
         NoorPage.singers =>
           const NoorOldPage(child: HomeScreen(tab: HomeTab.singers)),
-        _ => const NoorOldPage(child: HomeScreen()),
+        _ => const NoorHome(),
       };
+
+  @override
+  int get place => _place;
 
   @override
   void open(NoorPage page) {

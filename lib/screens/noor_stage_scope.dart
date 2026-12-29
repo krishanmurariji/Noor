@@ -36,6 +36,9 @@ abstract interface class NoorStageControl {
   /// 0: the page, 1: the player, 2: the queue. The player needs a song.
   void moveTo(int place);
 
+  /// Which of the three it is now.
+  int get place;
+
   /// A finger pulls the sheets. [least] and [most] say how far this part of
   /// the screen can bring them.
   void pullStart(int least, int most);
@@ -100,10 +103,14 @@ class NoorPull extends StatefulWidget {
     required this.most,
     required this.child,
     this.enabled = true,
+    this.onDown,
   });
 
   final int least, most;
   final bool enabled;
+
+  /// A pull down where there is nothing left to pull down (Home: search).
+  final VoidCallback? onDown;
   final Widget child;
 
   @override
@@ -117,7 +124,11 @@ class _NoorPullState extends State<NoorPull> {
   @override
   Widget build(BuildContext context) {
     final stage = NoorStageScope.of(context);
-    if (!widget.enabled || stage == null) return widget.child;
+    final onDown = widget.onDown;
+    if (stage == null || (!widget.enabled && onDown == null)) {
+      return widget.child;
+    }
+    final most = widget.enabled ? widget.most : widget.least;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       excludeFromSemantics: true,
@@ -125,7 +136,7 @@ class _NoorPullState extends State<NoorPull> {
       onVerticalDragStart: (d) {
         _start = _last = d.globalPosition.dy;
         _began = _moved = d.sourceTimeStamp;
-        stage.pullStart(widget.least, widget.most);
+        stage.pullStart(widget.least, most);
       },
       onVerticalDragUpdate: (d) {
         _last = d.globalPosition.dy;
@@ -141,6 +152,7 @@ class _NoorPullState extends State<NoorPull> {
             moved - began < NoorLook.flickTime &&
             (d.primaryVelocity ?? 0) * dy > 0;
         stage.pullEnd(dy, fast: fast);
+        if (dy > NoorLook.dragFar) onDown?.call();
       },
       child: widget.child,
     );

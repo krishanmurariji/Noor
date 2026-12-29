@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noor/models/song.dart';
+import 'package:noor/providers/daily_provider.dart';
 import 'package:noor/providers/now_playing_provider.dart';
 import 'package:noor/providers/player_provider.dart';
 import 'package:noor/providers/queue_rules.dart';
@@ -51,7 +52,9 @@ Future<void> shot(WidgetTester t, String name, Widget screen,
     Future<void> Function()? before}) async {
   t.view.devicePixelRatio = 2;
   t.view.physicalSize = size * 2;
-  t.view.padding = const FakeViewPadding(top: 54 * 2, bottom: 20 * 2);
+  // Short phones have a thin status bar.
+  t.view.padding =
+      FakeViewPadding(top: size.height < 700 ? 56 : 108, bottom: 40);
   t.view.viewPadding = t.view.padding;
   t.platformDispatcher.textScaleFactorTestValue = text;
   addTearDown(t.view.reset);
@@ -101,8 +104,36 @@ void main() {
       (t) => _frame(t, 'frame-paused', 1, status: NebulaPlayerStatus.paused));
   testWidgets('the frame: choosing a play mode',
       (t) => _frame(t, 'frame-mode', 1, choosing: NoorPlayMode.shuffle));
-  testWidgets("the frame: today's Home",
-      (t) => _frame(t, 'frame-old-home', 0, old: true));
+  testWidgets('Home', (t) => _home(t, 'home', _taste));
+  testWidgets('Home: playing',
+      (t) => _home(t, 'home-playing', _arrivals, song: _songs[0]));
+  testWidgets('Home: a cover plays',
+      (t) => _home(t, 'home-one-plays', _because, song: _because.songs[0]));
+  testWidgets('Home: singers picked', (t) => _home(t, 'home-picked', _picked));
+  testWidgets(
+      'Home: nothing yet', (t) => _home(t, 'home-nothing', _nothingYet));
+  testWidgets('Home: being worked out',
+      (t) => _home(t, 'home-waiting', HomeView.waiting));
+  testWidgets(
+      'Home: small phone',
+      (t) => _home(t, 'home-360', _because,
+          song: _songs[0], size: const Size(360, 640)));
+  testWidgets(
+      'Home: small phone, large text',
+      (t) => _home(t, 'home-360-large', _because,
+          song: _songs[0], size: const Size(360, 640), text: 1.35));
+  testWidgets(
+      'Home: smallest phone, large text',
+      (t) => _home(t, 'home-280-large', _because,
+          song: _songs[0], size: const Size(280, 653), text: 1.35));
+  testWidgets(
+      'Home: smallest phone, nothing yet',
+      (t) => _home(t, 'home-280-nothing', _nothingYet,
+          size: const Size(280, 653), text: 1.35));
+  testWidgets(
+      'Home: tablet',
+      (t) => _home(t, 'home-tablet', _taste,
+          song: _songs[0], size: const Size(800, 1280)));
   testWidgets(
       'the frame: small phone, large text, player',
       (t) => _frame(t, 'frame-small-player', 1,
@@ -133,12 +164,69 @@ final _songs = [
   _song('softly', 'Softly', 'Karan Aujla'),
 ];
 
-/// The frame over an empty page, or over today's Home ([old]).
+HomeView _view(String message, String why, List<(String, String, String)> l) =>
+    HomeView(
+        message: message,
+        why: why,
+        songs: [for (final (id, title, by) in l) _song(id, title, by)]);
+
+const _r = ('raataan-lambiyan', 'Raataan Lambiyan', 'Jubin Nautiyal');
+const _e = ('excuses', 'Excuses', 'AP Dhillon');
+const _l = ('lahore', 'Lahore', 'Guru Randhawa');
+const _so = ('softly', 'Softly', 'Karan Aujla');
+const _p = ('pehle-bhi-main', 'Pehle Bhi Main', 'Vishal Mishra');
+const _k = ('kesariya', 'Kesariya', 'Arijit Singh');
+const _c = ('chaleya', 'Chaleya', 'Arijit Singh');
+const _t = ('tum-hi-ho', 'Tum Hi Ho', 'Arijit Singh');
+const _b = ('born-to-shine', 'Born to Shine', 'Diljit Dosanjh');
+
+final _taste = _view('Songs that match **your taste**',
+    'From your last two weeks of listening', [
+  _p, _r, _e, _l, //
+  ('night-changes', 'Night Changes', 'One Direction'),
+  ('blinding-lights', 'Blinding Lights', 'The Weeknd'), _so,
+]);
+final _arrivals = _view('**New arrivals** from singers you play',
+    'You play Karan Aujla and AP Dhillon most days', [
+  _so, _e, _b, //
+  ('brown-munde', 'Brown Munde', 'AP Dhillon'),
+  ('high-rated-gabru', 'High Rated Gabru', 'Guru Randhawa'), _l,
+  ('satranga', 'Satranga', 'Arijit Singh'),
+]);
+final _because =
+    _view('Because you played **Satranga** a lot', '9 times this week', [
+  _p, _k, //
+  ('apna-bana-le', 'Apna Bana Le', 'Arijit Singh'), _c,
+  ('tujhe-kitna-chahne-lage', 'Tujhe Kitna Chahne Lage', 'Arijit Singh'), _t,
+  _r,
+]);
+final _picked = _view(
+    '**Start** with singers you picked',
+    'Play a few songs and this gets closer to you',
+    [_k, _t, _r, _e, _so, _c, _b]);
+const _nothingYet = HomeView(
+    message: '**Nothing** played yet',
+    why: 'Search for a song you love, or pick singers and Noor will suggest '
+        'songs here.');
+
+Future<void> _home(WidgetTester t, String name, HomeView view,
+    {Song? song, Size size = const Size(393, 852), double text = 1}) async {
+  SharedPreferences.setMockInitialValues({'noor_hint_swipe_up': true});
+  await shot(t, name, const NoorStage(), size: size, text: text, overrides: [
+    homeViewProvider.overrideWithValue(view),
+    playerProvider.overrideWith((ref) => _Player(song == null
+        ? const NebulaPlayerState()
+        : NebulaPlayerState(song: song, status: NebulaPlayerStatus.playing))),
+    songPlaceProvider.overrideWithValue(const PlaybackProgress(
+        Duration(minutes: 2, seconds: 46), Duration(minutes: 4, seconds: 28))),
+  ]);
+}
+
+/// The frame over an empty page.
 Future<void> _frame(WidgetTester t, String name, int place,
     {NebulaPlayerStatus status = NebulaPlayerStatus.playing,
     Song? song,
     NoorPlayMode? choosing,
-    bool old = false,
     Size size = const Size(393, 852),
     double text = 1}) async {
   SharedPreferences.setMockInitialValues({});
@@ -146,15 +234,13 @@ Future<void> _frame(WidgetTester t, String name, int place,
       t,
       name,
       NoorStage(
-          pageFor: old
-              ? null
-              : (_) => const Column(children: [
-                    NoorTopRow(
-                        action: NoorCircleButton(
-                            icon: NoorGlyph.settings,
-                            label: 'Settings',
-                            onTap: _nothing)),
-                  ])),
+          pageFor: (_) => const Column(children: [
+                NoorTopRow(
+                    action: NoorCircleButton(
+                        icon: NoorGlyph.settings,
+                        label: 'Settings',
+                        onTap: _nothing)),
+              ])),
       size: size,
       text: text,
       overrides: [

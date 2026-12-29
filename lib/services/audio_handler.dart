@@ -474,6 +474,10 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
   AudioPlayer get player => _player;
   int get cachedSongCount => _cache?.count ?? 0;
 
+  /// Done once Noor knows which songs are saved; before that [isCached] says
+  /// no to all of them.
+  Future<void> get cacheReady => _ensureCache();
+
   /// True when [videoId] is fully downloaded on this device.
   bool isCached(String videoId) => _cache?.contains(videoId) ?? false;
   int get cacheSizeBytes => _cache?.totalBytes ?? 0;

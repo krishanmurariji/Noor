@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:noor/theme/noor_search_button.dart';
 import 'package:noor/main.dart' as app;
+import 'package:noor/screens/noor_home.dart';
 
 import 'helpers.dart';
 
@@ -16,7 +16,7 @@ void main() {
       (t) async {
     app.main();
     expect(
-        await waitFor(t, find.byType(NoorSearchButton),
+        await waitFor(t, find.byType(NoorHome),
             timeout: const Duration(seconds: 90)),
         isTrue,
         reason: 'Home did not appear');
@@ -30,7 +30,10 @@ void main() {
     report('offline: message shown');
 
     // My Music with the permission granted: no permission button.
-    // The slider is My History, My Favorites, My Music; Home opens on
+    // It is in Library, until the new Library is there.
+    await t.tap(find.text('Library').first);
+    await idle(t, const Duration(seconds: 1));
+    // The slider is My History, My Favorites, My Music; it opens on
     // whichever card first has songs, which can be History or Music
     // depending on when the phone's music finishes loading. Step right
     // (tap the card beside the open one) until My Music is on screen.
@@ -78,7 +81,7 @@ void main() {
       report('my music: phone song NOT listed');
     }
 
-    await t.tap(find.byType(NoorSearchButton));
+    await tapBlackButton(t);
     await idle(t, const Duration(seconds: 1));
     await t.enterText(find.byType(TextField).first, 'rain');
     await t.testTextInput.receiveAction(TextInputAction.search);

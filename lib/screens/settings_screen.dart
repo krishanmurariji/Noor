@@ -17,6 +17,8 @@ import '../services/equalizer_settings.dart';
 import '../services/updater.dart';
 import '../widgets/equalizer_sheet.dart';
 import '../widgets/settings_motion.dart';
+import '../providers/daily_provider.dart';
+import '../providers/listening_provider.dart';
 import '../providers/gesture_settings_provider.dart';
 import '../providers/library_provider.dart';
 import '../theme/noor_palette.dart';
@@ -77,7 +79,14 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
     if (ok != true) return;
+    // The message on Home comes from what was listened to: that goes too. All
+    // three are at hand before the first wait, so leaving Settings meanwhile
+    // does not keep any of it.
+    final listening = ref.read(listeningProvider.notifier);
+    final daily = ref.read(dailyProvider.notifier);
     await ref.read(historyProvider.notifier).clear();
+    await listening.clear();
+    await daily.clear();
     if (context.mounted) {
       NoorToast.show(context, 'History cleared');
     }

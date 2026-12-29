@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'models/song.dart';
 import 'providers/last_played_provider.dart';
 import 'providers/library_provider.dart';
+import 'providers/listening_provider.dart';
 import 'providers/player_provider.dart';
 import 'providers/queue_rules.dart';
 import 'theme/noor_palette.dart';
@@ -124,6 +125,8 @@ class NebulaApp extends ConsumerWidget {
         ref.read(playingListProvider.notifier).state = null;
       }
     });
+    // What was really listened to, for the message on Home.
+    ref.watch(listenCounterProvider);
     // The queue follows the song's own list: when the playing song joins or
     // leaves a playlist or My Favorites (or that list changes), what plays
     // next becomes that list. History reordering itself as songs play does

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:noor/screens/noor_dock.dart';
 
 /// Pumps real frames until [finder] finds something or [timeout] passes.
 /// Returns whether it was found. Never uses pumpAndSettle: the app has
@@ -40,3 +41,9 @@ Future<void> shot(
 
 /// Prints a line the workflow log shows clearly.
 void report(String line) => debugPrint('NOOR-E2E: $line');
+
+/// The black button in the middle of the bar: on a page it opens search.
+Future<void> tapBlackButton(WidgetTester t) async {
+  final dock = t.getRect(find.byType(NoorDock));
+  await t.tapAt(Offset(dock.center.dx, dock.top + 85));
+}

@@ -14,7 +14,7 @@ hidden. The old screens and their tests are deleted only in step 12.
 - [x] **0. Safety net**
 - [x] **1. Look**
 - [x] **2. Frame**
-- [ ] **3. Home**
+- [x] **3. Home**
 - [ ] **4. Player**
 - [ ] **5. Queue, details, playlists**
 - [ ] **6. Library**
@@ -278,3 +278,36 @@ tried on a phone yet, not pushed.
   the small cover.
 * Messages are at the bottom now, so `home_empty_state_test` looks for "Undo"
   there. `island_glyphs.dart` and `main_shell.dart` are unused: step 12.
+
+**Step 3 (29 December 2026).** 1,276 tests pass, no errors or warnings. Home
+drawn beside the prototype: the same. Not tried on a phone yet, not pushed; the
+emulator tests are changed for the new Home but have not run.
+
+* `listening_provider.dart` keeps the log and counts the listens,
+  `daily_provider.dart` makes and keeps the message; `homeViewProvider` is all
+  that `noor_home.dart` shows. `clockProvider` is the time, for tests.
+* "Clear history" in Settings also clears the log and the message.
+* Six requests a day are few: finding a singer and their page takes two. The
+  ids found are kept in `noor_daily`, so later days need fewer. "More of …" and
+  "Because you played …" also ask for the singer's longer list, as a page has
+  only five songs.
+* Decided here, not in the spec (ask the owner):
+  * A few songs played, but too few for any message: "Songs that match your
+    taste", with "Play a few songs and this gets closer to you", songs of the
+    same singers and what was played. "Nothing played yet" would not be true.
+  * Offline with nothing saved: "**Offline.** Nothing saved yet".
+  * While the message is worked out (10 s at most): blank shapes.
+  * Names of labels ("T-Series") are never the singer in a message. Names over
+    28 letters are cut in it.
+  * On short phones the line under the covers goes first, then covers 3 and 4.
+* "Pick singers" opens the Singers page until step 11 has the page to pick.
+* `noor_suggest` works, but nothing sets it yet: the switch comes in step 9.
+  With suggestions off and no liked songs Home says "Nothing played yet": step 9
+  needs a better sentence.
+* The hint "Slide the cover for the next song" goes with the sliding in step 4.
+  "Swipe up to open the player" is there (`noor_hint_swipe_up`).
+* Library opens the old Home on History, My Favorites and My Music, or they
+  could not be reached. Its other sliders have the albums and playlists.
+* `NoorPull` has `onDown` now; `NoorStageControl` has `place`.
+* Tests that measure widths load the real letters (`noor_home_test.dart`): the
+  test font is about twice as wide.
