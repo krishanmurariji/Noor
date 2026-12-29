@@ -146,8 +146,10 @@ class SettingsRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(title, style: NoorLook.row),
-                        const SizedBox(height: 1),
-                        Text(line, style: NoorLook.small),
+                        if (line.isNotEmpty) ...[
+                          const SizedBox(height: 1),
+                          Text(line, style: NoorLook.small),
+                        ],
                       ]),
                 ),
                 if (on case final on?) ...[

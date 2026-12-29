@@ -229,8 +229,8 @@ void main() {
       expect(rohan.state.isStar, isTrue);
       expect(aanya.state.isListener, isTrue);
       expect(rohan.state.room!.asks, isEmpty);
-      expect(events['r'], contains("You're the star now"));
-      expect(events['a'], contains('Rohan is the star now'));
+      expect(events['r'], contains('You lead the room now'));
+      expect(events['a'], contains('Rohan leads the room now'));
     });
 
     test('the star leaving hands the room on; the last one out ends it',

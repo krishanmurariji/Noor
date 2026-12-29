@@ -684,15 +684,17 @@ void main() {
     expect(find.text('page home'), findsOneWidget);
   });
 
-  testWidgets('the player button opens the room in a small sheet', (t) async {
+  testWidgets('the player button opens Listen together, Back the player',
+      (t) async {
     await start(t, playing: on(songs[0]));
     stage(t).moveTo(1);
     await rest(t);
     await t.tap(find.bySemanticsLabel('Listen together'));
     await rest(t);
-    expect(find.byType(NoorSmallSheet), findsOneWidget);
+    expect(find.text('page room'), findsOneWidget);
+    expect(place(t), 0);
     await back(t);
-    expect(find.byType(NoorSmallSheet), findsNothing);
+    expect(find.text('page room'), findsNothing);
     expect(place(t), 1);
   });
 }

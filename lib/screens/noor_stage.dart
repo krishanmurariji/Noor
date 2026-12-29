@@ -18,6 +18,7 @@ import 'noor_home.dart';
 import 'noor_library.dart';
 import 'noor_player_sheet.dart';
 import 'noor_queue_sheet.dart';
+import 'noor_room.dart';
 import 'noor_search.dart';
 import 'noor_settings.dart';
 import 'noor_singers.dart';
@@ -256,6 +257,7 @@ class _NoorStageState extends ConsumerState<NoorStage>
 
   static Widget _pageOf(NoorPage page) => switch (page) {
         NoorPage.settings => const NoorSettings(),
+        NoorPage.room => const NoorRoom(),
         NoorPage.search => const NoorSearch(),
         NoorPage.library => const NoorLibrary(),
         NoorPage.singers => const NoorSingers(),

@@ -234,14 +234,15 @@ class RoomNotifier extends StateNotifier<RoomState> {
     try {
       final p = _ref.read(playerProvider.notifier);
       p.followingStar =
-          following ? () => state.room?.starName ?? 'the star' : null;
+          following ? () => state.room?.starName ?? 'Your friend' : null;
       p.onSongWhileFollowing = following ? _offerAsk : null;
     } catch (_) {}
   }
 
   void _offerAsk(Song song) {
-    _events.add(RoomEvent('Ask ${state.room?.starName ?? 'the star'} to play '
-        '${song.title}?'));
+    _events
+        .add(RoomEvent('Ask ${state.room?.starName ?? 'your friend'} to play '
+            '${song.title}?'));
     _pendingAsk = song;
   }
 
@@ -470,7 +471,7 @@ class RoomNotifier extends StateNotifier<RoomState> {
 
   Future<void> askToBeStar() => _safe((c) async {
         await c.askToBeStar();
-        _events.add(const RoomEvent('Asked to be the star'));
+        _events.add(const RoomEvent('Asked to lead'));
       });
 
   bool get askedToBeStar => controller?.askedToBeStar ?? false;

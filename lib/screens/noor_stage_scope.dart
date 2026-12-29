@@ -15,7 +15,10 @@ enum NoorPage {
   /// All songs of a singer.
   songs(dock: true),
   search(dock: true),
-  settings(dock: false);
+  settings(dock: false),
+
+  /// Listen together.
+  room(dock: false);
 
   const NoorPage({required this.dock});
   final bool dock;

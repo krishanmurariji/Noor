@@ -207,7 +207,8 @@ class RoomSnapshot {
     final members = <RoomMember>[];
     m(tree['members']).forEach((k, v) {
       if (v is Map) {
-        members.add(RoomMember('$k', name(v['name']), n(v['at']), n(v['seen'])));
+        members
+            .add(RoomMember('$k', name(v['name']), n(v['at']), n(v['seen'])));
       }
     });
     members.sort((a, b) => a.joinedAt.compareTo(b.joinedAt));
@@ -433,11 +434,12 @@ class RoomController {
     }, onError: (_) {}));
     _subs.add(store.watch('${_room(code)}/knocks/$uid/answer').listen((v) {
       if (v == null || _state.role != RoomRole.knocking) return;
+      final who = _state.knockingName ?? 'your friend';
       _stop();
       _set(const RoomState());
       _events.add(RoomEvent(v == 'blocked'
           ? "You can't join this room"
-          : 'Not this time · the star said no'));
+          : 'Not this time · $who said no'));
     }, onError: (_) {}));
     return null;
   }
@@ -571,11 +573,11 @@ class RoomController {
 
   void _announce(RoomSnapshot was, RoomSnapshot now, RoomRole role) {
     if (role == RoomRole.star && was.starUid != uid) {
-      _events.add(const RoomEvent("You're the star now", openRoom: true));
+      _events.add(const RoomEvent('You lead the room now', openRoom: true));
       return;
     }
     if (role == RoomRole.listener && was.starUid != now.starUid) {
-      _events.add(RoomEvent('${now.starName} is the star now'));
+      _events.add(RoomEvent('${now.starName} leads the room now'));
     }
     if (role != RoomRole.star) return;
     final oldKnocks = was.knocks.map((k) => k.uid).toSet();
@@ -590,7 +592,7 @@ class RoomController {
       _events.add(RoomEvent(
           a.isSong
               ? '${a.name} asked for ${a.song!.title}'
-              : '${a.name} asks to be the star',
+              : '${a.name} wants to lead',
           openRequests: true));
     }
   }

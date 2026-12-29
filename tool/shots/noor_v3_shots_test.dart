@@ -50,6 +50,7 @@ import 'package:noor/widgets/noor3/noor_switch.dart';
 import 'package:noor/widgets/noor3/noor_top.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../test/support/noor_frame.dart' as frame;
 import 'stand_in_art.dart';
 
 Future<void> _font(String family, List<String> files) async {
@@ -255,6 +256,35 @@ void main() {
       'settings: small',
       (t) => _settings(t, 'settings-small',
           size: const Size(280, 653), text: 1.35));
+  testWidgets('room: alone', (t) => _roomPage(t, 'room', const ['You']));
+  testWidgets(
+      'room: requests',
+      (t) => _roomPage(t, 'room-asks', const ['You'],
+          knocks: const ['Aisha', 'Rohan']));
+  testWidgets('room: asking',
+      (t) => _roomPage(t, 'room-asking', const [], role: RoomRole.knocking));
+  testWidgets(
+      'room: you lead',
+      (t) => _roomPage(t, 'room-lead', const ['You', 'Aisha', 'Rohan'],
+          knocks: const ['Zara'], song: true));
+  testWidgets(
+      'room: a song request',
+      (t) => _roomPage(t, 'room-song', const ['You', 'Aisha', 'Rohan'],
+          knocks: const ['Zara'],
+          song: true,
+          then: () => t.tap(find.text('Raataan Lambiyan'))));
+  testWidgets(
+      'room: one person',
+      (t) => _roomPage(t, 'room-person', const ['You', 'Aisha', 'Rohan'],
+          then: () => t.tap(find.text('Aisha'))));
+  testWidgets(
+      'room: someone else leads',
+      (t) => _roomPage(t, 'room-guest', const ['Aisha', 'You', 'Rohan'],
+          role: RoomRole.listener));
+  testWidgets(
+      'room: small',
+      (t) => _roomPage(t, 'room-small', const ['You', 'Aisha', 'Rohan', 'Zara'],
+          knocks: const ['Kabir'], size: const Size(280, 653), text: 1.35));
   testWidgets(
       'sheets: a song swiped',
       (t) => _frame(t, 'queue-swiped', 2, then: () async {
@@ -647,6 +677,43 @@ Future<void> _settings(WidgetTester t, String name,
       more: [
         updaterProvider.overrideWith((ref) => _Updates()),
         systemEqualizerProvider.overrideWith((ref) async => false),
+      ]);
+}
+
+Future<void> _roomPage(WidgetTester t, String name, List<String> names,
+    {RoomRole role = RoomRole.star,
+    List<String> knocks = const [],
+    bool song = false,
+    Future<void> Function()? then,
+    Size size = const Size(393, 852),
+    double text = 1}) {
+  final asked = _nine.firstWhere((s) => s.$2 == 'Raataan Lambiyan');
+  return _frame(t, name, 0,
+      page: NoorPage.room,
+      size: size,
+      text: text,
+      then: then,
+      prefs: {
+        'room_my_name': 'Krishan'
+      },
+      more: [
+        roomProvider.overrideWith((ref) => frame.FakeRoom(
+            ref,
+            RoomState(
+              role: role,
+              code: 'K7QM2X',
+              knockingName: 'Aisha',
+              room: names.isEmpty
+                  ? null
+                  : frame.room(names, knocks: [
+                      for (final k in knocks) RoomKnock(k, k, 1)
+                    ], asks: [
+                      if (song)
+                        RoomAsk('a1', 'song', 'aisha', 'Aisha',
+                            _song(asked.$1, asked.$2, asked.$3), 1)
+                    ]),
+            ),
+            'you')),
       ]);
 }
 

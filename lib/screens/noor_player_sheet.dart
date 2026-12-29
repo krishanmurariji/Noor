@@ -11,7 +11,6 @@ import '../theme/noor_icons.dart';
 import '../theme/noor_look.dart';
 import '../widgets/noor3/noor_buttons.dart';
 import '../widgets/noor3/noor_small_sheet.dart';
-import '../widgets/room_capsule.dart';
 import 'noor_cover.dart';
 import 'noor_dock.dart';
 import 'noor_stage_scope.dart';
@@ -215,14 +214,7 @@ class _Header extends ConsumerWidget {
           iconSize: 19,
           label: 'Listen together',
           filled: together,
-          // Today's room button does everything (code, join, who is there)
-          // until the page "Listen together" exists.
-          onTap: () => NoorStageScope.of(context)?.showSheet(
-              '**Listen** together',
-              (_) => const Padding(
-                    padding: EdgeInsets.fromLTRB(20, 10, 20, 12),
-                    child: Center(child: RoomPill()),
-                  ))),
+          onTap: () => NoorStageScope.of(context)?.open(NoorPage.room)),
     ]);
   }
 }

@@ -92,6 +92,54 @@ class FakeRoom extends RoomNotifier {
   String get uid => me;
   @override
   Future<void> askForSong(Song song) async => did.add('ask ${song.title}');
+
+  /// What asking to join answers; null when it went well.
+  String? wrong;
+  @override
+  bool get available => true;
+  @override
+  bool get askedToBeStar => did.contains('ask to lead');
+  @override
+  Future<String?> start() async {
+    did.add('start');
+    return wrong;
+  }
+
+  @override
+  Future<String?> knock(String code) async {
+    did.add('knock $code');
+    return wrong;
+  }
+
+  @override
+  Future<void> cancelKnock() async => did.add('stop asking');
+  @override
+  Future<void> leave() async => did.add('leave');
+  @override
+  Future<void> letIn(RoomKnock k) async => did.add('let in ${k.name}');
+  @override
+  Future<void> notNow(RoomKnock k) async => did.add('not now ${k.name}');
+  @override
+  Future<void> block(String uid, String name) async => did.add('block $name');
+  @override
+  Future<void> remove(String uid) async => did.add('remove $uid');
+  @override
+  Future<void> handOver(RoomMember m) async => did.add('hand over ${m.name}');
+  @override
+  Future<void> decline(RoomAsk a) async => did.add('decline ${a.id}');
+  @override
+  Future<void> acceptSong(RoomAsk a, {required bool next}) async =>
+      did.add('${next ? 'next' : 'last'} ${a.song!.title}');
+  @override
+  Future<void> askToBeStar() async {
+    did.add('ask to lead');
+    state = RoomState(role: state.role, code: state.code, room: state.room);
+  }
+
+  @override
+  void syncNow() => did.add('sync');
+  @override
+  void syncEveryone() => did.add('sync everyone');
 }
 
 class FakeNet extends ConnectionNotifier {

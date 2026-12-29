@@ -5,6 +5,7 @@ import 'widgets/offline_pill.dart';
 import 'widgets/buds_popup.dart';
 import 'widgets/room_sheet.dart';
 import 'providers/room_provider.dart';
+import 'screens/noor_stage_scope.dart';
 import 'services/rooms/room.dart';
 import 'services/audio_devices.dart';
 import 'services/updater.dart';
@@ -167,12 +168,21 @@ class NebulaApp extends ConsumerWidget {
         // pop-up in the middle of the screen.
         NoorToast.showIn(overlay, e.text, action: 'See', onAction: () {
           final ctx = _navigatorKey.currentContext;
-          if (ctx != null) showRoomRequests(ctx);
+          // The page has the requests; the old look a pop-up.
+          if (NoorStageScope.showing case final stage?) {
+            stage.open(NoorPage.room);
+          } else if (ctx != null) {
+            showRoomRequests(ctx);
+          }
         });
       } else if (e.openRoom) {
         NoorToast.showIn(overlay, e.text, action: 'See', onAction: () {
           final ctx = _navigatorKey.currentContext;
-          if (ctx != null) showRoomSheet(ctx);
+          if (NoorStageScope.showing case final stage?) {
+            stage.open(NoorPage.room);
+          } else if (ctx != null) {
+            showRoomSheet(ctx);
+          }
         });
       } else {
         NoorToast.showIn(overlay, e.text);

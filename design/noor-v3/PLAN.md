@@ -21,7 +21,7 @@ hidden. The old screens and their tests are deleted only in step 12.
 - [x] **7. Singers**
 - [x] **8. Search**
 - [x] **9. Settings**
-- [ ] **10. Listen together**
+- [x] **10. Listen together**
 - [ ] **11. Welcome, empty, offline, earbuds**
 - [ ] **12. Tidy up and release**
 - [ ] **13. Google account**
@@ -382,3 +382,18 @@ plus "Suggest from what I play".
 * "5,000 liked songs" now compares with a list of 300 instead of the clock: it
   failed on a busy computer although both lists are equally fast.
 * Open: a row "Licences" (the font Inter asks for its licence to come along).
+
+* `lib/screens/noor_room.dart` (`NoorRoom`) is the page `NoorPage.room`,
+  without the bottom bar like Settings. The player's round button and "See" in
+  a message open it; from the player, Back brings the player back.
+* It uses `roomProvider` as it is. Timing, syncing and what is stored did not
+  change, so old and new versions can share a room.
+* The words "star" became "lead" in every message. In the code and in the
+  database it is still `star`: do not rename that, old versions read it.
+* A pasted invitation gives its code. The invitation itself still speaks of
+  the "room button on the player": right for both looks, look again in step 12.
+* Without a name, "Ask to join" asks for the name first and then goes on.
+* Different from the picture: a person's sheet has no letter beside the name.
+* Tests: `noor_room_test.dart`. `rooms_test.dart` keeps testing the rooms
+  themselves; its part "the room panel" is the old look's and goes with it in
+  step 12.
