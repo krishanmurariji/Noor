@@ -303,9 +303,13 @@ void main() {
     await g.up();
     await frames(t, 12); // drawn up into the drop and gone
     expect(c.read(playlistProvider), isEmpty);
-    // The message: a capsule at the top, with Undo.
+    // The message: a pill at the bottom of the screen, all of it to be seen,
+    // with Undo. (At the top until the new frame; design/noor-v3/SPEC.md 2.)
     expect(find.text('"Road Trip" deleted'), findsOneWidget);
-    expect(t.getRect(find.text('"Road Trip" deleted')).top, lessThan(80));
+    final said = t.getRect(find.text('"Road Trip" deleted'));
+    final screen = t.getSize(find.byType(MaterialApp));
+    expect(said.top, greaterThan(screen.height - 80));
+    expect(said.bottom, lessThan(screen.height - 22));
     await t.tap(find.text('Undo'));
     await frames(t, 6);
     expect(c.read(playlistProvider).single.name, 'Road Trip');

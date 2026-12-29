@@ -21,7 +21,8 @@ import 'providers/player_provider.dart';
 import 'providers/queue_rules.dart';
 import 'theme/noor_palette.dart';
 import 'providers/theme_provider.dart';
-import 'screens/main_shell.dart';
+import 'screens/noor_stage.dart';
+import 'theme/noor_page_turn.dart';
 
 final GlobalKey<ScaffoldMessengerState> _messengerKey =
     GlobalKey<ScaffoldMessengerState>();
@@ -199,8 +200,8 @@ class NebulaApp extends ConsumerWidget {
       themeMode: themeMode,
       theme: _light(),
       darkTheme: _dark(),
-      // Going offline / back online is said once, in the top capsule.
-      home: const NoorOfflineAnnouncer(child: MainShell()),
+      // Going offline / back online is said once, in a message.
+      home: const NoorOfflineAnnouncer(child: NoorStage()),
     );
   }
 
@@ -214,9 +215,11 @@ class NebulaApp extends ConsumerWidget {
         canvasColor: t.bg,
         splashFactory: NoSplash.splashFactory,
         // Back, everywhere: Android's predictive back. The page shrinks into
-        // a rounded card while the system's arrow pill follows the finger.
+        // a rounded card while the system's arrow pill follows the finger. A
+        // new page fades in while it rises a little.
         pageTransitionsTheme: const PageTransitionsTheme(builders: {
-          TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+          TargetPlatform.android:
+              NoorPageTurn(PredictiveBackPageTransitionsBuilder()),
         }),
         highlightColor: Colors.transparent,
         textTheme:

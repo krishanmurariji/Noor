@@ -11,6 +11,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:noor/models/song.dart';
+import 'package:noor/providers/now_playing_provider.dart';
+import 'package:noor/providers/player_provider.dart';
+import 'package:noor/providers/queue_rules.dart';
+import 'package:noor/screens/noor_dock.dart';
+import 'package:noor/screens/noor_stage.dart';
+import 'package:noor/screens/noor_stage_scope.dart';
 import 'package:noor/theme/noor_artwork.dart';
 import 'package:noor/theme/noor_icons.dart';
 import 'package:noor/theme/noor_look.dart';
@@ -22,6 +29,7 @@ import 'package:noor/widgets/noor3/noor_picture.dart';
 import 'package:noor/widgets/noor3/noor_strip.dart';
 import 'package:noor/widgets/noor3/noor_switch.dart';
 import 'package:noor/widgets/noor3/noor_top.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'stand_in_art.dart';
 
@@ -39,10 +47,12 @@ Future<void> _font(String family, List<String> files) async {
 Future<void> shot(WidgetTester t, String name, Widget screen,
     {Size size = const Size(393, 852),
     double text = 1,
-    List<Override> overrides = const []}) async {
+    List<Override> overrides = const [],
+    Future<void> Function()? before}) async {
   t.view.devicePixelRatio = 2;
   t.view.physicalSize = size * 2;
   t.view.padding = const FakeViewPadding(top: 54 * 2, bottom: 20 * 2);
+  t.view.viewPadding = t.view.padding;
   t.platformDispatcher.textScaleFactorTestValue = text;
   addTearDown(t.view.reset);
   addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
@@ -53,6 +63,8 @@ Future<void> shot(WidgetTester t, String name, Widget screen,
       home: Material(color: NoorLook.page, child: screen),
     ),
   ));
+  await t.pump();
+  await before?.call();
   for (var i = 0; i < 20; i++) {
     await t.pump(const Duration(milliseconds: 100));
   }
@@ -80,6 +92,98 @@ void main() {
   testWidgets('all the small parts, small phone and large text', (t) async {
     await shot(t, 'parts-small', const _Parts(),
         size: const Size(280, 1900), text: 1.35);
+  });
+
+  testWidgets('the frame: page', (t) => _frame(t, 'frame-page', 0));
+  testWidgets('the frame: player', (t) => _frame(t, 'frame-player', 1));
+  testWidgets('the frame: queue', (t) => _frame(t, 'frame-queue', 2));
+  testWidgets('the frame: paused',
+      (t) => _frame(t, 'frame-paused', 1, status: NebulaPlayerStatus.paused));
+  testWidgets('the frame: choosing a play mode',
+      (t) => _frame(t, 'frame-mode', 1, choosing: NoorPlayMode.shuffle));
+  testWidgets("the frame: today's Home",
+      (t) => _frame(t, 'frame-old-home', 0, old: true));
+  testWidgets(
+      'the frame: small phone, large text, player',
+      (t) => _frame(t, 'frame-small-player', 1,
+          size: const Size(280, 653), text: 1.35));
+  testWidgets(
+      'the frame: small phone, large text, queue',
+      (t) => _frame(t, 'frame-small-queue', 2,
+          size: const Size(280, 653), text: 1.35));
+}
+
+/// A player that stands still in the state it was given.
+class _Player extends StateNotifier<NebulaPlayerState>
+    implements PlayerNotifier {
+  _Player(super.state);
+  @override
+  dynamic noSuchMethod(Invocation i) => null;
+}
+
+Song _song(String id, String title, String singer) => Song(
+    videoId: id.padRight(11, 'x'),
+    title: title,
+    artist: singer,
+    thumbnailUrl: 'im/$id.jpg');
+final _songs = [
+  _song('kesariya', 'Kesariya', 'Arijit Singh'),
+  _song('raataan', 'Raataan Lambiyan', 'Jubin Nautiyal'),
+  _song('tumhiho', 'Tum Hi Ho', 'Arijit Singh'),
+  _song('softly', 'Softly', 'Karan Aujla'),
+];
+
+/// The frame over an empty page, or over today's Home ([old]).
+Future<void> _frame(WidgetTester t, String name, int place,
+    {NebulaPlayerStatus status = NebulaPlayerStatus.playing,
+    Song? song,
+    NoorPlayMode? choosing,
+    bool old = false,
+    Size size = const Size(393, 852),
+    double text = 1}) async {
+  SharedPreferences.setMockInitialValues({});
+  await shot(
+      t,
+      name,
+      NoorStage(
+          pageFor: old
+              ? null
+              : (_) => const Column(children: [
+                    NoorTopRow(
+                        action: NoorCircleButton(
+                            icon: NoorGlyph.settings,
+                            label: 'Settings',
+                            onTap: _nothing)),
+                  ])),
+      size: size,
+      text: text,
+      overrides: [
+        playerProvider.overrideWith((ref) => _Player(
+            NebulaPlayerState(song: song ?? _songs[0], status: status))),
+        songPlaceProvider.overrideWithValue(const PlaybackProgress(
+            Duration(minutes: 2, seconds: 46),
+            Duration(minutes: 4, seconds: 28))),
+        playingListProvider.overrideWith(
+            (ref) => PlayingList(id: 'l', title: 'L', songs: _songs)),
+      ], before: () async {
+    final dock = find.byType(NoorDock);
+    NoorStageScope.of(t.element(dock))!.moveTo(place);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    if (choosing == null) return;
+    final button = t.getTopLeft(dock) + Offset(size.width / 2, 85);
+    Future<void> tap() async {
+      await t.tapAt(button);
+      await t.pump(const Duration(milliseconds: 60));
+    }
+
+    await tap();
+    await tap();
+    await t.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < choosing.index; i++) {
+      await tap();
+      await t.pump(const Duration(milliseconds: 400));
+    }
   });
 }
 

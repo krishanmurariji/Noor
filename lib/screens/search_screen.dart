@@ -18,6 +18,7 @@ import '../widgets/search_filter_bar.dart';
 import '../widgets/search_filter_menu.dart';
 import '../widgets/search_suggestions.dart';
 import '../widgets/song_row.dart';
+import 'home_screen.dart' show homeSearchRequestProvider;
 import 'mini_player.dart';
 import 'singer_screen.dart';
 import '../theme/noor_search_button.dart';
@@ -413,6 +414,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
+    // The black button while Search is open: back to typing.
+    ref.listen<int>(
+        homeSearchRequestProvider, (_, __) => _focus.requestFocus());
     final t = NoorTheme.of(context);
     return Scaffold(
       backgroundColor: t.bg,

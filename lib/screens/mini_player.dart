@@ -7,6 +7,7 @@ import '../providers/last_played_provider.dart';
 import '../providers/library_provider.dart';
 import '../providers/player_provider.dart';
 import '../providers/queue_rules.dart';
+import '../screens/noor_stage_scope.dart';
 import '../screens/player_screen.dart';
 import '../theme/noor_disc.dart';
 import '../theme/noor_gap_border.dart';
@@ -119,6 +120,8 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer>
 
   @override
   Widget build(BuildContext context) {
+    // The new frame has its own song card.
+    if (NoorStageScope.of(context) != null) return const SizedBox.shrink();
     final ps = ref.watch(playerProvider);
     final restored = ref.watch(lastPlayedProvider);
     final liveSong = ps.displaySong;

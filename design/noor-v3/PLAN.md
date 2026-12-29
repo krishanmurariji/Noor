@@ -13,7 +13,7 @@ hidden. The old screens and their tests are deleted only in step 12.
 
 - [x] **0. Safety net**
 - [x] **1. Look**
-- [ ] **2. Frame**
+- [x] **2. Frame**
 - [ ] **3. Home**
 - [ ] **4. Player**
 - [ ] **5. Queue, details, playlists**
@@ -251,3 +251,30 @@ README what is stored and how to delete it.
   `android/gradle.properties`: restore those, do not commit them.
 * Two test runs at once: only when `build/unit_test_assets` is already there.
   Else both write it and tests fail with "ink_sparkle.frag".
+
+**Step 2 (29 December 2026).** 1,188 tests pass, no errors or warnings. Drawn
+beside the prototype (page, player, queue, choosing a mode): the same. Not
+tried on a phone yet, not pushed.
+
+* `NoorStageScope.of(context)` is how a page talks to the frame: `open(page)`,
+  `moveTo(0/1/2)`, `showSheet(title, body)`. It is null outside the frame. Old
+  sheets above the frame open pages with `NoorStageScope.pages(context)`.
+* A new page goes into `_oldPage` in `noor_stage.dart` in place of the old one.
+  A page pushed elsewhere needs `settings: NoorPage.x.route`, or it counts as
+  the page under it. `NoorPull` around anything lets a finger pull the sheets
+  (step 3: Home, swipe up; the old Home does not have it).
+* `now_playing_provider.dart`: what plays, the line under the name, the play
+  mode, what comes next, play / next / previous. Use these in the new screens.
+* Not in the new player yet, but in the old one: moving inside the song,
+  sliding the cover, like, details, volume, equalizer (step 4); moving songs
+  and their actions in the queue (step 5).
+* Shuffle still picks a random song each time, so in Shuffle the queue and its
+  card show the list's order, not what really comes. Step 5 mends that.
+* On Search the black button shows the search icon and brings back the
+  keyboard. The microphone comes with the voice search in step 8.
+* The room button opens today's room pill in a small sheet, not the old room
+  sheet: that one cannot join a room.
+* On a short phone the queue starts a little lower than 70 %, or it would cover
+  the small cover.
+* Messages are at the bottom now, so `home_empty_state_test` looks for "Undo"
+  there. `island_glyphs.dart` and `main_shell.dart` are unused: step 12.
