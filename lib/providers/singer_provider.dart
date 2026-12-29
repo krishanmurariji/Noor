@@ -252,6 +252,19 @@ class SavedSingersNotifier extends StateNotifier<List<ArtistRef>> {
     await _keep([...state]..insert(index.clamp(0, state.length), singer));
   }
 
+  /// Of the singers in [among] exactly [picked] are kept. All others, saved
+  /// somewhere else, stay as they are.
+  Future<void> choose(List<ArtistRef> picked,
+      {required List<ArtistRef> among}) async {
+    await loaded;
+    await _keep([
+      for (final s in picked)
+        if (!isSaved(s.id)) s,
+      for (final s in state)
+        if (picked.contains(s) || !among.contains(s)) s,
+    ]);
+  }
+
   Future<void> _keep(List<ArtistRef> singers) async {
     state = singers;
     final p = await SharedPreferences.getInstance();

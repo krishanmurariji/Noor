@@ -583,7 +583,7 @@ class _Nothing extends StatelessWidget {
                     const SizedBox(height: 22),
                     NoorPill('Pick singers',
                         onTap: () =>
-                            NoorStageScope.of(context)?.open(NoorPage.singers)),
+                            NoorStageScope.of(context)?.open(NoorPage.pick)),
                   ],
                 ]),
               ),

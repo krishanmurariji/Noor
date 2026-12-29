@@ -2,7 +2,8 @@ import 'dart:math' as math;
 import 'widgets/room_capsule.dart' show RoomZoom;
 import 'widgets/noor_toast.dart';
 import 'widgets/offline_pill.dart';
-import 'widgets/buds_popup.dart';
+import 'widgets/noor3/buds_sheet.dart';
+import 'screens/noor_welcome.dart';
 import 'widgets/room_sheet.dart';
 import 'providers/room_provider.dart';
 import 'screens/noor_stage_scope.dart';
@@ -71,7 +72,7 @@ class _BudsAnnouncer {
 
   void _show(AudioDeviceEvent e) {
     final overlay = _navigatorKey.currentState?.overlay;
-    if (overlay != null) BudsPopup.showIn(overlay, e);
+    showBuds(e, overlay: overlay);
   }
 }
 
@@ -217,7 +218,8 @@ class NebulaApp extends ConsumerWidget {
       theme: _light(),
       darkTheme: _dark(),
       // Going offline / back online is said once, in a message.
-      home: const NoorOfflineAnnouncer(child: NoorStage()),
+      home: const NoorOfflineAnnouncer(
+          child: NoorWelcomeGate(child: NoorStage())),
     );
   }
 

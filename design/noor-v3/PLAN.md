@@ -22,7 +22,7 @@ hidden. The old screens and their tests are deleted only in step 12.
 - [x] **8. Search**
 - [x] **9. Settings**
 - [x] **10. Listen together**
-- [ ] **11. Welcome, empty, offline, earbuds**
+- [x] **11. Welcome, empty, offline, earbuds**
 - [ ] **12. Tidy up and release**
 - [ ] **13. Google account**
 
@@ -397,3 +397,26 @@ plus "Suggest from what I play".
 * Tests: `noor_room_test.dart`. `rooms_test.dart` keeps testing the rooms
   themselves; its part "the room panel" is the old look's and goes with it in
   step 12.
+
+* `lib/screens/noor_welcome.dart`: `NoorWelcomeGate` around the frame decides,
+  `NoorWelcome` has the screens, `NoorPickSingers` (`NoorPage.pick`) is the
+  same page of singers for "Pick singers" on Home.
+* `lib/providers/welcome_provider.dart`: who sees it. Anything saved, also
+  something broken, means somebody uses Noor already. New names in
+  `SharedPreferences`: `noor_welcome_done`, `noor_languages`.
+* The 20 singers are in the code with their ids (looked up with
+  `searchArtists`), so picking needs no request and no internet. The first
+  songs: up to 3 picked singers, then singers of the languages, inside the 6
+  requests a day of `daily_provider.dart`.
+* Different from the pictures, until there are accounts (step 13): no account
+  screen, no "Log in", three bars instead of four, "Get started" instead of
+  "Sign up", and no "follow you to any phone", which would not be true. Under
+  the languages it says "Any or none".
+* A song asked for by voice ends the Welcome.
+* Earbuds: `lib/widgets/noor3/buds_sheet.dart`. While another sheet is open it
+  is only a message, so nothing being typed is lost. `buds_popup.dart` is not
+  used any more: delete in step 12, with its part of
+  `reorder_and_swipe_test.dart`.
+* Notifications are asked for when the first song plays.
+* Offline and back online were right already (`offline_pill.dart`).
+* The emulator tests skip the Welcome (`skipWelcome`); not run yet.

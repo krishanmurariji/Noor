@@ -21,6 +21,7 @@ void main() {
 
   testWidgets('first run → search → play', (t) async {
     app.main();
+    await skipWelcome(t);
     expect(
         await waitFor(t, find.byType(NoorHome),
             timeout: const Duration(seconds: 90)),

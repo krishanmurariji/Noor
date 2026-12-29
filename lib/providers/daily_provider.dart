@@ -15,6 +15,7 @@ import 'connection_provider.dart';
 import 'library_provider.dart';
 import 'listening_provider.dart';
 import 'singer_provider.dart';
+import 'welcome_provider.dart';
 
 const _kDaily = 'noor_daily';
 const _kSuggest = 'noor_suggest';
@@ -118,6 +119,7 @@ class DailyNotifier extends StateNotifier<DailyState> {
       _ref.read(listeningProvider.notifier).loaded,
       _ref.read(savedSingersProvider.notifier).loaded,
       _ref.read(suggestProvider.notifier).loaded,
+      _ref.read(languagesProvider.notifier).loaded,
     ]);
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
@@ -208,15 +210,25 @@ class DailyNotifier extends StateNotifier<DailyState> {
     ]);
     const closer = 'Play a few songs and this gets closer to you';
     if (played.isEmpty) {
-      if (savedSingers.isEmpty) return null;
-      final names = [for (final s in savedSingers) s.name];
+      // Whom they picked, then singers of the languages they chose.
+      final more = singersOf(_ref.read(languagesProvider));
+      if (savedSingers.isEmpty && more.isEmpty) return null;
+      for (final s in more) {
+        asking.saved.singers[s.name.toLowerCase()] = s.id;
+      }
+      final names = {
+        for (final s in savedSingers.take(more.isEmpty ? 4 : 3)) s.name,
+        for (final s in more) s.name,
+      }.toList();
       await asking.singers(names);
       final songs = DailyPicker.topSongs(asking.pagesOf(names));
       return songs.isEmpty
           ? null
           : DailyMessage(
               kind: DailyMessage.picked,
-              message: '**Start** with singers you picked',
+              message: savedSingers.isEmpty
+                  ? 'Songs to **start** with'
+                  : '**Start** with singers you picked',
               why: closer,
               songs: songs);
     }

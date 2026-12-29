@@ -8,7 +8,6 @@ import 'package:noor/providers/daily_provider.dart';
 import 'package:noor/providers/gesture_settings_provider.dart';
 import 'package:noor/providers/library_provider.dart';
 import 'package:noor/providers/listening_provider.dart';
-import 'package:noor/screens/noor_equalizer.dart';
 import 'package:noor/screens/noor_log.dart';
 import 'package:noor/screens/noor_settings.dart';
 import 'package:noor/screens/noor_stage_scope.dart';

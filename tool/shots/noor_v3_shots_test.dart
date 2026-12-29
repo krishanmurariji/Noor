@@ -37,6 +37,11 @@ import 'package:noor/services/equalizer_settings.dart';
 import 'package:noor/services/updater.dart';
 import 'package:noor/screens/noor_stage.dart';
 import 'package:noor/screens/noor_stage_scope.dart';
+import 'package:noor/screens/noor_welcome.dart';
+import 'package:noor/providers/welcome_provider.dart';
+import 'package:noor/services/audio_devices.dart';
+import 'package:noor/services/daily_message.dart';
+import 'package:noor/widgets/noor3/buds_sheet.dart';
 import 'package:noor/theme/noor_artwork.dart';
 import 'package:noor/theme/noor_icons.dart';
 import 'package:noor/theme/noor_look.dart';
@@ -285,6 +290,33 @@ void main() {
       'room: small',
       (t) => _roomPage(t, 'room-small', const ['You', 'Aisha', 'Rohan', 'Zara'],
           knocks: const ['Kabir'], size: const Size(280, 653), text: 1.35));
+  testWidgets('welcome: 1', (t) => _welcome(t, 'welcome-1', 0));
+  testWidgets('welcome: 2', (t) => _welcome(t, 'welcome-2', 1));
+  testWidgets('welcome: 3', (t) => _welcome(t, 'welcome-3', 2));
+  testWidgets('welcome: 4', (t) => _welcome(t, 'welcome-4', 3));
+  testWidgets(
+      'welcome: scrolled',
+      (t) => _welcome(t, 'welcome-scrolled', 1,
+          then: () =>
+              t.drag(find.text('Arijit Singh'), const Offset(0, -420))));
+  for (final step in [0, 1, 2, 3]) {
+    testWidgets(
+        'welcome: small $step',
+        (t) => _welcome(t, 'welcome-small-$step', step,
+            size: const Size(280, 653), text: 1.35));
+  }
+  testWidgets(
+      'welcome: earbuds',
+      (t) => _frame(t, 'buds', 1, song: _songs[0], then: () async {
+            await t.runAsync(() async {
+              showBuds(const AudioDeviceEvent(
+                  connected: true, name: 'Galaxy Buds3', wired: false));
+              for (var i = 0; i < 12; i++) {
+                await t.pump(const Duration(milliseconds: 60));
+                await Future<void>.delayed(const Duration(milliseconds: 60));
+              }
+            });
+          }));
   testWidgets(
       'sheets: a song swiped',
       (t) => _frame(t, 'queue-swiped', 2, then: () async {
@@ -715,6 +747,80 @@ Future<void> _roomPage(WidgetTester t, String name, List<String> names,
             ),
             'you')),
       ]);
+}
+
+/// The Welcome, [step] screens on, with what the design has picked.
+Future<void> _welcome(WidgetTester t, String name, int step,
+    {Future<void> Function()? then,
+    Size size = const Size(393, 852),
+    double text = 1}) async {
+  SharedPreferences.setMockInitialValues({});
+  NoorArtwork.debugImageFor = (url) {
+    final singer = kWelcomeSingers
+        .where((s) => url.startsWith(s.photoUrl.split('=').first))
+        .firstOrNull;
+    return standInArt(singer == null
+        ? url
+        : 'im/a-${singer.name.toLowerCase().replaceAll(' ', '-')}.jpg');
+  };
+  addTearDown(() => NoorArtwork.debugImageFor = standInArt);
+  await shot(t, name, const NoorWelcomeGate(child: SizedBox()),
+      size: size,
+      text: text,
+      overrides: [
+        dailyProvider.overrideWith((ref) => _Today(ref)),
+        playerProvider
+            .overrideWith((ref) => _Player(const NebulaPlayerState())),
+      ], before: () async {
+    Future<void> tap(String text) async {
+      await t.pump(const Duration(milliseconds: 400));
+      await t.ensureVisible(find.text(text));
+      await t.pump();
+      await t.tap(find.text(text));
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pump(const Duration(milliseconds: 400));
+    }
+
+    await t.pump();
+    if (step > 0) {
+      await tap('Get started');
+      await tap('Arijit Singh');
+      await tap('Shreya Ghoshal');
+    }
+    if (step > 1) {
+      await tap('Continue');
+      await tap('Hindi');
+      await tap('Punjabi');
+    }
+    if (step > 2) await tap('Continue');
+    await then?.call();
+  });
+}
+
+class _Today extends DailyNotifier {
+  _Today(super.ref) {
+    state = DailyState(
+        ready: true,
+        message: DailyMessage(
+            kind: DailyMessage.picked,
+            message: '**Start** with singers you picked',
+            why: '',
+            songs: [
+              for (final n in const [
+                'Tum Hi Ho',
+                'Raataan Lambiyan',
+                'Excuses',
+                'Brown Munde',
+                'Satranga'
+              ])
+                if (_nine.where((s) => s.$2 == n).firstOrNull case final s?)
+                  _song(s.$1, s.$2, s.$3)
+                else
+                  _song(n.toLowerCase().replaceAll(' ', '-'), n, '')
+            ]));
+  }
+  @override
+  Future<void> work() async {}
 }
 
 /// The frame over an empty page.

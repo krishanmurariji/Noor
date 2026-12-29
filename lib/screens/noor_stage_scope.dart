@@ -18,7 +18,10 @@ enum NoorPage {
   settings(dock: false),
 
   /// Listen together.
-  room(dock: false);
+  room(dock: false),
+
+  /// Singers to begin with, from an empty Home.
+  pick(dock: false);
 
   const NoorPage({required this.dock});
   final bool dock;
@@ -50,6 +53,7 @@ abstract interface class NoorStageControl {
 
   /// A small sheet from the bottom.
   void showSheet(String title, WidgetBuilder body);
+  bool get hasSheet;
   void closeSheet();
 }
 

@@ -47,3 +47,12 @@ Future<void> tapBlackButton(WidgetTester t) async {
   final dock = t.getRect(find.byType(NoorDock));
   await t.tapAt(Offset(dock.center.dx, dock.top + 85));
 }
+
+/// A phone without songs starts with the Welcome: on to Home.
+Future<void> skipWelcome(WidgetTester t) async {
+  if (await waitFor(t, find.text('Skip'),
+      timeout: const Duration(seconds: 20))) {
+    await t.tap(find.text('Skip'));
+    report('welcome: skipped');
+  }
+}

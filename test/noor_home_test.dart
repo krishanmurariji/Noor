@@ -274,7 +274,7 @@ void main() {
     expect(find.text(nothing.why), findsOneWidget);
     await t.tap(find.text('Pick singers'));
     await rest(t);
-    expect(find.text('page singers'), findsOneWidget);
+    expect(find.text('page pick'), findsOneWidget);
   });
 
   testWidgets('offline with nothing saved: no button that needs internet',

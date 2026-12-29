@@ -15,6 +15,7 @@ void main() {
   testWidgets('airplane mode: offline pill, offline search, My Music',
       (t) async {
     app.main();
+    await skipWelcome(t);
     expect(
         await waitFor(t, find.byType(NoorHome),
             timeout: const Duration(seconds: 90)),

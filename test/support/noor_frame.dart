@@ -195,6 +195,7 @@ Future<void> startApp(
   Widget? Function(NoorPage page)? pages,
   bool realPages = false,
   List<Override> overrides = const [],
+  Widget Function(Widget stage)? around,
 }) async {
   SharedPreferences.setMockInitialValues({
     'noor_hint_swipe_up': true,
@@ -223,12 +224,12 @@ Future<void> startApp(
       ...overrides,
     ],
     child: MaterialApp(
-      home: NoorStage(
+      home: (around ?? (stage) => stage)(NoorStage(
           pageFor: realPages
               ? null
               : (page) =>
                   pages?.call(page) ??
-                  Center(child: Text('page ${page.name}'))),
+                  Center(child: Text('page ${page.name}')))),
     ),
   ));
   await rest(t);

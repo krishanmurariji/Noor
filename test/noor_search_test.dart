@@ -7,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noor/models/song.dart';
 import 'package:noor/providers/library_provider.dart';
-import 'package:noor/providers/player_provider.dart';
 import 'package:noor/providers/search_provider.dart';
 import 'package:noor/providers/search_suggestions_provider.dart';
 import 'package:noor/providers/singer_provider.dart';

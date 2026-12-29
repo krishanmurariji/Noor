@@ -9,6 +9,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../providers/now_playing_provider.dart';
+import '../providers/player_provider.dart';
 import '../providers/search_provider.dart';
 import '../theme/noor_look.dart';
 import '../widgets/noor3/noor_small_sheet.dart';
@@ -23,6 +24,7 @@ import 'noor_search.dart';
 import 'noor_settings.dart';
 import 'noor_singers.dart';
 import 'noor_stage_scope.dart';
+import 'noor_welcome.dart';
 
 /// The home of the app. From back to front: the pages, a veil, the player,
 /// the queue, the dock and one small sheet. (Messages lie above all of it,
@@ -95,8 +97,15 @@ class _NoorStageState extends ConsumerState<NoorStage>
   void initState() {
     super.initState();
     NoorStageScope.showing = this;
-    WidgetsBinding.instance
-        .addPostFrameCallback((_) => _askNotificationPermission());
+    // Asked when the first song plays: then it is clear what for.
+    _asks = ref.listenManual(
+        playerProvider.select((p) => p.status == NebulaPlayerStatus.playing),
+        (_, plays) {
+      if (!plays) return;
+      _asks?.close();
+      _asks = null;
+      unawaited(_askNotificationPermission());
+    }, fireImmediately: true);
   }
 
   @override
@@ -107,6 +116,8 @@ class _NoorStageState extends ConsumerState<NoorStage>
     _sheetOpen.dispose();
     super.dispose();
   }
+
+  ProviderSubscription<bool>? _asks;
 
   /// Android 13+ hides the media notification and lock-screen controls unless
   /// the user allows notifications. Ask once, politely, and never block on it.
@@ -238,6 +249,9 @@ class _NoorStageState extends ConsumerState<NoorStage>
   }
 
   @override
+  bool get hasSheet => _sheet != null;
+
+  @override
   void closeSheet() {
     final closing = _sheet;
     if (closing == null) return;
@@ -258,6 +272,7 @@ class _NoorStageState extends ConsumerState<NoorStage>
   static Widget _pageOf(NoorPage page) => switch (page) {
         NoorPage.settings => const NoorSettings(),
         NoorPage.room => const NoorRoom(),
+        NoorPage.pick => const NoorPickSingers(),
         NoorPage.search => const NoorSearch(),
         NoorPage.library => const NoorLibrary(),
         NoorPage.singers => const NoorSingers(),
