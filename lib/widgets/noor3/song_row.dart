@@ -77,7 +77,8 @@ class NoorSongRow extends ConsumerStatefulWidget {
   /// Its place in the list, for TalkBack's "Move up" and the queue.
   final int index, count;
 
-  /// Instead of playing it in its own list.
+  /// Instead of playing it in its own list. The song that plays opens the
+  /// player all the same.
   final VoidCallback? onTap;
 
   /// Moves it to another place: TalkBack's way to drag.
@@ -157,14 +158,15 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
 
   void _tapped() {
     if (_open) return _shut();
-    if (widget.onTap case final onTap?) return onTap();
+    final onTap = widget.onTap;
+    if (widget.list == NoorSongList.queue && onTap != null) return onTap();
     HapticFeedback.lightImpact();
     final now = ref.read(nowPlayingProvider);
     if (now.live && now.song?.videoId == _song.videoId) {
       NoorStageScope.of(context)?.moveTo(1);
       return;
     }
-    _actions.play(_song);
+    onTap == null ? _actions.play(_song) : onTap();
   }
 
   bool _guestInQueue() {

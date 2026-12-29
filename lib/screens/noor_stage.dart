@@ -16,6 +16,7 @@ import '../widgets/noor_toast.dart';
 import 'home_screen.dart';
 import 'noor_dock.dart';
 import 'noor_home.dart';
+import 'noor_library.dart';
 import 'noor_player_sheet.dart';
 import 'noor_queue_sheet.dart';
 import 'noor_stage_scope.dart';
@@ -258,9 +259,7 @@ class _NoorStageState extends ConsumerState<NoorStage>
   static Widget _pageOf(NoorPage page) => switch (page) {
         NoorPage.settings => const SettingsScreen(),
         NoorPage.search => const NoorOldPage(child: SearchPage()),
-        NoorPage.library =>
-          // Its first slider has History, My Favorites and My Music.
-          const NoorOldPage(child: HomeScreen()),
+        NoorPage.library => const NoorLibrary(),
         NoorPage.singers =>
           const NoorOldPage(child: HomeScreen(tab: HomeTab.singers)),
         _ => const NoorHome(),

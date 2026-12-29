@@ -5,6 +5,7 @@
 //   flutter test tool/shots/noor_v3_shots_test.dart --update-goldens
 //
 // writes build/shots/v3-*.png. A new screen gets one `shot` per state.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -26,6 +27,7 @@ import 'package:noor/widgets/noor3/song_row.dart';
 import 'package:noor/providers/room_provider.dart';
 import 'package:noor/services/rooms/room.dart';
 import 'package:noor/screens/noor_dock.dart';
+import 'package:noor/screens/noor_library.dart';
 import 'package:noor/screens/noor_stage.dart';
 import 'package:noor/screens/noor_stage_scope.dart';
 import 'package:noor/theme/noor_artwork.dart';
@@ -145,6 +147,30 @@ void main() {
       (t) => _frame(t, 'new-playlist', 0,
           then: () async => showNewPlaylist(t.element(find.byType(NoorDock)),
               song: _songs[2])));
+  for (final (name, tab) in [
+    ('albums', NoorTab.albums),
+    ('playlists', NoorTab.playlists),
+    ('history', NoorTab.history),
+    ('local-ask', NoorTab.local),
+  ]) {
+    testWidgets('library: $name', (t) => _library(t, 'library-$name', tab));
+  }
+  testWidgets(
+      'library: editing',
+      (t) => _library(t, 'library-editing', NoorTab.albums,
+          then: () => t.tap(find.bySemanticsLabel('Edit'))));
+  testWidgets(
+      'library: small',
+      (t) => _library(t, 'library-small', NoorTab.albums,
+          size: const Size(280, 653), text: 1.35));
+  testWidgets(
+      'library: album',
+      (t) => _library(t, 'album', NoorTab.albums,
+          then: () => t.tap(find.text('Best of Arijit Singh'))));
+  testWidgets(
+      'library: playlist',
+      (t) => _library(t, 'playlist', NoorTab.playlists,
+          then: () => t.tap(find.text('Road Trip'))));
   testWidgets(
       'sheets: a song swiped',
       (t) => _frame(t, 'queue-swiped', 2, then: () async {
@@ -347,6 +373,67 @@ class _Details implements SongDetailsSource {
       description: 'Label: Sony Music India');
 }
 
+final _albums = [
+  for (final (i, (name, kind, year, cover)) in [
+    ('Best of Arijit Singh', 'Album', '2016', 'al-best-of-arijit-singh'),
+    ('Sad Love Songs', 'Album', '2024', 'al-arijit-singh-sad-love-songs'),
+    ('Chaleya', 'Single', '2023', 'al-chaleya-single'),
+    ('Gehra Hua', 'Single', '2025', 'al-gehra-hua-single'),
+    ('Divide', 'Album', '2017', 's-perfect'),
+  ].indexed)
+    AlbumRef(
+        id: 'MPREb_$i',
+        title: name,
+        kind: kind,
+        year: year,
+        coverUrl: 'im/$cover.jpg')
+];
+
+class _Albums extends SavedAlbumsNotifier {
+  _Albums() {
+    state = _albums;
+  }
+}
+
+String _saved(List<(String, String, String)> l) =>
+    jsonEncode([for (final (id, title, by) in l) _song(id, title, by).toMap()]);
+
+const _nine = [_t, _k, _c, _r, _p, _e, _l, _so, _b];
+
+/// The Library with something in it.
+Future<void> _library(WidgetTester t, String name, NoorTab tab,
+        {Future<void> Function()? then,
+        Size size = const Size(393, 852),
+        double text = 1}) =>
+    _frame(t, name, 0,
+        page: NoorPage.library,
+        then: then,
+        size: size,
+        text: text,
+        prefs: {
+          'nebula_history': _saved(_nine),
+          'nebula_playlists': jsonEncode([
+            for (final (i, (name, first)) in [
+              ('Bollywood', _k),
+              ('English', _e),
+              ('Road Trip', _r),
+              ('Late Night', _so),
+            ].indexed)
+              {
+                'id': '$i',
+                'name': name,
+                'songs': jsonDecode(_saved([first, ..._nine.skip(i + 3)]))
+              }
+          ])
+        },
+        more: [
+          libraryTabProvider.overrideWith((ref) => tab),
+          savedAlbumsProvider.overrideWith((ref) => _Albums()),
+          albumPageProvider.overrideWith((ref, a) async => AlbumPage(
+              album: a,
+              tracks: [for (final (id, n, by) in _nine) _song(id, n, by)])),
+        ]);
+
 /// The frame over an empty page.
 Future<void> _frame(WidgetTester t, String name, int place,
     {NebulaPlayerStatus status = NebulaPlayerStatus.playing,
@@ -355,20 +442,26 @@ Future<void> _frame(WidgetTester t, String name, int place,
     RoomSnapshot? room,
     String me = '',
     Future<void> Function()? then,
+    NoorPage? page,
+    List<Override> more = const [],
+    Map<String, Object> prefs = const {},
     Size size = const Size(393, 852),
     double text = 1}) async {
-  SharedPreferences.setMockInitialValues({'noor_hint_slide_cover': true});
+  SharedPreferences.setMockInitialValues(
+      {'noor_hint_slide_cover': true, ...prefs});
   await shot(
       t,
       name,
       NoorStage(
-          pageFor: (_) => const Column(children: [
-                NoorTopRow(
-                    action: NoorCircleButton(
-                        icon: NoorGlyph.settings,
-                        label: 'Settings',
-                        onTap: _nothing)),
-              ])),
+          pageFor: page != null
+              ? null
+              : (_) => const Column(children: [
+                    NoorTopRow(
+                        action: NoorCircleButton(
+                            icon: NoorGlyph.settings,
+                            label: 'Settings',
+                            onTap: _nothing)),
+                  ])),
       size: size,
       text: text,
       overrides: [
@@ -387,11 +480,17 @@ Future<void> _frame(WidgetTester t, String name, int place,
             Duration(minutes: 4, seconds: 28))),
         playingListProvider.overrideWith(
             (ref) => PlayingList(id: 'l', title: 'L', songs: _songs)),
+        ...more,
       ], before: () async {
     final dock = find.byType(NoorDock);
     NoorStageScope.of(t.element(dock))!.moveTo(place);
     await t.pump();
     await t.pump(const Duration(milliseconds: 600));
+    if (page != null) {
+      NoorStageScope.of(t.element(dock))!.open(page);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 600));
+    }
     await then?.call();
     if (choosing == null) return;
     final button = t.getTopLeft(dock) + Offset(size.width / 2, 85);

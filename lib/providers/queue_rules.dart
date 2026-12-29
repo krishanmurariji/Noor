@@ -10,7 +10,17 @@ import 'library_provider.dart';
 class PlayingList {
   const PlayingList(
       {required this.id, required this.title, required this.songs});
-  final String id; // an album (MPREb…) or a singer (UC…)
+  final String id; // an album (MPREb…), a singer (UC…) or one of these
+
+  /// The listener's own lists, started with Play or Shuffle.
+  static const history = 'history', liked = 'liked', local = 'local';
+
+  /// Never kept as the playing list: a song knows its playlist by itself.
+  static const playlist = 'playlist';
+  bool get own => id == history || id == liked || id == local;
+  PlayingList without(bool Function(Song) gone) => PlayingList(
+      id: id, title: title, songs: songs.where((s) => !gone(s)).toList());
+
   final String title;
   final List<Song> songs;
   bool has(Song song) => songs.any((s) => s.videoId == song.videoId);

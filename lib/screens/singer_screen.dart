@@ -19,6 +19,7 @@ import '../theme/noor_song_card.dart';
 import '../widgets/album_sleeve.dart';
 import '../widgets/song_row.dart';
 import 'mini_player.dart';
+import 'noor_library.dart' show openAlbumPage;
 import 'noor_stage_scope.dart';
 import 'search_screen.dart';
 
@@ -50,6 +51,7 @@ void openSinger(BuildContext context, {ArtistRef? artist, String? name}) {
 }
 
 void openAlbum(BuildContext context, AlbumRef album) {
+  if (NoorStageScope.showing != null) return openAlbumPage(context, album);
   HapticFeedback.selectionClick();
   NoorStageScope.pages(context).push(MaterialPageRoute(
       settings: NoorPage.list.route,

@@ -1,3 +1,6 @@
+import 'dart:math';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/song.dart';
@@ -33,6 +36,43 @@ class SongActions {
   /// A song tapped in a list. In someone else's room it becomes a wish.
   void play(Song song) =>
       _player.playSong(song, queue: _ref.read(playQueueProvider)(song));
+
+  /// Play and Shuffle on a list, and a song tapped in an album or at a
+  /// singer's: from now on this list plays, whatever other lists have it.
+  void playList(PlayingList list, {bool shuffle = false, Song? start}) {
+    final songs = list.songs;
+    if (songs.isEmpty) return;
+    HapticFeedback.lightImpact();
+    final first = start ??
+        (shuffle ? songs[Random().nextInt(songs.length)] : songs.first);
+    if (guest) {
+      _player.playSong(first); // asks the one who leads
+      return;
+    }
+    if (start == null) {
+      final modes = _ref.read(playModeProvider.notifier);
+      final mode = _ref.read(playModeProvider);
+      if (shuffle && mode != NoorPlayMode.shuffle) {
+        modes.set(NoorPlayMode.shuffle);
+      } else if (!shuffle && mode == NoorPlayMode.shuffle) {
+        modes.set(NoorPlayMode.inOrder);
+      }
+    }
+    _ref.read(userQueueProvider.notifier).state = null;
+    _ref.read(playingListProvider.notifier).state =
+        list.id == PlayingList.playlist ? null : list;
+    _player.playSong(first, queue: songs);
+  }
+
+  /// A song tapped in the Library's list [id]. Another list of the listener
+  /// that was started with Play ends with it.
+  void playFrom(String id, Song song) {
+    final list = _ref.read(playingListProvider);
+    if (!guest && list != null && list.own && list.id != id) {
+      _ref.read(playingListProvider.notifier).state = null;
+    }
+    play(song);
+  }
 
   // ── Queue ─────────────────────────────────────────────────────────────────
 
@@ -129,6 +169,9 @@ class SongActions {
         final album = _ref.read(playingListProvider)!;
         _ref.read(playingListProvider.notifier).state =
             PlayingList(id: album.id, title: album.title, songs: list);
+        if (album.id == PlayingList.liked) {
+          await _ref.read(likedProvider.notifier).move(id, at);
+        }
       case 'playlist':
         await _ref
             .read(playlistProvider.notifier)
@@ -276,6 +319,10 @@ class SongActions {
         if (same(s)) q = q!.without(s.videoId);
       }
       _ref.read(userQueueProvider.notifier).state = q!.list.isEmpty ? null : q;
+    }
+    final playingList = _ref.read(playingListProvider);
+    if (playingList != null && playingList.own && playingList.songs.any(same)) {
+      _ref.read(playingListProvider.notifier).state = playingList.without(same);
     }
     // The song that plays, or waits in the song card after a restart.
     final playing = _ref.read(playerProvider).displaySong;

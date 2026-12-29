@@ -17,7 +17,7 @@ hidden. The old screens and their tests are deleted only in step 12.
 - [x] **3. Home**
 - [x] **4. Player**
 - [x] **5. Queue, details, playlists**
-- [ ] **6. Library**
+- [x] **6. Library**
 - [ ] **7. Singers**
 - [ ] **8. Search**
 - [ ] **9. Settings**
@@ -337,3 +337,17 @@ done with a song, for every list), `lib/widgets/noor3/song_row.dart` (row and
 * With the swipe switched off in Settings, the queue shows ⋯ too.
 * Liking in the details is only there with TalkBack: two taps on the cover do
   it otherwise.
+
+**Step 6 (29 December 2026).** `lib/screens/noor_library.dart` (Library, album
+and playlist page), `lib/widgets/noor3/noor_grid.dart` (two columns, editing,
+moving), `list_parts.dart` (head of an album, playlist or singer; loading;
+failure).
+* The song row is `NoorSongRow` of step 5, so `openSongRowProvider` is called
+  `openRowProvider`.
+* Play and Shuffle set shuffle on or off as well. `PlayingList` now also stands
+  for History, Liked songs and Local songs; a playlist needs none, a song knows
+  its playlist.
+* Albums can be moved too; their order is in `noor_home_order` as before.
+* While editing only the × removes, not a tap anywhere on the picture.
+* The album page no longer names the singer (as in the design); the song
+  details still lead there.
