@@ -77,7 +77,7 @@ void main() {
         find.byWidgetPredicate((w) =>
             w is Text &&
             (w.data ?? '').contains(RegExp(
-                r'Retry in|YouTube is busy|Could not|refused|limiting|Skipped',
+                r'Retry in|server is busy|Could not|refused|limiting|Skipped',
                 caseSensitive: false))),
         timeout: const Duration(seconds: 60));
     final stillLoading = find.text('Loading…').evaluate().isNotEmpty;
@@ -96,7 +96,7 @@ void main() {
       final answered = find.byWidgetPredicate((w) =>
           w is Text &&
           (w.data ?? '').contains(RegExp(
-              r'Loading…|YouTube is busy|YouTube busy|Retry in|limiting|Could not|refused',
+              r'Loading…|server is busy|Retry in|limiting|Could not|refused',
               caseSensitive: false)));
       expect(await waitFor(t, answered, timeout: const Duration(seconds: 3)),
           isTrue,
