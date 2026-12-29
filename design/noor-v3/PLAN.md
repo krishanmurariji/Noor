@@ -207,9 +207,10 @@ README what is stored and how to delete it.
 
 * Baseline: 1,101 tests pass, 1,106 with the 5 new ones in
   `test/saved_library_test.dart`. No errors or warnings from the analyzer.
-* **Not proven yet:** nothing was pushed, so nobody has seen a "Pre-release" on
-  GitHub. Look at the first push to `claude/noor-v3`: "Latest" has to stay the
-  last master build. The emulator workflow has not run with the new name either.
+* Proven on GitHub: build 274 from `claude/noor-v3` is marked "Pre-release", and
+  "Latest" stayed build 273 from `master`.
+* The owner wants the design files kept on this branch for now and deleted later
+  (ask before step 12 merges into `master`).
 * `flutter run` and `flutter run --profile` install "Noor dev"
   (`com.noor.music.dev`). Its shortcuts are in `android/app/src/debug/res`: a
   change to the shortcuts in `src/main` has to be made there too. The emulator
