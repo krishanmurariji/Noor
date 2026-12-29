@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/song.dart';
 import '../providers/connection_provider.dart';
 import '../providers/library_provider.dart';
+import '../providers/library_shows_provider.dart';
 import '../providers/search_provider.dart';
 import '../providers/search_suggestions_provider.dart';
 import '../providers/singer_provider.dart';
@@ -51,7 +52,7 @@ enum SearchKind {
   final String title;
 }
 
-/// Every singer and every album YouTube Music finds. Remembered, so going
+/// Every singer and every album the music server finds. Remembered, so going
 /// between the chips asks once.
 final singersFoundProvider = FutureProvider.autoDispose
     .family<List<ArtistRef>, String>((ref, query) async {
@@ -72,7 +73,8 @@ final songsOnPhoneProvider = Provider.autoDispose<List<Song>>((ref) {
   final seen = <String>{};
   return [
     for (final s in [
-      ...ref.watch(myMusicProvider),
+      if (ref.watch(libraryShowsProvider).contains(LibraryPart.phone))
+        ...ref.watch(myMusicProvider),
       ...ref.watch(likedSongsProvider),
       ...ref.watch(historyProvider),
       for (final p in ref.watch(playlistProvider)) ...p.songs,
@@ -636,7 +638,7 @@ class _ResultsState extends ConsumerState<_Results> {
   List<Playlist> get _own {
     final q = _query.toLowerCase();
     return [
-      for (final p in ref.watch(playlistProvider))
+      for (final p in ref.watch(filledPlaylistsProvider))
         if (p.name.toLowerCase().contains(q)) p
     ];
   }
@@ -772,7 +774,7 @@ class _ResultsState extends ConsumerState<_Results> {
     final list = found.valueOrNull;
     if (list == null) {
       return found.hasError
-          ? _failed('Could not reach YouTube Music.', again)
+          ? _failed('Could not reach the music server.', again)
           : [_loading];
     }
     if (list.isEmpty) return [_noMatch];
@@ -930,7 +932,7 @@ const _filters = [
     'Official only',
     'Labels and singers’ own channels'
   ),
-  (SearchFilter.all, 'All', 'Everything, in YouTube’s order'),
+  (SearchFilter.all, 'All', 'Everything, in the server’s order'),
 ];
 
 /// "**Songs**", and which of them.

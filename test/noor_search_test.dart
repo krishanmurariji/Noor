@@ -186,11 +186,52 @@ void main() {
       expect(t.getRect(card).bottom, lessThan(button));
       t.view.viewInsets = const FakeViewPadding(bottom: 320);
       await rest(t);
-      expect(t.getRect(card).bottom, closeTo(852 - 320 - 10, 1));
+      // Under the page is the handle to push it back up.
+      expect(t.getRect(card).bottom, closeTo(852 - 320 - 10 - 30, 1));
       t.view.resetViewInsets();
       await rest(t);
-      await t.tapAt(Offset(40, t.getRect(card).bottom + 5));
+      await t.tapAt(Offset(40, t.getRect(card).bottom + 35));
       await rest(t);
+      expect(card, findsNothing);
+    });
+
+    testWidgets('pushed back up it closes, a little push does nothing',
+        (t) async {
+      await start(t);
+      final card = find.byType(NoorSearch);
+      Future<void> push(Offset from, double dy) async {
+        await t.timedDragFrom(
+            from, Offset(0, dy), const Duration(milliseconds: 500));
+        await rest(t);
+      }
+
+      final handle = Offset(196, t.getRect(card).bottom + 15);
+      await push(handle, -50);
+      expect(t.getRect(card).top, 0, reason: 'it is back');
+      await push(handle, 200);
+      expect(t.getRect(card).top, 0, reason: 'down is no way');
+      await push(handle, -160);
+      expect(card, findsNothing);
+      // Anywhere on it while nothing scrolls.
+      await openPage(t, NoorPage.search);
+      await push(const Offset(196, 400), -160);
+      expect(card, findsNothing);
+    });
+
+    testWidgets('a long list scrolls first, at its end it closes', (t) async {
+      await start(t, recent: [for (var i = 0; i < 20; i++) 'search $i']);
+      final card = find.byType(NoorSearch);
+      Future<void> up() async {
+        await t.timedDragFrom(const Offset(196, 400), const Offset(0, -260),
+            const Duration(milliseconds: 500));
+        await rest(t);
+      }
+
+      await up();
+      expect(card, findsOneWidget);
+      for (var i = 0; i < 12 && card.evaluate().isNotEmpty; i++) {
+        await up();
+      }
       expect(card, findsNothing);
     });
   });
@@ -269,7 +310,7 @@ void main() {
       await t.ensureVisible(find.byType(NoorSongRow).first);
       await t.tap(labelled('Show: '));
       await rest(t);
-      await t.tap(find.text('Everything, in YouTube’s order'));
+      await t.tap(find.text('Everything, in the server’s order'));
       await rest(t);
       expect(shown(t).first.title, 'Result 7 for kesariya');
     });
@@ -357,9 +398,9 @@ void main() {
 
     testWidgets('an error: try again', (t) async {
       await start(t);
-      service.error = const SearchException('YouTube did not answer.');
+      service.error = const SearchException('The server did not answer.');
       await ask(t, 'kesariya');
-      expect(find.text('YouTube did not answer.'), findsOneWidget);
+      expect(find.text('The server did not answer.'), findsOneWidget);
       service.error = null;
       await t.tap(find.text('Try again'));
       await rest(t);

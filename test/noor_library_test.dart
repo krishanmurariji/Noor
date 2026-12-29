@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:noor/models/song.dart';
 import 'package:noor/providers/home_order_provider.dart';
 import 'package:noor/providers/library_provider.dart';
+import 'package:noor/providers/library_shows_provider.dart';
 import 'package:noor/providers/local_music_provider.dart';
 import 'package:noor/providers/now_playing_provider.dart';
 import 'package:noor/providers/player_provider.dart';
@@ -45,17 +46,23 @@ class FakeLocal extends LocalMusicNotifier {
 
 late FakeLocal local;
 
+/// Everything the Library can show, switched on.
+const everything = {
+  'noor_library_shows': '{"history":true,"phone":true}',
+};
+
 Future<void> start(WidgetTester t,
     {String? tab,
     NebulaPlayerState playing = const NebulaPlayerState(),
     Map<String, Object> prefs = const {},
+    bool all = true,
     LocalMusicState music = const LocalMusicState(),
     AlbumPage Function(AlbumRef)? page,
     Size size = const Size(393, 852),
     double text = 1}) async {
   await startApp(t,
       playing: playing,
-      prefs: prefs,
+      prefs: {if (all) ...everything, ...prefs},
       size: size,
       text: text,
       realPages: true,
@@ -83,6 +90,7 @@ NoorPillSlider slider(WidgetTester t) =>
     t.widget<NoorPillSlider>(find.byType(NoorPillSlider));
 List<String> pills(WidgetTester t) => [for (final i in slider(t).items) i.name];
 String open(WidgetTester t) => slider(t).items[slider(t).open].name;
+
 /// Without the gaps beside it, which can be tapped too.
 Rect pill(WidgetTester t, String name) {
   final r = t.getRect(find.descendant(
@@ -92,6 +100,73 @@ Rect pill(WidgetTester t, String name) {
 
 void main() {
   setUpAll(realLetters);
+
+  group('what it shows', () {
+    final some = {
+      'nebula_history': saved(songs),
+      'nebula_liked': saved(songs.sublist(0, 2)),
+      'nebula_playlists': playlists({'Road': songs.sublist(0, 3), 'Empty': []}),
+      'noor_saved_albums': albums(1),
+    };
+
+    testWidgets('liked songs, playlists and albums; nothing without songs',
+        (t) async {
+      await start(t, all: false, prefs: some);
+      expect(pills(t), ['Liked songs', 'Road', 'Album number 0']);
+    });
+
+    testWidgets('on a new phone: what will be here, and no question',
+        (t) async {
+      await start(t, all: false);
+      expect(find.byType(NoorPillSlider), findsNothing);
+      expect(find.text('Nothing here yet'), findsOneWidget);
+      expect(find.text('Allow access'), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('a switch for each in Settings; it is kept', (t) async {
+      await start(t, all: false, prefs: some);
+      await t.tap(labelled('Settings'));
+      await rest(t);
+      await t.tap(find.text('Choose what it shows'));
+      await rest(t);
+      for (final part in [LibraryPart.history, LibraryPart.albums]) {
+        await t.tap(find.byKey(ValueKey('shows-${part.name}')));
+        await rest(t, 2);
+      }
+      await back(t);
+      await back(t);
+      expect(pills(t), ['History', 'Liked songs', 'Road']);
+      // Only hidden: the album is still kept.
+      expect(box(t).read(savedAlbumsProvider), hasLength(1));
+      final p = await SharedPreferences.getInstance();
+      expect(jsonDecode(p.getString('noor_library_shows')!),
+          containsPair('albums', false));
+    });
+
+    testWidgets('a broken choice is as on a new phone', (t) async {
+      await start(t, prefs: {...some, 'noor_library_shows': '{"history":'});
+      expect(pills(t), ['Liked songs', 'Road', 'Album number 0']);
+    });
+
+    testWidgets(
+        'a playlist whose last song goes, goes too; Undo brings it back',
+        (t) async {
+      await start(t, tab: 'p0', prefs: {
+        'nebula_playlists': playlists({
+          'Road': [songs[0]]
+        })
+      });
+      expect(pills(t), contains('Road'));
+      final done =
+          await box(t).read(songActionsProvider).deleteEverywhere(songs[0]);
+      await rest(t);
+      expect(pills(t), isNot(contains('Road')));
+      await done.undo!();
+      await rest(t);
+      expect(pills(t), contains('Road'));
+    });
+  });
 
   testWidgets('a new phone: one wide pill, Local music, and what to do',
       (t) async {
@@ -392,23 +467,20 @@ void main() {
     testWidgets('that cannot be loaded says so', (t) async {
       await start(t,
           tab: 'MPREb_album0', prefs: {'noor_saved_albums': albums(1)});
-      expect(find.text('Could not reach YouTube Music.'), findsOneWidget);
+      expect(find.text('Could not reach the music server.'), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
     });
   });
 
-  testWidgets('a playlist: its songs, and how to fill an empty one', (t) async {
+  testWidgets('a playlist: its songs', (t) async {
     await start(t, tab: 'p0', prefs: {
-      'nebula_playlists': playlists({'Road Trip': songs, 'Empty': []})
+      'nebula_playlists': playlists({'Road Trip': songs})
     });
     expect(find.text('5 songs'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Play'));
     await rest(t);
     expect(player.did, ['play Kesariya']);
     expect(titles(box(t).read(upcomingProvider)), titles(songs.skip(1)));
-    await t.tapAt(pill(t, 'Empty').center);
-    await rest(t);
-    expect(find.text('Swipe any song left to add it here.'), findsOneWidget);
   });
 
   testWidgets('5,000 liked songs open and scroll as fast as 300', (t) async {

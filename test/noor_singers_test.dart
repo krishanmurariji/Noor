@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -13,7 +14,7 @@ import 'package:noor/screens/noor_welcome.dart';
 import 'package:noor/screens/noor_stage_scope.dart';
 import 'package:noor/services/listening_log.dart';
 import 'package:noor/services/ytmusic_service.dart';
-import 'package:noor/widgets/noor3/list_parts.dart';
+import 'package:noor/widgets/noor3/noor_morph.dart';
 import 'package:noor/widgets/noor3/song_row.dart';
 
 import 'support/noor_frame.dart';
@@ -31,6 +32,7 @@ Future<void> start(WidgetTester t,
     List<String> listened = const [],
     bool down = false,
     bool still = true,
+    Future<ArtistPage>? page,
     NebulaPlayerState playing = const NebulaPlayerState(),
     Size size = const Size(393, 852),
     double text = 1}) async {
@@ -50,7 +52,8 @@ Future<void> start(WidgetTester t,
         'noor_listening': log.encode(),
       },
       overrides: [
-        ytMusicProvider.overrideWithValue(yt.service)
+        ytMusicProvider.overrideWithValue(yt.service),
+        if (page != null) singerPageProvider.overrideWith((ref, id) => page),
       ]);
   await box(t).read(savedSingersProvider.notifier).loaded;
   await box(t).read(listeningProvider.notifier).loaded;
@@ -232,25 +235,39 @@ void main() {
     testWidgets('YouTube Music does not answer: try again', (t) async {
       await start(t, down: true);
       await openArijit(t);
-      expect(find.text('Could not reach YouTube Music.'), findsOneWidget);
+      expect(find.text('Could not reach the music server.'), findsOneWidget);
       yt.down = false;
       await t.tap(find.text('Try again'));
       await rest(t);
       expect(find.text('Play all'), findsOneWidget);
     });
 
-    testWidgets('breathes while it loads, and stands still when asked to',
+    testWidgets('melts while it loads, and stands still when asked to',
         (t) async {
-      await start(t, still: true);
-      openSingerPage(t.element(find.byType(NoorSingers)),
-          artist: singer(1), name: null);
-      await t.pump();
-      await t.pump(const Duration(milliseconds: 1));
-      if (find.byType(NoorBreathing).evaluate().isNotEmpty) {
-        expect(t.hasRunningAnimations, isNotNull);
+      for (final still in [false, true]) {
+        await t.pumpWidget(const SizedBox());
+        final answer = Completer<ArtistPage>();
+        await start(t, still: still, page: answer.future);
+        openSingerPage(t.element(find.byType(NoorSingers)),
+            artist: singer(1), name: null);
+        await rest(t);
+        // Never a blank page: the name, a shape, and rows to come.
+        expect(find.text(singer(1).name), findsWidgets);
+        expect(find.byType(NoorComingSongs), findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp('Loading')), findsWidgets);
+        expect(t.hasRunningAnimations, !still);
+        final at = t.getRect(find.byType(NoorComingPicture));
+        answer.complete(ArtistPage(
+            id: singer(1).id,
+            name: singer(1).name,
+            topSongs: [song('Kesariya')]));
+        await rest(t, 12);
+        expect(find.byType(NoorComingSongs), findsNothing);
+        expect(find.text('Play all'), findsOneWidget);
+        expect(t.getRect(find.byType(NoorComingPicture)), at,
+            reason: 'nothing jumps');
+        expect(t.hasRunningAnimations, isFalse, reason: 'it rests');
       }
-      await rest(t);
-      expect(find.byType(NoorBreathing), findsNothing);
     });
   });
 

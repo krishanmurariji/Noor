@@ -194,6 +194,69 @@ void main() {
     }
   });
 
+  testWidgets('a pick brings a few like them, and those bring more', (t) async {
+    await start(t);
+    await tap(t, hello);
+    int all() => find
+        .byWidgetPredicate((w) =>
+            w.key is ValueKey<String> &&
+            (w.key as ValueKey<String>).value.startsWith('at '))
+        .evaluate()
+        .length;
+    final first = kWelcomeSingers.firstWhere((s) => s.name == 'Arijit Singh');
+    expect(all(), 20);
+    await tap(t, find.text('Arijit Singh'));
+    expect(all(), 23);
+    expect(music.calls, 1);
+    // Off and on again asks nothing new, and nobody goes away.
+    await tap(t, find.text('Arijit Singh'));
+    await tap(t, find.text('Arijit Singh'));
+    expect(all(), 23);
+    expect(music.calls, 1);
+    final page = await inside(t).read(singerPageProvider(first.id).future);
+    final came = page.similar
+        .where((a) => !kWelcomeSingers.contains(a))
+        .take(3)
+        .toList();
+    final near = t.getCenter(find.text('Arijit Singh'));
+    expect((t.getCenter(find.text(came.first.name)) - near).distance,
+        lessThan(420));
+    await tap(t, find.text(came.first.name));
+    expect(all(), greaterThan(23));
+    await tap(t, find.text('Continue'));
+    await tap(t, find.text('Continue'));
+    expect(
+        inside(t).read(savedSingersProvider), containsAll([first, came.first]));
+    expect(t.takeException(), isNull);
+    expect(t.hasRunningAnimations, isFalse);
+  });
+
+  testWidgets('skipped, it can be done later from Settings', (t) async {
+    await start(t, realPages: true);
+    await tap(t, find.text('Skip'));
+    await openPage(t, NoorPage.settings);
+    await tap(t, find.text('Set up Noor'));
+    expect(find.text('Your singers'), findsOneWidget);
+    await tap(t, find.text('Shreya Ghoshal'));
+    await tap(t, find.text('Continue'));
+    await tap(t, find.text('Tamil'));
+    await tap(t, find.text('Continue'));
+    await tap(t, find.text('Start listening'));
+    expect(find.text('Set up Noor'), findsOneWidget, reason: 'back there');
+    expect(inside(t).read(savedSingersProvider).map((s) => s.name),
+        ['Shreya Ghoshal']);
+    // The next time it knows them; the arrow leaves.
+    await tap(t, find.text('Set up Noor'));
+    expect(find.text('1 picked'), findsOneWidget);
+    await tap(t, find.text('Continue'));
+    expect((await prefs).getStringList('noor_languages'), ['tamil']);
+    await t.binding.handlePopRoute();
+    await rest(t);
+    await t.binding.handlePopRoute();
+    await rest(t);
+    expect(find.text('Set up Noor'), findsOneWidget);
+  });
+
   testWidgets('broken languages are no languages', (t) async {
     await start(t, prefs: {
       'noor_languages': 'hindi',
@@ -214,7 +277,7 @@ void main() {
     await box(t).read(savedSingersProvider.notifier).loaded;
     await openPage(t, NoorPage.pick);
     expect(find.text('1 picked'), findsOneWidget);
-    await tap(t, find.text('Arijit Singh')); // off
+    await tap(t, find.text(kWelcomeSingers[7].name)); // off
     await tap(t, find.text('Ed Sheeran'));
     await tap(t, find.text('Done'));
     expect(find.byType(NoorPickSingers), findsNothing);

@@ -306,7 +306,7 @@ class SettingsScreen extends ConsumerWidget {
                           icon: Icons.shield_outlined,
                           title: 'Fallback sources',
                           subtitle:
-                              'Your own servers, called upon if YouTube falters',
+                              'Your own servers, called upon if the music server falters',
                           onTap: () => showBackupSourcesDialog(context),
                         ),
                       ]),

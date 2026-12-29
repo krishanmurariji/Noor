@@ -10,6 +10,7 @@ import '../platform.dart';
 import '../providers/daily_provider.dart';
 import '../providers/gesture_settings_provider.dart';
 import '../providers/library_provider.dart';
+import '../providers/library_shows_provider.dart';
 import '../providers/listening_provider.dart';
 import '../services/audio_quality.dart';
 import '../services/backup_settings.dart';
@@ -28,6 +29,7 @@ import '../widgets/noor_toast.dart';
 import 'noor_equalizer.dart';
 import 'noor_log.dart';
 import 'noor_stage_scope.dart';
+import 'noor_welcome.dart' show NoorWelcome;
 import 'settings_screen.dart' show playOnOpenProvider, soundQualityProvider;
 
 /// Opens a page of Settings. It keeps no name, so the frame still sees
@@ -256,6 +258,19 @@ class NoorSettings extends ConsumerWidget {
     final auto = ref.watch(updaterProvider.select((u) => u.auto));
 
     return SettingsPage(title: 'Settings', children: [
+      const SettingsPart('**You**'),
+      SettingsRow(
+        icon: NoorGlyph.singers,
+        title: 'Set up Noor',
+        line: 'Pick your singers and languages',
+        onTap: () => _go(context, const NoorWelcome(again: true)),
+      ),
+      SettingsRow(
+        icon: NoorGlyph.library,
+        title: 'Library',
+        line: 'Choose what it shows',
+        onTap: () => _go(context, const NoorLibraryShows()),
+      ),
       const SettingsPart('**Sound**'),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -331,7 +346,7 @@ class NoorSettings extends ConsumerWidget {
       SettingsRow(
         icon: NoorGlyph.server,
         title: 'Fallback sources',
-        line: 'Your own servers, if YouTube falters',
+        line: 'Your own servers, if the music server fails',
         onTap: () => _go(context, const NoorServers()),
       ),
       const SettingsPart('**App**'),
@@ -569,8 +584,14 @@ class NoorGestures extends ConsumerWidget {
           'Next or previous song',
           NoorGesture.playerRecordSwipe
         ),
+        (NoorGlyph.pause, 'Tap the cover', 'Pause, and play on', null),
         (NoorGlyph.heart, 'Double tap the cover', 'Like the song', null),
-        (NoorGlyph.info, 'Hold the cover', 'Song details', null),
+        (
+          NoorGlyph.info,
+          'Hold the cover',
+          'Song details. Hold it again to close them',
+          null
+        ),
         (NoorGlyph.down, 'Swipe down', 'Back to the page behind', null),
         (NoorGlyph.queue, 'Swipe up', 'Open the queue', null),
       ]
@@ -601,6 +622,7 @@ class NoorGestures extends ConsumerWidget {
           'Remove it',
           null
         ),
+        (NoorGlyph.up, 'Swipe up', 'Close search', null),
       ]
     ),
     (
@@ -649,6 +671,43 @@ class NoorGestures extends ConsumerWidget {
                     .set(g, !on.contains(g)),
           ),
       ],
+    ]);
+  }
+}
+
+/// Which lists the Library shows, a switch for each.
+class NoorLibraryShows extends ConsumerWidget {
+  const NoorLibraryShows({super.key});
+
+  static const _icons = {
+    LibraryPart.liked: NoorGlyph.heart,
+    LibraryPart.playlists: NoorGlyph.playlist,
+    LibraryPart.albums: NoorGlyph.album,
+    LibraryPart.history: NoorGlyph.history,
+    LibraryPart.phone: NoorGlyph.phone,
+  };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shows = ref.watch(libraryShowsProvider);
+    return SettingsPage(title: 'Library', children: [
+      const Padding(
+        padding: EdgeInsets.fromLTRB(20, 22, 20, 10),
+        child: NoorHeading('What it **shows**', style: NoorLook.message),
+      ),
+      for (final part in LibraryPart.values)
+        SettingsRow(
+          key: ValueKey('shows-${part.name}'),
+          icon: _icons[part]!,
+          title: part.title,
+          line: part.line,
+          on: shows.contains(part),
+          onTap: () => ref
+              .read(libraryShowsProvider.notifier)
+              .set(part, !shows.contains(part)),
+        ),
+      const SettingsNote('Switched off, a list only does not show. Nothing in '
+          'it is lost.'),
     ]);
   }
 }
@@ -706,7 +765,7 @@ class NoorVoice extends StatelessWidget {
       ]);
 }
 
-/// The servers to ask when YouTube itself does not work.
+/// The servers to ask when the usual one does not work.
 class NoorServers extends StatefulWidget {
   const NoorServers({super.key});
 
@@ -779,8 +838,8 @@ class _NoorServersState extends State<NoorServers> {
           child: NoorHeading('Your own **server**', style: NoorLook.message),
         ),
         const SettingsNote(
-            'Used only when YouTube blocks or breaks: a Piped or Invidious '
-            'server that works for you. One https address on each line. Leave '
+            'Used only when the music server blocks or breaks: a Piped or '
+            'Invidious server that works for you. One https address on each line. Leave '
             'it empty to turn this off.',
             top: 10),
         Padding(

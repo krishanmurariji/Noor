@@ -667,3 +667,43 @@ prototype or from the pictures, this counts.
   No sound quality and no playlist button there.
 * **Add to a playlist:** the playlists swing out of the button into a circle
   around "New playlist", as in the old app, in the new shapes.
+
+## 19. Changed by the owner after the second phone test
+
+Also 29 December 2026, after test build 279. This counts before section 18.
+
+* **Set-up from Settings.** "Set up Noor" is the first row: singers and
+  languages again, with what was picked before. There is no account yet, so
+  nothing there says "Sign in" (step 13).
+* **Picking singers:** each pick brings up to three who are like them, right
+  behind it, and those bring more in turn; 90 at most. Offline nobody comes.
+* **Loading:** a shape that melts from one form into the next until the page
+  *and* the photo are there. The name and, if known, the small photo show at
+  once, with grey rows where the songs come. The place never jumps.
+* **Search** closes when it is pushed up: on the handle at its bottom, or
+  anywhere once its list is at the end.
+* **No three dots** beside a song. Swiping left shows what can be done. Only
+  somebody who switches that swipe off in Settings gets the dots back.
+* **Song details:** no ×. The numbers stand beside the small cover, singers,
+  album and label on a card with a handle. A pull down, the handle, Back, or
+  holding the cover again closes them.
+* **Playlists without songs do not show** anywhere. They stay saved, so Undo
+  brings one back with its song.
+* **New playlist:** the round button grows into a field. Under it stands what
+  is wrong (no name, fewer than 2 letters, a name that is taken); the tick
+  comes only when all is right. × or Back folds it up again and drops the
+  name. The tick ends in a thumb up.
+* **Library** shows Liked songs, playlists and albums. History and Local music
+  are off. Settings, Library has a switch for each of the five
+  (`noor_library_shows`). Switched off, nothing is lost. Without Local music
+  search leaves the songs on the phone out too.
+* **The brand of the music service is named nowhere**, not in the log either:
+  "music server", "player server", "audio server". `test/server_name_test.dart`
+  looks after it.
+* **Who sings, in the player:** one singer right of the name. More: under the
+  name on the left, the first as a pill, the others as circles that overlap;
+  five at most, then "+3". A tap opens the song details. In the queue view
+  they stand one under the other on the right, three and then "+5": with
+  more, no face could be told from the next.
+* **Cover:** a tap pauses and plays on, two like the song, holding opens the
+  details.

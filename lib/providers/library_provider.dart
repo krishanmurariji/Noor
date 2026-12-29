@@ -275,6 +275,24 @@ class PlaylistNotifier extends StateNotifier<List<Playlist>> {
     return pl;
   }
 
+  /// A new playlist with [song] in it. Playlists without songs show nowhere,
+  /// so one of them must not keep its name or its place from a new one.
+  Future<Playlist> createWith(String name, Song song) async {
+    final kept = keptName(name).toLowerCase();
+    final filled = state.where((p) => p.songs.isNotEmpty).toList();
+    if (isFull) {
+      if (filled.length < state.length) state = filled;
+    } else {
+      state = [
+        for (final p in state)
+          if (p.songs.isNotEmpty || p.name.trim().toLowerCase() != kept) p
+      ];
+    }
+    final made = await create(name);
+    await addSong(made.id, song);
+    return state.firstWhere((p) => p.id == made.id, orElse: () => made);
+  }
+
   Future<void> delete(String id) async {
     state = state.where((p) => p.id != id).toList();
     await _save();

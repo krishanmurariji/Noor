@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:noor/providers/library_shows_provider.dart';
 import 'package:noor/screens/noor_cover.dart';
 import 'package:noor/screens/noor_dock.dart';
 import 'package:noor/theme/noor_icons.dart';
@@ -54,8 +56,13 @@ Future<void> tapBlackButton(WidgetTester t) async {
 final suggestionArrows =
     find.byWidgetPredicate((w) => w is NoorIcon && w.glyph == NoorGlyph.insert);
 
-/// Opens the songs on this phone in the Library.
+/// Opens the songs on this phone in the Library. They only show there once
+/// they are switched on, as in Settings, Library.
 Future<void> openLocalMusic(WidgetTester t) async {
+  await ProviderScope.containerOf(t.element(find.byType(NoorDock)))
+      .read(libraryShowsProvider.notifier)
+      .set(LibraryPart.phone, true);
+  await idle(t, const Duration(seconds: 1));
   final pill = find.bySemanticsLabel('Local music');
   if (pill.evaluate().isNotEmpty) await t.tap(pill.first);
   await idle(t, const Duration(seconds: 1));

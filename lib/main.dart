@@ -165,7 +165,8 @@ class _UnsupportedPlatformApp extends StatelessWidget {
   Widget build(BuildContext context) => const _MessageApp(
         icon: Icons.phone_android_rounded,
         title: 'Run Nebula on Android or iOS',
-        message: 'Browsers block requests to YouTube and this platform has no '
+        message:
+            'Browsers block requests to the music server and this platform has no '
             'audio backend, so Nebula only works as a phone app.',
       );
 }

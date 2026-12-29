@@ -37,7 +37,7 @@ class NowPlaying {
 
   /// The line under the name: the singer, or what is going on instead.
   String get line => loading
-      ? (wait > 0 ? 'YouTube is busy, plays in $wait s' : 'Loading…')
+      ? (wait > 0 ? 'The music server is busy, plays in $wait s' : 'Loading…')
       : failed
           ? 'Could not play. Tap play to try again.'
           : song?.artist ?? '';

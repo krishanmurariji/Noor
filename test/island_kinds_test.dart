@@ -7,7 +7,7 @@ void main() {
     'Offline · saved songs only': IslandKind.offline,
     'No connection — will resume when back online': IslandKind.offline,
     'Offline — playing downloaded songs': IslandKind.offline,
-    "Can't reach YouTube from this network (DNS/connection problem)":
+    "Can't reach the music server from this network (DNS/connection problem)":
         IslandKind.offline,
     'Back online': IslandKind.online,
     'Rohan wants to join': IslandKind.knock,

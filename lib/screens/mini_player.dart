@@ -157,7 +157,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer>
 
     final subtitle = loading
         ? (ps.cooldownSeconds > 0
-            ? 'YouTube busy · plays in ${ps.cooldownSeconds}s'
+            ? 'The music server is busy · plays in ${ps.cooldownSeconds}s'
             : 'Loading…')
         : isError
             ? (ps.cooldownSeconds > 0

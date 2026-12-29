@@ -153,7 +153,7 @@ class _FilterMenu extends ConsumerWidget {
                   option(
                       SearchFilter.all,
                       'All',
-                      'Everything, in YouTube’s order',
+                      'Everything, in the music server’s order',
                       Icons.list_rounded,
                       search.all.isEmpty
                           ? search.results.length

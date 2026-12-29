@@ -17,6 +17,7 @@ import '../widgets/noor3/list_parts.dart';
 import '../widgets/noor3/noor_buttons.dart';
 import '../widgets/noor3/noor_empty.dart';
 import '../widgets/noor3/noor_heading.dart';
+import '../widgets/noor3/noor_morph.dart';
 import '../widgets/noor3/noor_picture.dart';
 import '../widgets/noor3/noor_strip.dart';
 import '../widgets/noor3/noor_tap.dart';
@@ -296,6 +297,13 @@ class NoorSingerPage extends ConsumerWidget {
     void again() => singer == null
         ? ref.invalidate(singerByNameProvider(name!))
         : ref.invalidate(singerPageProvider(singer.id));
+    // The photo that was tapped is on the phone already.
+    final known = singer?.photoUrl ??
+        (name == null ? null : ref.watch(songSingerProvider(name!)))
+            ?.photoUrl ??
+        '';
+    final failed = p == null &&
+        (found.hasError || page.hasError || (found.hasValue && singer == null));
     final search = NoorPill('Search $wanted',
         icon: NoorGlyph.search, onTap: () => openSearchFor(context, wanted));
 
@@ -308,36 +316,32 @@ class NoorSingerPage extends ConsumerWidget {
             action: p == null ? null : _Keep(p),
           ),
         ),
-        if (p != null)
-          ..._page(context, ref, p)
-        else
+        if (failed)
           SliverToBoxAdapter(
             child: Column(children: [
               const SizedBox(height: 6),
-              if (found.hasError || page.hasError) ...[
-                const NoorPicture(
-                    shape: NoorShape.wave,
-                    size: 200,
-                    gap: 18,
-                    icon: NoorGlyph.person,
-                    iconSize: 26),
-                NoorFailed('Could not reach YouTube Music.',
-                    onRetry: again, more: search),
-              ] else if (found.hasValue && singer == null) ...[
-                const NoorPicture(
-                    shape: NoorShape.wave,
-                    size: 200,
-                    gap: 18,
-                    icon: NoorGlyph.person,
-                    iconSize: 26),
+              const NoorPicture(
+                  shape: NoorShape.wave,
+                  size: 200,
+                  gap: 18,
+                  icon: NoorGlyph.person,
+                  iconSize: 26),
+              if (found.hasError || page.hasError)
+                NoorFailed('Could not reach the music server.',
+                    onRetry: again, more: search)
+              else
                 NoorFailed('No singer page found for $wanted.', more: search),
-              ] else
-                NoorBreathing(
-                    shape: NoorShape.wave,
-                    size:
-                        math.min(232, MediaQuery.sizeOf(context).width * .59)),
             ]),
-          ),
+          )
+        else ...[
+          // The same before and after: the picture melts into its shape, and
+          // the rest comes in under it.
+          SliverToBoxAdapter(child: _head(ref, p, wanted, known)),
+          if (p == null)
+            const SliverToBoxAdapter(child: NoorComingSongs())
+          else
+            NoorFadeIn(slivers: _page(context, ref, p)),
+        ],
         SliverToBoxAdapter(child: SizedBox(height: noorPageEnd(context))),
       ]),
     );
@@ -345,6 +349,35 @@ class NoorSingerPage extends ConsumerWidget {
 
   static String _count(int n, String what) =>
       '$n${n >= 10 ? '+' : ''} $what${n == 1 ? '' : 's'}';
+
+  Widget _head(WidgetRef ref, ArtistPage? p, String wanted, String known) {
+    final actions = ref.read(songActionsProvider);
+    final top = p?.topSongs ?? const <Song>[];
+    final list =
+        p == null ? null : PlayingList(id: p.id, title: p.name, songs: top);
+    return NoorListHead(
+      shape: NoorShape.wave,
+      size: 268,
+      gap: 18,
+      icon: NoorGlyph.person,
+      url: p?.photoUrl ?? '',
+      first: known.isEmpty ? '' : sizedImage(known, 320),
+      loading: p == null,
+      name: p?.name ?? wanted,
+      line: p == null
+          ? 'Getting their songs…'
+          : [
+              if (p.albums.isNotEmpty) _count(p.albums.length, 'album'),
+              if (p.singles.isNotEmpty) _count(p.singles.length, 'single'),
+            ].join(', '),
+      play: 'Play all',
+      under: p == null || p.bio.isEmpty ? null : _Bio(p.bio),
+      onPlay: list == null || top.isEmpty ? null : () => actions.playList(list),
+      onShuffle: list == null || top.isEmpty
+          ? null
+          : () => actions.playList(list, shuffle: true),
+    );
+  }
 
   List<Widget> _page(BuildContext context, WidgetRef ref, ArtistPage p) {
     final actions = ref.read(songActionsProvider);
@@ -363,23 +396,6 @@ class NoorSingerPage extends ConsumerWidget {
                 onTap: () => openAlbumPage(context, a)),
         ]);
     return [
-      one(NoorListHead(
-        shape: NoorShape.wave,
-        size: 268,
-        gap: 18,
-        icon: NoorGlyph.person,
-        url: p.photoUrl,
-        name: p.name,
-        line: [
-          if (p.albums.isNotEmpty) _count(p.albums.length, 'album'),
-          if (p.singles.isNotEmpty) _count(p.singles.length, 'single'),
-        ].join(', '),
-        play: 'Play all',
-        under: p.bio.isEmpty ? null : _Bio(p.bio),
-        onPlay: top.isEmpty ? null : () => actions.playList(list),
-        onShuffle:
-            top.isEmpty ? null : () => actions.playList(list, shuffle: true),
-      )),
       if (top.isNotEmpty) ...[
         one(Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 8, 4),
@@ -499,7 +515,7 @@ class _BioState extends State<_Bio> {
 
 // ── All songs ───────────────────────────────────────────────────────────────
 
-/// Every song of a singer, a page at a time while you scroll. When YouTube's
+/// Every song of a singer, a page at a time while you scroll. When the server's
 /// list ends, songs of their albums and singles that were not in it follow.
 class NoorSingerSongs extends ConsumerStatefulWidget {
   const NoorSingerSongs(this.page, {super.key});

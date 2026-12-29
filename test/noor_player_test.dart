@@ -6,7 +6,10 @@ import 'package:noor/providers/now_playing_provider.dart';
 import 'package:noor/providers/player_provider.dart';
 import 'package:noor/providers/queue_rules.dart';
 import 'package:noor/screens/noor_cover.dart';
+import 'package:noor/screens/noor_dock.dart';
 import 'package:noor/services/rooms/room.dart';
+import 'package:noor/providers/singer_provider.dart';
+import 'package:noor/services/song_details.dart';
 import 'package:noor/theme/noor_shapes.dart';
 import 'package:noor/widgets/noor3/noor_picture.dart';
 import 'package:noor/screens/noor_player_sheet.dart';
@@ -28,6 +31,7 @@ Future<void> start(WidgetTester t,
     Size size = const Size(393, 852),
     double text = 1,
     bool still = false,
+    SongDetails? details,
     PlaybackProgress at = place}) async {
   await startApp(t,
       playing: playing ?? on(songs[0]),
@@ -38,10 +42,18 @@ Future<void> start(WidgetTester t,
       still: still,
       overrides: [
         songPlaceProvider.overrideWithValue(at),
+        songDetailsSourceProvider.overrideWithValue(_Known(details)),
         playingListProvider.overrideWith(
             (ref) => PlayingList(id: 'l', title: 'L', songs: songs)),
       ]);
   await openPlace(t, 1);
+}
+
+class _Known implements SongDetailsSource {
+  _Known(this.d);
+  final SongDetails? d;
+  @override
+  Future<SongDetails?> fetch(String videoId) async => d;
 }
 
 Finder cover() => find.byType(NoorCover);
@@ -152,16 +164,18 @@ void main() {
     await rest(t);
     await twice();
     expect(liked(), isFalse);
-    // Two slow taps are nothing.
+    // Two slow taps pause it and play on.
+    expect(player.did, isEmpty);
     await t.tap(cover());
     await t.pump(const Duration(milliseconds: 500));
+    expect(player.did, ['toggle']);
     await t.tap(cover());
     await rest(t);
     expect(liked(), isFalse);
-    expect(player.did, isEmpty);
+    expect(player.did, ['toggle', 'toggle']);
   });
 
-  testWidgets('holding it opens the details, a tap or Back closes them',
+  testWidgets('holding it opens the details; again, a pull or Back closes them',
       (t) async {
     await start(t);
     final big = t.getRect(picture());
@@ -176,8 +190,30 @@ void main() {
     expect(player.did, isEmpty, reason: 'it only slides when it is large');
     await t.tap(cover());
     await rest(t);
+    expect(player.did, ['toggle'], reason: 'a tap always pauses');
+    expect(find.byType(NoorSongDetails), findsOneWidget);
+    await t.longPress(cover());
+    await rest(t);
     expect(find.byType(NoorSongDetails), findsNothing);
     expect(t.getRect(picture()), rectMoreOrLessEquals(big, epsilon: .5));
+    // A pull down closes them and leaves the player, also on the handle.
+    for (final from in [
+      () => t.getCenter(find.text('Now playing')),
+      () => t.getCenter(labelled('Close the details')),
+    ]) {
+      await t.longPress(cover());
+      await rest(t);
+      await t.dragFrom(from(), const Offset(0, 160));
+      await rest(t);
+      expect(find.byType(NoorSongDetails), findsNothing);
+      expect(find.byType(NoorPlayerSheet), findsOneWidget);
+      expect(t.getRect(picture()), rectMoreOrLessEquals(big, epsilon: .5));
+    }
+    await t.longPress(cover());
+    await rest(t);
+    await t.tap(labelled('Close the details'));
+    await rest(t);
+    expect(find.byType(NoorSongDetails), findsNothing);
     await t.longPress(cover());
     await rest(t);
     await back(t);
@@ -191,16 +227,80 @@ void main() {
     expect(find.byType(NoorSongDetails), findsNothing);
   });
 
-  testWidgets('one singer, on the right: their page', (t) async {
-    await start(t,
-        playing: on(song('Duet', 'Arijit Singh, Shreya Ghoshal - Topic')));
-    final pill = labelled('Open Arijit Singh');
-    expect(t.getRect(pill).right, closeTo(373, 1));
-    expect(find.textContaining('Shreya'), findsNothing);
-    await t.tap(pill);
-    await rest(t);
-    expect(find.byType(NoorSingerPage), findsOneWidget);
-    expect(find.byType(NoorPlayerSheet), findsNothing);
+  group('who sings', () {
+    testWidgets('one: on the right; a tap opens the details, there their page',
+        (t) async {
+      await start(t);
+      final pill = labelled('Arijit Singh. Song details');
+      expect(t.getRect(pill).right, closeTo(373, 1));
+      await t.tap(pill);
+      await rest(t);
+      expect(find.byType(NoorSongDetails), findsOneWidget);
+      await t.tap(labelled('Open Arijit Singh'));
+      await rest(t);
+      expect(find.byType(NoorSingerPage), findsOneWidget);
+      expect(find.byType(NoorPlayerSheet), findsNothing);
+    });
+
+    testWidgets('two: on the left under the name, the second a circle',
+        (t) async {
+      await start(t,
+          playing: on(song('Duet', 'Arijit Singh, Shreya Ghoshal - Topic')));
+      final all = labelled('Singers: Arijit Singh, Shreya Ghoshal');
+      expect(t.getRect(all).left, closeTo(20, 1));
+      expect(t.getRect(all).top,
+          greaterThan(t.getRect(find.text('Duet').first).top));
+      expect(find.text('Arijit Singh'), findsWidgets);
+      expect(find.text('Shreya Ghoshal'), findsNothing);
+      await openPlace(t, 2);
+      final stack = t.getRect(all);
+      expect(stack.right, closeTo(373, 1));
+      expect(stack.height, greaterThan(stack.width * 1.5),
+          reason: 'one under the other');
+      await t.tap(all);
+      await rest(t);
+      expect(find.byType(NoorSongDetails), findsOneWidget);
+      expect(labelled('Open Shreya Ghoshal'), findsOneWidget);
+    });
+
+    for (final size in const [Size(280, 653), Size(393, 852)]) {
+      testWidgets('eight on ${size.width.round()}: five, and how many more',
+          (t) async {
+        await start(t,
+            size: size,
+            text: size.width < 300 ? 1.35 : 1,
+            playing: on(song(
+                'Party',
+                'Aa One, Bb Two, Cc Three, Dd Four, Ee Five, Ff Six, Gg Seven, '
+                    'Hh Eight')));
+        expect(find.text('+3'), findsOneWidget);
+        final all = t.getRect(labelled('Singers: Aa One'));
+        expect(all.right, lessThanOrEqualTo(size.width - 20 + 1));
+        expect(all.bottom,
+            lessThanOrEqualTo(t.getTopLeft(find.byType(NoorDock)).dy + 1));
+        await openPlace(t, 2);
+        expect(find.text('+5'), findsOneWidget);
+        expect(t.takeException(), isNull);
+      });
+    }
+
+    test('details that name only the first of them take nobody away', () {
+      const d = SongDetails(
+          videoId: 'x', channel: 'Sony', artistName: 'Arijit Singh');
+      expect(allSingersOf(song('Duet', 'Arijit Singh, Shreya Ghoshal'), d),
+          ['Arijit Singh', 'Shreya Ghoshal']);
+      expect(allSingersOf(song('Kesariya', 'T-Series'), d), ['Arijit Singh']);
+    });
+
+    testWidgets('the details know more than the channel', (t) async {
+      await start(t,
+          playing: on(song('Kesariya', 'T-Series')),
+          details: const SongDetails(
+              videoId: 'x',
+              channel: 'T-Series',
+              description: 'Singers: Arijit Singh, Shreya Ghoshal'));
+      expect(labelled('Singers: Arijit Singh, Shreya Ghoshal'), findsOneWidget);
+    });
   });
 
   group('the dot on the ring', () {
@@ -326,7 +426,7 @@ void main() {
             song: songs[0],
             status: NebulaPlayerStatus.loading,
             cooldownSeconds: 12));
-    expect(find.text('YouTube is busy, plays in 12 s'), findsWidgets);
+    expect(find.text('The music server is busy, plays in 12 s'), findsWidgets);
   });
 
   testWidgets('TalkBack has every gesture of the cover', (t) async {

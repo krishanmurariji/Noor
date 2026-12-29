@@ -60,19 +60,35 @@ class NoorWelcomeGate extends ConsumerWidget {
 /// The screen for a Google account comes between the first two once there are
 /// accounts (step 13 of design/noor-v3/PLAN.md). Until then nothing here
 /// speaks of one.
+///
+/// From Settings ([again]) it starts with the singers, knows what was picked
+/// before, and closes at the end.
 class NoorWelcome extends ConsumerStatefulWidget {
-  const NoorWelcome({super.key});
+  const NoorWelcome({super.key, this.again = false});
+  final bool again;
 
   @override
   ConsumerState<NoorWelcome> createState() => _NoorWelcomeState();
 }
 
-class _NoorWelcomeState extends ConsumerState<NoorWelcome> {
-  int _step = 0;
+class _NoorWelcomeState extends ConsumerState<NoorWelcome>
+    with _FindsMore<NoorWelcome> {
+  late final int _first = widget.again ? 1 : 0;
+  late int _step = _first;
 
-  /// In the order they were picked.
-  final _singers = <ArtistRef>[];
-  final _languages = <NoorLanguage>[];
+  @override
+  late final List<ArtistRef> picked = widget.again ? _keptBefore() : [];
+  late final _languages = <NoorLanguage>[
+    if (widget.again) ...ref.read(languagesProvider)
+  ];
+
+  void _close() {
+    if (widget.again) {
+      Navigator.pop(context); // Back would only go one step
+    } else {
+      ref.read(welcomeProvider.notifier).done();
+    }
+  }
 
   /// What the first songs were last made from.
   String? _madeFrom;
@@ -82,21 +98,20 @@ class _NoorWelcomeState extends ConsumerState<NoorWelcome> {
     setState(() => _step = step);
   }
 
-  void _toggle<T>(List<T> list, T one) {
+  void _toggle(NoorLanguage one) {
     HapticFeedback.selectionClick();
     setState(() {
-      if (!list.remove(one)) list.add(one);
+      if (!_languages.remove(one)) _languages.add(one);
     });
   }
 
-  Future<void> _keepSingers() => ref
-      .read(savedSingersProvider.notifier)
-      .choose(_singers, among: kWelcomeSingers);
+  Future<void> _keepSingers() =>
+      ref.read(savedSingersProvider.notifier).choose(picked, among: shown);
 
   /// Everything is kept first, so the first songs are made from it.
   Future<void> _ready() async {
     final from = [
-      for (final s in _singers) s.id,
+      for (final s in picked) s.id,
       for (final l in _languages) l.name
     ].join(' ');
     final before = _madeFrom;
@@ -123,7 +138,7 @@ class _NoorWelcomeState extends ConsumerState<NoorWelcome> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop: _step == 0,
+        canPop: _step == _first,
         onPopInvokedWithResult: (gone, _) {
           if (!gone) _to(_step - 1);
         },
@@ -139,35 +154,37 @@ class _NoorWelcomeState extends ConsumerState<NoorWelcome> {
                   title: 'Your singers',
                   step: 0,
                   heading: '**Choose** your favorite **singers**',
-                  onBack: () => _to(0),
-                  onSkip: _skip,
-                  body: _Singers(
-                      picked: _singers, onTap: (s) => _toggle(_singers, s)),
+                  onBack: widget.again ? _close : () => _to(0),
+                  onSkip: widget.again ? null : _skip,
+                  body: singersToPick(),
                   footer: _Footer(
-                      count: _singers.length,
-                      line: 'Pick at least one',
-                      onTap: _singers.isEmpty ? null : () => _to(2)),
+                      count: picked.length,
+                      line: picked.isEmpty && !widget.again
+                          ? 'Pick at least one'
+                          : 'Each one brings more like them',
+                      onTap: picked.isEmpty && !widget.again
+                          ? null
+                          : () => _to(2)),
                 ),
               2 => _Page(
                   title: 'Your music',
                   step: 1,
                   heading: '**What** do you\n**listen** to?',
                   onBack: () => _to(1),
-                  onSkip: _skip,
-                  body: _Languages(
-                      picked: _languages, onTap: (l) => _toggle(_languages, l)),
+                  onSkip: widget.again ? null : _skip,
+                  body: _Languages(picked: _languages, onTap: _toggle),
                   footer: _Footer(
                       count: _languages.length,
                       line: 'Any or none',
                       onTap: _ready),
                 ),
               _ => _Ready(
-                  singers: _singers,
+                  singers: picked,
                   languages: _languages,
                   onBack: () => _to(2),
                   onStart: () {
                     HapticFeedback.mediumImpact();
-                    ref.read(welcomeProvider.notifier).done();
+                    _close();
                   }),
             },
           ),
@@ -183,37 +200,93 @@ class NoorPickSingers extends ConsumerStatefulWidget {
   ConsumerState<NoorPickSingers> createState() => _NoorPickSingersState();
 }
 
-class _NoorPickSingersState extends ConsumerState<NoorPickSingers> {
-  late final _picked = [
-    for (final s in ref.read(savedSingersProvider))
-      if (kWelcomeSingers.contains(s)) s
-  ];
+class _NoorPickSingersState extends ConsumerState<NoorPickSingers>
+    with _FindsMore<NoorPickSingers> {
+  @override
+  late final List<ArtistRef> picked = _keptBefore();
 
   @override
   Widget build(BuildContext context) => _Page(
         title: 'Your singers',
         heading: '**Choose** your favorite **singers**',
         onBack: () => Navigator.maybePop(context),
-        body: _Singers(
-            picked: _picked,
-            onTap: (s) {
-              HapticFeedback.selectionClick();
-              setState(() {
-                if (!_picked.remove(s)) _picked.add(s);
-              });
-            }),
+        body: singersToPick(),
         footer: _Footer(
-            count: _picked.length,
-            line: 'Change it any time',
+            count: picked.length,
+            line: picked.isEmpty
+                ? 'Change it any time'
+                : 'Each one brings more like them',
             button: 'Done',
             onTap: () {
               HapticFeedback.mediumImpact();
               ref
                   .read(savedSingersProvider.notifier)
-                  .choose(_picked, among: kWelcomeSingers);
+                  .choose(picked, among: shown);
               Navigator.maybePop(context);
             }),
       );
+}
+
+/// Picking singers: each one that is picked brings a few who are like them,
+/// right behind, and those bring more in turn.
+mixin _FindsMore<T extends ConsumerStatefulWidget> on ConsumerState<T> {
+  /// How many come with one pick, and how many there are at most.
+  static const _few = 3, _most = 90;
+
+  /// In the order they were picked.
+  List<ArtistRef> get picked;
+
+  /// Everyone who can be picked now.
+  late final List<ArtistRef> shown = [...kWelcomeSingers];
+
+  /// Those who came with a pick: they grow into their place.
+  final _came = <String>{};
+  final _asked = <String>{};
+
+  List<ArtistRef> _keptBefore() => [
+        for (final s in ref.read(savedSingersProvider))
+          if (kWelcomeSingers.contains(s)) s
+      ];
+
+  Widget singersToPick() =>
+      _Singers(all: shown, came: _came, picked: picked, onTap: _pick);
+
+  void _pick(ArtistRef singer) {
+    HapticFeedback.selectionClick();
+    final on = !picked.contains(singer);
+    setState(() => on ? picked.add(singer) : picked.remove(singer));
+    if (on) unawaited(_more(singer));
+  }
+
+  Future<void> _more(ArtistRef singer) async {
+    if (shown.length >= _most ||
+        ref.read(connectionProvider) == Connection.offline ||
+        !_asked.add(singer.id)) {
+      return;
+    }
+    final List<ArtistRef> like;
+    try {
+      like = (await ref.read(singerPageProvider(singer.id).future)).similar;
+    } catch (_) {
+      _asked.remove(singer.id); // offline: the next pick asks again
+      return;
+    }
+    if (!mounted) return;
+    final kept = ref.read(savedSingersProvider);
+    final fresh = like
+        .where((a) =>
+            !kept.contains(a) &&
+            // The same singer may come with another id.
+            !shown.any(
+                (s) => s == a || s.name.toLowerCase() == a.name.toLowerCase()))
+        .take(_few)
+        .toList();
+    if (fresh.isEmpty) return;
+    setState(() {
+      _came.addAll(fresh.map((a) => a.id));
+      shown.insertAll(shown.indexOf(singer) + 1, fresh);
+    });
+  }
 }
 
 // ── The first screen ────────────────────────────────────────────────────────
@@ -465,8 +538,15 @@ class _Footer extends StatelessWidget {
 // ── Singers ─────────────────────────────────────────────────────────────────
 
 class _Singers extends StatelessWidget {
-  const _Singers({required this.picked, required this.onTap});
-  final List<ArtistRef> picked;
+  const _Singers(
+      {required this.all,
+      required this.came,
+      required this.picked,
+      required this.onTap});
+  final List<ArtistRef> all, picked;
+
+  /// The ids of those who came later.
+  final Set<String> came;
   final ValueChanged<ArtistRef> onTap;
 
   /// The middle and size of ten of them, on a screen 393 wide. The next ten
@@ -500,66 +580,119 @@ class _Singers extends StatelessWidget {
             (80 * s + name) / 120,
             if (lines > 1) (108 * s + name) / 126,
           ].reduce(math.max);
-          final all = <Widget>[];
-          for (final (i, singer) in kWelcomeSingers.indexed) {
+          final still = MediaQuery.disableAnimationsOf(context);
+          final time = still ? Duration.zero : NoorLook.morph;
+          final placed = <Widget>[];
+          var end = 0.0;
+          for (final (i, singer) in all.indexed) {
             final (x, y, size) = _places[i % 10];
             final on = picked.contains(singer);
             final width = math.max(
                 size * s,
                 // As far as the edge of the screen.
                 math.min(128.0, 2 * math.min(x, 393 - x) - 4) * s);
-            all.add(Positioned(
+            final top = (y + i ~/ 10 * _period) * down - size * s / 2;
+            end = math.max(end, top + size * s + name + 24);
+            placed.add(AnimatedPositioned(
+              // The others move on when somebody new comes in between.
+              key: ValueKey('at ${singer.id}'),
+              duration: time,
+              curve: NoorLook.ease,
               left: x * s - width / 2,
-              top: (y + i ~/ 10 * _period) * down - size * s / 2,
+              top: top,
               width: width,
-              child: NoorTap(
-                key: ValueKey(singer.id),
-                onTap: () => onTap(singer),
-                radius: 24,
-                selected: on,
-                child: Column(children: [
-                  AnimatedScale(
-                    scale: on ? 1.08 : 1,
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : NoorLook.quick,
-                    curve: NoorLook.ease,
-                    child: Stack(alignment: Alignment.center, children: [
-                      NoorPicture(
-                          shape: NoorShape.wave,
-                          size: size * s,
-                          icon: NoorGlyph.person,
-                          url: sizedImage(singer.photoUrl, 300)),
-                      if (on)
-                        Positioned(
-                          bottom: size * s * .18,
-                          child: Container(
-                            width: 26,
-                            height: 26,
-                            alignment: Alignment.center,
-                            decoration: const BoxDecoration(
-                                color: NoorLook.onInk, shape: BoxShape.circle),
-                            child: const NoorIcon(NoorGlyph.check,
-                                size: 14, color: NoorLook.ink),
+              child: _GrowsIn(
+                  grows: came.contains(singer.id) && !still,
+                  child: NoorTap(
+                    key: ValueKey(singer.id),
+                    onTap: () => onTap(singer),
+                    radius: 24,
+                    selected: on,
+                    child: Column(children: [
+                      AnimatedScale(
+                        scale: on ? 1.08 : 1,
+                        duration: still ? Duration.zero : NoorLook.quick,
+                        curve: NoorLook.ease,
+                        child: Stack(alignment: Alignment.center, children: [
+                          TweenAnimationBuilder<double>(
+                            tween: Tween(end: size * s),
+                            duration: time,
+                            curve: NoorLook.ease,
+                            builder: (_, wide, __) => NoorPicture(
+                                shape: NoorShape.wave,
+                                size: wide,
+                                icon: NoorGlyph.person,
+                                url: sizedImage(singer.photoUrl, 300)),
                           ),
-                        ),
+                          if (on)
+                            Positioned(
+                              bottom: size * s * .18,
+                              child: Container(
+                                width: 26,
+                                height: 26,
+                                alignment: Alignment.center,
+                                decoration: const BoxDecoration(
+                                    color: NoorLook.onInk,
+                                    shape: BoxShape.circle),
+                                child: const NoorIcon(NoorGlyph.check,
+                                    size: 14, color: NoorLook.ink),
+                              ),
+                            ),
+                        ]),
+                      ),
+                      const SizedBox(height: 7),
+                      Text(singer.name,
+                          maxLines: lines,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: NoorLook.small.copyWith(
+                              color: NoorLook.ink,
+                              fontWeight:
+                                  on ? FontWeight.w500 : FontWeight.w400)),
                     ]),
-                  ),
-                  const SizedBox(height: 7),
-                  Text(singer.name,
-                      maxLines: lines,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: NoorLook.small.copyWith(
-                          color: NoorLook.ink,
-                          fontWeight: on ? FontWeight.w500 : FontWeight.w400)),
-                ]),
-              ),
+                  )),
             ));
           }
-          return SizedBox(
-              height: (_period + 470) * down, child: Stack(children: all));
+          return SizedBox(height: end, child: Stack(children: placed));
         },
+      );
+}
+
+/// Somebody who came with a pick: they grow into their place, once.
+class _GrowsIn extends StatefulWidget {
+  const _GrowsIn({required this.grows, required this.child});
+  final bool grows;
+  final Widget child;
+
+  @override
+  State<_GrowsIn> createState() => _GrowsInState();
+}
+
+class _GrowsInState extends State<_GrowsIn>
+    with SingleTickerProviderStateMixin {
+  late final _in = AnimationController(
+      vsync: this,
+      value: widget.grows ? 0 : 1,
+      duration: const Duration(milliseconds: 520));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.grows) _in.forward();
+  }
+
+  @override
+  void dispose() {
+    _in.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: _in,
+        child: ScaleTransition(
+            scale: _in.drive(CurveTween(curve: Curves.easeOutBack)),
+            child: widget.child),
       );
 }
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 // ignore_for_file: invalid_use_of_visible_for_testing_member
 // Pictures of the new design, to lay beside design/noor-v3/screens/. Not part
 // of the test run:
@@ -13,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noor/models/song.dart';
+import 'package:noor/providers/connection_provider.dart';
 import 'package:noor/providers/daily_provider.dart';
 import 'package:noor/providers/now_playing_provider.dart';
 import 'package:noor/providers/player_provider.dart';
@@ -21,7 +23,6 @@ import 'package:noor/providers/queue_rules.dart';
 import 'package:noor/providers/singer_provider.dart';
 import 'package:noor/services/song_details.dart';
 import 'package:noor/services/ytmusic_service.dart';
-import 'package:noor/widgets/noor3/playlist_sheets.dart';
 import 'package:noor/providers/room_provider.dart';
 import 'package:noor/services/rooms/room.dart';
 import 'package:noor/screens/noor_dock.dart';
@@ -124,6 +125,21 @@ void main() {
   testWidgets('the frame: page', (t) => _frame(t, 'frame-page', 0));
   testWidgets('the frame: player', (t) => _frame(t, 'frame-player', 1));
   testWidgets('the frame: queue', (t) => _frame(t, 'frame-queue', 2));
+  final party = _song('kesariya', 'Party All Night',
+      'Arijit Singh, Karan Aujla, Jubin Nautiyal, Shreya Ghoshal, Shubh, Diljit Dosanjh, AP Dhillon');
+  testWidgets('the player: seven singers',
+      (t) => _frame(t, 'player-many', 1, song: party));
+  testWidgets('the queue: seven singers',
+      (t) => _frame(t, 'queue-many', 2, song: party));
+  testWidgets(
+      'the player: seven singers, small phone, large text',
+      (t) => _frame(t, 'player-many-small', 1,
+          song: party, size: const Size(280, 653), text: 1.35));
+  testWidgets(
+      'the player: two singers',
+      (t) => _frame(t, 'player-two', 1,
+          song: _song(
+              'raataan', 'Raataan Lambiyan', 'Jubin Nautiyal, Asees Kaur')));
   testWidgets('the frame: paused',
       (t) => _frame(t, 'frame-paused', 1, status: NebulaPlayerStatus.paused));
   testWidgets(
@@ -157,9 +173,19 @@ void main() {
           }));
   testWidgets(
       'new playlist',
-      (t) => _frame(t, 'new-playlist', 0,
-          then: () async => showNewPlaylist(t.element(find.byType(NoorDock)),
-              song: _songs[2])));
+      (t) => _frame(t, 'new-playlist', 2, then: () async {
+            await _somePlaylists(t);
+            await t.timedDrag(find.text(_songs[2].title), const Offset(-170, 0),
+                const Duration(milliseconds: 400));
+            await t.pump(const Duration(milliseconds: 500));
+            await t.tap(find.text('Playlist'));
+            await t.pump();
+            await t.pump(const Duration(seconds: 1));
+            await t.tap(find.bySemanticsLabel(RegExp('New playlist')));
+            await t.pump();
+            await t.pump(const Duration(seconds: 1));
+            await t.enterText(find.byType(TextField), 'Rainy evening');
+          }));
   testWidgets(
       'song details: small phone, large text',
       (t) => _frame(t, 'details-small', 1,
@@ -210,6 +236,10 @@ void main() {
       'library: small',
       (t) => _library(t, 'library-small', '1',
           size: const Size(280, 653), text: 1.35));
+  testWidgets(
+      'singers: loading',
+      (t) => _singers(t, 'singer-loading',
+          loading: true, then: () => t.tap(find.text('Karan Aujla'))));
   testWidgets('singers: kept', (t) => _singers(t, 'singers'));
   testWidgets(
       'singers: small',
@@ -265,6 +295,7 @@ void main() {
       (t) => _settings(t, 'settings-low',
           then: () => t.drag(find.byType(ListView), const Offset(0, -900))));
   for (final (row, name) in const [
+    ('Choose what it shows', 'library-shows'),
     ('Equalizer', 'equalizer'),
     ('Gestures', 'gestures'),
     ('Voice control', 'voice'),
@@ -616,8 +647,15 @@ final _eleven = [
     ArtistRef(id: 'UC$i', name: name, photoUrl: '$_google$photo.jpg=w226')
 ];
 
+class _Online extends ConnectionNotifier {
+  _Online() : super(start: false, check: () async => true) {
+    state = Connection.online;
+  }
+}
+
 Future<void> _singers(WidgetTester t, String name,
     {Future<void> Function()? then,
+    bool loading = false,
     Size size = const Size(393, 852),
     double text = 1}) {
   final songs = [for (final (id, n, by) in _nine) _song(id, n, by)];
@@ -629,14 +667,18 @@ Future<void> _singers(WidgetTester t, String name,
       more: [
         keptSingersProvider
             .overrideWith((ref) => (singers: _eleven, played: true)),
-        singerPageProvider.overrideWith((ref, id) async => ArtistPage(
-            id: id,
-            name: 'Arijit Singh',
-            photoUrl: 'im/a-arijit-singh-560.jpg',
-            topSongs: songs,
-            albums: _albums.take(2).toList(),
-            singles: _albums.skip(2).take(2).toList(),
-            similar: _eleven.skip(1).toList())),
+        if (loading)
+          singerPageProvider
+              .overrideWith((ref, id) => Completer<ArtistPage>().future)
+        else
+          singerPageProvider.overrideWith((ref, id) async => ArtistPage(
+              id: id,
+              name: 'Arijit Singh',
+              photoUrl: 'im/a-arijit-singh-560.jpg',
+              topSongs: songs,
+              albums: _albums.take(2).toList(),
+              singles: _albums.skip(2).take(2).toList(),
+              similar: _eleven.skip(1).toList())),
         albumPageProvider
             .overrideWith((ref, a) async => AlbumPage(album: a, tracks: songs)),
       ]);
@@ -790,6 +832,9 @@ Future<void> _welcome(WidgetTester t, String name, int step,
         dailyProvider.overrideWith((ref) => _Today(ref)),
         playerProvider
             .overrideWith((ref) => _Player(const NebulaPlayerState())),
+        connectionProvider.overrideWith((ref) => _Online()),
+        singerPageProvider.overrideWith(
+            (ref, id) async => ArtistPage(id: id, name: '', similar: _eleven)),
       ], before: () async {
     Future<void> tap(String text) async {
       await t.pump(const Duration(milliseconds: 400));

@@ -852,7 +852,8 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
       _mediaRefusals++;
       if (_mediaRefusals >= 2) {
         if (_tok != req.tok) return;
-        _notices.add('YouTube refused the audio download (HTTP 403) for this '
+        _notices.add(
+            'The music server refused the audio download (HTTP 403) for this '
             'device or network. Nothing is wrong with your connection.');
         _setError();
         return;
@@ -903,8 +904,9 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
     if (kind == FailureKind.network) {
       // We can reach the internet in general (checked above) but not YouTube:
       // typically broken DNS on this Wi-Fi. Skipping songs would not help.
-      _notices.add("Can't reach YouTube from this network (DNS/connection "
-          'failed). Try mobile data or a different DNS.');
+      _notices
+          .add("Can't reach the music server from this network (DNS/connection "
+              'failed). Try mobile data or a different DNS.');
       _setError();
       return;
     }
@@ -915,7 +917,7 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
         _waitFor(req, wait);
         return;
       }
-      _notices.add('YouTube is limiting requests from your network'
+      _notices.add('The music server is limiting requests from your network'
           '${wait > 0 ? ' — retrying in ${wait}s' : ''}');
       _setError();
       return;
@@ -1001,17 +1003,18 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
     final tok = req.tok;
     _waitTok = tok;
     _loadingTok = tok; // keep reporting "loading" while the player is idle
-    nlog('[N] YouTube busy → "${req.song.title}" waits ${seconds}s, '
+    nlog('[N] The music server busy → "${req.song.title}" waits ${seconds}s, '
         'then starts by itself (round $_waitRounds)');
-    _notices.add('YouTube is busy for your network. This song starts by '
-        'itself in ${seconds}s.');
+    _notices
+        .add('The music server is busy for your network. This song starts by '
+            'itself in ${seconds}s.');
     playbackState.add(playbackState.value.copyWith(
         processingState: AudioProcessingState.loading, playing: false));
     _retryTimer?.cancel();
     _retryTimer = Timer(Duration(seconds: seconds, milliseconds: 300), () {
       if (_tok != tok || _current != req.song) return;
       _waitTok = null;
-      nlog('[N] YouTube pause over → starting "${req.song.title}"');
+      nlog('[N] The music server pause over → starting "${req.song.title}"');
       _requestLoad(req.song, resumeAt: req.resumeAt);
     });
   }
@@ -1021,7 +1024,7 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
     _retryTimer?.cancel();
     _waitTok = null;
     _loadingTok = null;
-    nlog('[N] waiting for YouTube cancelled (paused)');
+    nlog('[N] waiting for the music server cancelled (paused)');
     _setError();
   }
 

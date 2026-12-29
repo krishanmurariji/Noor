@@ -2,24 +2,22 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/library_provider.dart';
 import '../providers/now_playing_provider.dart';
 import '../providers/room_provider.dart';
 import '../providers/singer_provider.dart';
-import '../services/ytmusic_service.dart';
+import '../services/song_details.dart';
 import '../theme/noor_icons.dart';
 import '../theme/noor_look.dart';
-import '../theme/noor_shapes.dart';
 import '../widgets/noor3/noor_buttons.dart';
-import '../widgets/noor3/noor_picture.dart';
 import '../widgets/noor3/noor_small_sheet.dart';
-import '../widgets/noor3/noor_tap.dart';
+import '../widgets/noor3/singer_group.dart';
 import '../widgets/noor3/song_details.dart';
 import 'noor_cover.dart';
 import 'noor_dock.dart';
-import 'noor_singers.dart' show openSingerPage;
 import 'noor_stage_scope.dart';
 
 /// Where everything in the frame is, for one screen. All of it is counted
@@ -36,11 +34,11 @@ class NoorFrameSize {
     coverTop = 105 + timeMore;
     // As large as fits between the time and the name; on a tall phone it
     // grows with it.
-    final room = sheet - dock - 178 - timeMore - nameMore;
+    final room = sheet - dock - 186 - timeMore - nameMore;
     cover = math.max(120, math.min(room, math.max(250, screen.width * .72)));
     smallCover = math.min(105, screen.width * .267);
     singer = math.min(76, screen.width * .193);
-    detailsTop = coverTop + math.max(48, text.scale(20) * 1.2) + 6;
+    detailsTop = coverTop + text.scale(20) * 1.2 + 12;
   }
 
   final Size screen;
@@ -118,7 +116,21 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
     final liked = ref.watch(isSongLikedProvider(song));
     final width = size.screen.width;
     final textScale = MediaQuery.textScalerOf(context).scale(100) / 100;
-    final singer = firstSingerOf(song);
+    // Asked for only while the player is open and the song plays, so it is
+    // never in the way of the song itself.
+    final known = song.isLocal || now.loading || now.failed
+        ? null
+        : ref.watch(songDetailsProvider(song.videoId)).valueOrNull;
+    final singers = allSingersOf(song, known);
+    final many = singers.length > 1;
+    void details() {
+      HapticFeedback.selectionClick();
+      final stage = NoorStageScope.of(context);
+      if (stage == null) return;
+      if (stage.place != 1) stage.moveTo(1);
+      stage.showDetails(true);
+    }
+
     // Loading or failed: said where the second line of the name would be.
     final status = now.loading || now.failed ? now.line : null;
 
@@ -142,50 +154,56 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
                 style: NoorLook.small.copyWith(fontSize: 13)));
 
     final cover = NoorCover(size: size.cover, p: p, details: widget.details);
-    final bigName = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 48),
-      child: Row(children: [
-        Expanded(
-          child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [
-                  Flexible(child: title(said == null ? 2 : 1)),
-                  if (liked) ...[
-                    const SizedBox(width: 8),
-                    Semantics(
-                      label: 'Liked',
-                      child: const NoorIcon(NoorGlyph.heart,
-                          size: 16, filled: true, color: NoorLook.ink),
-                    ),
-                  ],
-                ]),
-                if (said != null) said,
-              ]),
+    final heart = [
+      if (liked) ...[
+        const SizedBox(width: 8),
+        Semantics(
+          label: 'Liked',
+          child: const NoorIcon(NoorGlyph.heart,
+              size: 16, filled: true, color: NoorLook.ink),
         ),
-        if (singer != null) ...[
-          const SizedBox(width: 14),
-          // Too narrow for two names: the photo alone.
-          if (width / textScale < 260)
-            _SingerCircle(singer, size: 48)
-          else
-            ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: width * .42),
-                child: _SingerPill(singer)),
-        ],
-      ]),
-    );
-    final detailsName = Row(children: [
-      const SizedBox(width: 48), // as wide as the ×, so the name is centred
-      Expanded(child: Center(child: title(1, TextAlign.center))),
-      NoorCircleButton(
-          icon: NoorGlyph.close,
-          iconSize: 16,
-          size: 40,
-          label: 'Close the details',
-          onTap: () => NoorStageScope.of(context)?.showDetails(false)),
-    ]);
+      ],
+    ];
+    // One singer stands across from the name; more get a line of their own.
+    final bigName = many
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+                Row(children: [Flexible(child: title(1)), ...heart]),
+                if (said != null)
+                  said
+                else
+                  NoorSingerGroup(singers, onTap: details),
+              ])
+        : ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(children: [
+              Expanded(
+                child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        Flexible(child: title(said == null ? 2 : 1)),
+                        ...heart
+                      ]),
+                      if (said != null) said,
+                    ]),
+              ),
+              if (singers.isNotEmpty) ...[
+                const SizedBox(width: 14),
+                // Too narrow for two names: the photo alone.
+                if (width / textScale < 260)
+                  NoorSingerStack(singers, height: 48, onTap: details)
+                else
+                  ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: width * .42),
+                      child: NoorSingerGroup(singers, onTap: details)),
+              ],
+            ]),
+          );
+    final detailsName = Center(child: title(1, TextAlign.center));
     final smallName = Column(mainAxisSize: MainAxisSize.min, children: [
       Text(song.title,
           // Beside a small cover large text has room for one line.
@@ -249,23 +267,25 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
                 Positioned(
                     left: 20,
                     right: 20,
-                    top: size.coverTop + size.cover + 8,
+                    top: size.coverTop + size.cover + (many ? 2 : 8),
                     child: Opacity(opacity: big, child: bigName)),
               if (told > 0) ...[
                 Positioned(
                     left: 20,
-                    right: 16,
+                    right: 20,
                     top: size.coverTop,
                     child: Opacity(opacity: told, child: detailsName)),
                 Positioned(
                   left: 0,
                   right: 0,
                   top: size.detailsTop,
-                  bottom: size.screen.height - size.sheet + size.dock,
-                  child: Opacity(
-                    opacity: told,
-                    child: NoorSongDetails(song, corner: small),
-                  ),
+                  // It goes on under the queue card.
+                  bottom: size.screen.height - size.sheet + size.dock - 34,
+                  child: NoorSongDetails(song,
+                      corner: small,
+                      open: told,
+                      onClose: () =>
+                          NoorStageScope.of(context)?.showDetails(false)),
                 ),
               ],
               Positioned(
@@ -289,8 +309,9 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
                     child: Row(children: [
                       Expanded(child: smallName),
                       const SizedBox(width: 10),
-                      if (singer != null)
-                        _SingerCircle(singer, size: size.singer)
+                      if (singers.isNotEmpty)
+                        NoorSingerStack(singers,
+                            height: many ? small : size.singer, onTap: details)
                       else
                         SizedBox(width: size.singer),
                     ]),
@@ -300,72 +321,6 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
           );
         },
       ),
-    );
-  }
-}
-
-void _openSinger(BuildContext context, WidgetRef ref, String name) =>
-    openSingerPage(context,
-        artist: ref.read(songSingerProvider(name)), name: name);
-
-/// The singer in the player: their photo and their name.
-class _SingerPill extends ConsumerWidget {
-  const _SingerPill(this.name);
-  final String name;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final photo = ref.watch(songSingerProvider(name))?.photoUrl ?? '';
-    return NoorTap(
-      onTap: () => _openSinger(context, ref, name),
-      label: 'Open $name',
-      radius: 22,
-      around: const EdgeInsets.symmetric(vertical: 2),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 44),
-        padding: const EdgeInsets.fromLTRB(5, 4, 14, 4),
-        decoration: BoxDecoration(
-            color: NoorLook.raised,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: NoorLook.line)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          NoorPicture(
-              shape: NoorShape.round,
-              size: 34,
-              fill: NoorLook.panel,
-              icon: NoorGlyph.person,
-              url: photo.isEmpty ? '' : sizedImage(photo, 120)),
-          const SizedBox(width: 9),
-          Flexible(
-            child: Text(name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: NoorLook.row.copyWith(fontSize: 13.5)),
-          ),
-        ]),
-      ),
-    );
-  }
-}
-
-/// The singer above the queue: only the photo.
-class _SingerCircle extends ConsumerWidget {
-  const _SingerCircle(this.name, {required this.size});
-  final String name;
-  final double size;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final photo = ref.watch(songSingerProvider(name))?.photoUrl ?? '';
-    return NoorTap(
-      onTap: () => _openSinger(context, ref, name),
-      label: 'Open $name',
-      radius: size / 2,
-      child: NoorPicture(
-          shape: NoorShape.round,
-          size: size,
-          icon: NoorGlyph.person,
-          url: photo.isEmpty ? '' : sizedImage(photo, 240)),
     );
   }
 }

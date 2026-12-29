@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/song.dart';
 import '../providers/home_order_provider.dart';
 import '../providers/library_provider.dart';
+import '../providers/library_shows_provider.dart';
 import '../providers/local_music_provider.dart';
 import '../providers/queue_rules.dart';
 import '../providers/singer_provider.dart';
@@ -17,6 +18,8 @@ import '../theme/noor_look.dart';
 import '../theme/noor_shapes.dart';
 import '../widgets/noor3/list_parts.dart';
 import '../widgets/noor3/noor_buttons.dart';
+import '../widgets/noor3/noor_empty.dart';
+import '../widgets/noor3/noor_morph.dart';
 import '../widgets/noor3/noor_top.dart';
 import '../widgets/noor3/pill_slider.dart';
 import '../widgets/noor3/playlist_sheets.dart';
@@ -39,9 +42,10 @@ String albumLine(AlbumRef a) => [
       if (a.year.isNotEmpty) a.year,
     ].join(', ');
 
-/// Everything that is kept, as pills: History and Liked songs once there is
-/// something in them, Local music, then every playlist and album. The songs of
-/// the open one stand under them.
+/// What is kept, as pills: Liked songs, then every playlist and album, each
+/// once there is something in it. Settings says which of them show, and can
+/// add History and the music on the phone. The songs of the open one stand
+/// under them.
 class NoorLibrary extends ConsumerStatefulWidget {
   const NoorLibrary({super.key});
 
@@ -73,7 +77,10 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
 
   /// Access to the phone's music may have been given meanwhile.
   void _askAgain() => Future.microtask(() {
-        if (mounted) ref.read(localMusicProvider.notifier).checkAgain();
+        if (mounted &&
+            ref.read(libraryShowsProvider).contains(LibraryPart.phone)) {
+          ref.read(localMusicProvider.notifier).checkAgain();
+        }
       });
 
   void _open(String id, String? now) {
@@ -132,8 +139,13 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
 
   /// Every list there is, in the order they were put.
   List<NoorPillItem> _pills() {
-    final history = ref.watch(historyProvider);
-    final liked = ref.watch(likedSongsProvider);
+    final shows = ref.watch(libraryShowsProvider);
+    final history = shows.contains(LibraryPart.history)
+        ? ref.watch(historyProvider)
+        : const <Song>[];
+    final liked = shows.contains(LibraryPart.liked)
+        ? ref.watch(likedSongsProvider)
+        : const <Song>[];
     late final List<NoorPillItem> pills;
     pills = applyHomeOrder([
       if (history.isNotEmpty)
@@ -148,37 +160,48 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
             name: 'Liked songs',
             icon: NoorGlyph.heart,
             url: _art(liked)),
-      NoorPillItem(
-          id: NoorList.local,
-          name: 'Local music',
-          icon: NoorGlyph.phone,
-          url: _art(ref.watch(myMusicProvider))),
-      for (final p in ref.watch(playlistProvider))
+      if (shows.contains(LibraryPart.phone))
         NoorPillItem(
-            id: p.id,
-            name: p.name,
-            icon: NoorGlyph.playlist,
-            url: _art(p.songs),
-            onRemove: () => _removePlaylist(pills, p)),
-      for (final a in ref.watch(savedAlbumsProvider))
-        NoorPillItem(
-            id: a.id,
-            name: a.title,
-            icon: NoorGlyph.album,
-            url: a.coverUrl,
-            onRemove: () => _removeAlbum(pills, a)),
+            id: NoorList.local,
+            name: 'Local music',
+            icon: NoorGlyph.phone,
+            url: _art(ref.watch(myMusicProvider))),
+      if (shows.contains(LibraryPart.playlists))
+        for (final p in ref.watch(filledPlaylistsProvider))
+          NoorPillItem(
+              id: p.id,
+              name: p.name,
+              icon: NoorGlyph.playlist,
+              url: _art(p.songs),
+              onRemove: () => _removePlaylist(pills, p)),
+      if (shows.contains(LibraryPart.albums))
+        for (final a in ref.watch(savedAlbumsProvider))
+          NoorPillItem(
+              id: a.id,
+              name: a.title,
+              icon: NoorGlyph.album,
+              url: a.coverUrl,
+              onRemove: () => _removeAlbum(pills, a)),
     ], (p) => p.id, ref.watch(homeOrderProvider));
     return pills;
   }
 
   @override
   Widget build(BuildContext context) {
-    final ready = ref.watch(libraryReadyProvider).valueOrNull ?? false;
+    final ready = (ref.watch(libraryReadyProvider).valueOrNull ?? false) &&
+        (ref.watch(libraryShowsReadyProvider).valueOrNull ?? false);
+    // The phone's music was just switched on in Settings.
+    ref.listen(
+        libraryShowsProvider.select((s) => s.contains(LibraryPart.phone)),
+        (_, on) => on ? _askAgain() : null);
     final pills = _pills();
     final wanted = ref.watch(libraryOpenProvider);
     final at = math.max(0, pills.indexWhere((p) => p.id == wanted));
-    final open = pills[at];
-    void step(int by) => _open(pills[(at + by) % pills.length].id, open.id);
+    final open = pills.isEmpty ? null : pills[at];
+    void step(int by) {
+      if (open == null) return;
+      _open(pills[(at + by) % pills.length].id, open.id);
+    }
 
     return Material(
       color: NoorLook.page,
@@ -206,7 +229,16 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
             ),
             // Not before the saved lists are read: they would jump in one
             // after the other.
-            if (ready) ...[
+            if (ready && open == null)
+              SliverToBoxAdapter(
+                child: NoorEmpty(
+                    shape: NoorShape.wave,
+                    icon: NoorGlyph.heart,
+                    title: 'Nothing here yet',
+                    line: 'Songs you like, your playlists and the albums you '
+                        'keep show here. Search for a song to begin.'),
+              ),
+            if (ready && open != null) ...[
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.only(top: 18),
@@ -355,16 +387,12 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
         ref.watch(playlistProvider).where((p) => p.id == pill.id).firstOrNull;
     if (playlist != null) {
       final songs = playlist.songs;
-      return [
-        ..._songs(pill, NoorSongList.playlist, PlayingList.playlist, songs,
-            list: PlayingList(
-                id: PlayingList.playlist, title: playlist.name, songs: songs),
-            onMove: (from, to) => ref
-                .read(playlistProvider.notifier)
-                .moveSong(playlist.id, songs[from].videoId, to)),
-        if (songs.isEmpty)
-          _none(pill, 'No songs yet', 'Swipe any song left to add it here.'),
-      ];
+      return _songs(pill, NoorSongList.playlist, PlayingList.playlist, songs,
+          list: PlayingList(
+              id: PlayingList.playlist, title: playlist.name, songs: songs),
+          onMove: (from, to) => ref
+              .read(playlistProvider.notifier)
+              .moveSong(playlist.id, songs[from].videoId, to));
     }
 
     final album = ref
@@ -386,11 +414,10 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
       if (songs.isEmpty && page.isLoading)
         const SliverToBoxAdapter(
             child: Padding(
-                padding: EdgeInsets.only(top: 40),
-                child: NoorBreathing(shape: NoorShape.wave, size: 62)))
+                padding: EdgeInsets.only(top: 12), child: NoorComingSongs()))
       else if (songs.isEmpty)
         SliverToBoxAdapter(
-            child: NoorFailed('Could not reach YouTube Music.',
+            child: NoorFailed('Could not reach the music server.',
                 onRetry: () => ref.invalidate(albumPageProvider(album)))),
     ];
   }
@@ -514,7 +541,9 @@ class NoorAlbumPage extends ConsumerWidget {
         SliverToBoxAdapter(
           child: NoorListHead(
             shape: NoorShape.round,
+            icon: NoorGlyph.album,
             url: info.coverUrl,
+            loading: page.isLoading && songs.isEmpty,
             name: info.title,
             line: [
               if (albumLine(info).isNotEmpty) albumLine(info),
@@ -529,11 +558,10 @@ class NoorAlbumPage extends ConsumerWidget {
         if (page.isLoading && songs.isEmpty)
           const SliverToBoxAdapter(
               child: Padding(
-                  padding: EdgeInsets.only(top: 40),
-                  child: NoorBreathing(shape: NoorShape.wave, size: 62)))
+                  padding: EdgeInsets.only(top: 4), child: NoorComingSongs()))
         else if (page.hasError && songs.isEmpty)
           SliverToBoxAdapter(
-              child: NoorFailed('Could not reach YouTube Music.',
+              child: NoorFailed('Could not reach the music server.',
                   onRetry: () => ref.invalidate(albumPageProvider(album))))
         else
           NoorSongSliver(
@@ -565,6 +593,7 @@ class NoorPlaylistPage extends ConsumerWidget {
         SliverToBoxAdapter(
           child: NoorListHead(
             shape: NoorShape.star,
+            icon: NoorGlyph.playlist,
             url: songs.firstOrNull?.thumbnailUrl ?? '',
             name: playlist?.name ?? 'Playlist',
             line: songCount(songs.length),

@@ -270,7 +270,7 @@ void main() {
     testWidgets('what it says of a swipe is what a song really shows',
         (t) async {
       await start(t, open: false, prefs: {
-        'nebula_history': saved([song('Kesariya')])
+        'nebula_liked': saved([song('Kesariya')])
       });
       await openPage(t, NoorPage.library);
       await t.drag(find.byType(NoorSongRow).first, const Offset(-250, 0));

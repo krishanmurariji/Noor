@@ -5,7 +5,7 @@ import '../../theme/noor_look.dart';
 import '../../theme/noor_shapes.dart';
 import 'noor_buttons.dart';
 import 'noor_heading.dart';
-import 'noor_picture.dart';
+import 'noor_morph.dart';
 
 /// Room at the end of a page, so its last row can be scrolled free of the
 /// song card and the bar.
@@ -28,8 +28,10 @@ class NoorListHead extends StatelessWidget {
     this.play = 'Play',
     this.size = 224,
     this.gap = 16,
-    this.icon,
+    this.icon = NoorGlyph.music,
     this.under,
+    this.first = '',
+    this.loading = false,
   });
 
   final NoorShape shape;
@@ -38,10 +40,15 @@ class NoorListHead extends StatelessWidget {
   /// Null: nothing to play yet.
   final VoidCallback? onPlay, onShuffle;
   final double size, gap;
-  final NoorGlyph? icon;
+  final NoorGlyph icon;
 
   /// Between the line and the buttons: about a singer.
   final Widget? under;
+
+  /// A smaller picture that is known already, and whether the rest of the
+  /// page is still on its way.
+  final String first;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +56,14 @@ class NoorListHead extends StatelessWidget {
     final wide = (MediaQuery.sizeOf(context).width * .68).clamp(150.0, size);
     return Column(children: [
       const SizedBox(height: 4),
-      NoorPicture(shape: shape, size: wide, gap: gap, url: url, icon: icon),
+      NoorComingPicture(
+          shape: shape,
+          size: wide,
+          gap: gap,
+          url: url,
+          first: first,
+          loading: loading,
+          icon: icon),
       Padding(
         padding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
         child: SizedBox(
@@ -63,13 +77,22 @@ class NoorListHead extends StatelessWidget {
               textAlign: TextAlign.center,
               style: NoorLook.small.copyWith(fontSize: 13.5)),
         ),
-      if (under != null) under!,
+      // What is under it makes room without a jump.
+      if (MediaQuery.disableAnimationsOf(context))
+        under ?? const SizedBox.shrink()
+      else
+        AnimatedSize(
+          duration: NoorLook.sheet,
+          curve: NoorLook.ease,
+          alignment: Alignment.topCenter,
+          child: under ?? const SizedBox(width: double.infinity),
+        ),
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
         child: Row(children: [
           Expanded(
               child: NoorPill(play,
-                  filled: true,
+                  filled: onPlay != null,
                   icon: NoorGlyph.play,
                   iconSize: 14,
                   onTap: onPlay)),
@@ -81,58 +104,6 @@ class NoorListHead extends StatelessWidget {
       ),
     ]);
   }
-}
-
-/// While a page is on its way: its shape, breathing. It stands still for who
-/// wants no movement.
-class NoorBreathing extends StatefulWidget {
-  const NoorBreathing({super.key, required this.shape, this.size = 224});
-  final NoorShape shape;
-  final double size;
-
-  @override
-  State<NoorBreathing> createState() => _NoorBreathingState();
-}
-
-class _NoorBreathingState extends State<NoorBreathing>
-    with SingleTickerProviderStateMixin {
-  late final _breath = AnimationController(
-      vsync: this,
-      value: 1,
-      lowerBound: .45,
-      duration: const Duration(milliseconds: 1100));
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _breath
-        ..stop()
-        ..value = 1;
-    } else if (!_breath.isAnimating) {
-      _breath.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _breath.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        label: 'Loading',
-        child: Center(
-          child: FadeTransition(
-            opacity: _breath,
-            child: NoorPicture(
-                shape: widget.shape,
-                size: widget.size,
-                child: const SizedBox.shrink()),
-          ),
-        ),
-      );
 }
 
 /// Something could not be loaded: what, and "Try again".

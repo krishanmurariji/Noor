@@ -565,7 +565,7 @@ class _OfflineResults extends ConsumerWidget {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(32, 0, 32, 110),
               child: Text(
-                  'No saved song matches. Search YouTube again when you are back online.',
+                  'No saved song matches. Search the music server again when you are back online.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: t.mute, fontSize: 13)),
             ),

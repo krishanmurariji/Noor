@@ -171,22 +171,24 @@ class YtMusicService {
               body: jsonEncode({'context': _context, ...body}))
           .timeout(const Duration(seconds: 15));
     } on TimeoutException {
-      throw const YtMusicException('YouTube Music took too long to answer.');
+      throw const YtMusicException('The music server took too long to answer.');
     } catch (_) {
-      throw const YtMusicException('Could not reach YouTube Music.');
+      throw const YtMusicException('Could not reach the music server.');
     }
     if (r.statusCode != 200) {
-      throw YtMusicException('YouTube Music answered ${r.statusCode}.');
+      throw YtMusicException('The music server answered ${r.statusCode}.');
     }
     // A login wall, an error page or a cut-off answer: not JSON at all.
     final Object? d;
     try {
       d = jsonDecode(utf8.decode(r.bodyBytes));
     } on FormatException {
-      throw const YtMusicException('YouTube Music sent something unexpected.');
+      throw const YtMusicException(
+          'The music server sent something unexpected.');
     }
     if (d is! Map<String, dynamic>) {
-      throw const YtMusicException('YouTube Music sent something unexpected.');
+      throw const YtMusicException(
+          'The music server sent something unexpected.');
     }
     return d;
   }

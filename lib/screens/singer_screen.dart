@@ -295,7 +295,7 @@ class SingerScreen extends ConsumerWidget {
       loading: () => _Frame(child: _loading(t)),
       error: (e, _) => _Frame(
           child: _Failed(
-              message: 'Could not reach YouTube Music.',
+              message: 'Could not reach the music server.',
               retry: () => ref.invalidate(_singerByNameProvider(name!)),
               name: name)),
       data: (a) => a == null
@@ -1176,7 +1176,7 @@ class SavedSingerSongs extends ConsumerWidget {
       error: (e, _) => _Failed(
           message: e is YtMusicException
               ? e.message
-              : 'Could not reach YouTube Music.',
+              : 'Could not reach the music server.',
           retry: () => ref.invalidate(singerPageProvider(singer.id)),
           name: singer.name),
       data: (p) => _savedSongs(

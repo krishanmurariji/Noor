@@ -19,6 +19,28 @@ String redactSecrets(String line) {
   return out;
 }
 
+/// Noor speaks of its servers by what they do, also in the log people read and
+/// share. Each keeps a name of its own, so a problem can still be found.
+String plainServers(String line) {
+  if (!_serverNames.hasMatch(line)) return line;
+  return line
+      .replaceAll(_playerHost, 'player-server')
+      .replaceAll(_audioHost, 'audio-server')
+      .replaceAll(_pictureHost, 'picture-server')
+      .replaceAll(_musicHost, 'music-server')
+      .replaceAll(_brand, 'music server');
+}
+
+final _serverNames =
+    RegExp(r'you\s?tu|googlevideo|ytimg|ytmusic', caseSensitive: false);
+final _playerHost =
+    RegExp(r'[\w-]*youtubei[\w-]*(\.[\w-]+)+', caseSensitive: false);
+final _audioHost = RegExp(r'([\w-]+\.)+googlevideo\.com', caseSensitive: false);
+final _pictureHost = RegExp(r'[\w-]+\.ytimg\.com', caseSensitive: false);
+final _musicHost =
+    RegExp(r'([\w-]+\.)*(youtube\.com|youtu\.be)', caseSensitive: false);
+final _brand = RegExp(r'you\s?tube(\s?music)?|ytmusic', caseSensitive: false);
+
 /// In-memory ring buffer of recent log lines, shown on the Playback Log screen
 /// so problems can be diagnosed on a phone without a USB cable.
 class AppLog {
@@ -59,7 +81,7 @@ class AppLog {
             ..clear()
             ..add(
                 '──────── previous session (before Noor last closed) ────────')
-            ..addAll(keep)
+            ..addAll(keep.map(plainServers))
             ..add('──────── this session ────────')
             ..addAll(now);
           while (_lines.length > capacity) {
@@ -121,7 +143,7 @@ class AppLog {
     String two(int n) => n.toString().padLeft(2, '0');
     final stamp =
         '${two(t.hour)}:${two(t.minute)}:${two(t.second)}.${t.millisecond.toString().padLeft(3, '0')}';
-    final line = '$stamp  ${redactSecrets(message)}';
+    final line = '$stamp  ${plainServers(redactSecrets(message))}';
     _lines.addLast(line);
     _write(line);
     while (_lines.length > capacity) {

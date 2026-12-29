@@ -122,7 +122,7 @@ class YoutubeSearchService {
         nlog('[N] search attempt ${attempt + 1} failed: $e');
         if (classifyPlaybackError(e) == FailureKind.rateLimited) {
           throw const SearchException(
-              'YouTube is limiting requests from your network. '
+              'The music server is limiting requests from your network. '
               'Please wait a few minutes and try again.');
         }
         if (attempt == 0)

@@ -12,9 +12,9 @@ import 'package:noor/screens/noor_queue_sheet.dart';
 import 'package:noor/screens/noor_stage_scope.dart';
 import 'package:noor/services/rooms/room.dart';
 import 'package:noor/services/song_details.dart';
+import 'package:noor/theme/noor_icons.dart';
 import 'package:noor/theme/noor_look.dart';
 import 'package:noor/widgets/noor3/noor_field.dart';
-import 'package:noor/widgets/noor3/playlist_sheets.dart';
 import 'package:noor/widgets/noor3/noor_picture.dart';
 import 'package:noor/widgets/noor3/song_row.dart';
 
@@ -107,6 +107,17 @@ class _Details implements SongDetailsSource {
 
 void main() {
   setUpAll(realLetters);
+
+  testWidgets('no dots beside a song; only while the swipe is switched off',
+      (t) async {
+    await start(t);
+    final dots = find
+        .byWidgetPredicate((w) => w is NoorIcon && w.glyph == NoorGlyph.more);
+    expect(dots, findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await start(t, prefs: {GestureSettingsNotifier.key: '["songCardSwipe"]'});
+    expect(dots, findsWidgets);
+  });
 
   group('swipe', () {
     testWidgets('left opens the actions, right closes them', (t) async {
@@ -287,7 +298,7 @@ void main() {
 
     testWidgets('adds, moves and takes out, with Undo', (t) async {
       await start(t);
-      await made(t, 'Road');
+      await made(t, 'Road', songs[3]);
       await made(t, 'Bollywood', songs[1]);
       await tapAction(t, 'Kesariya', 'Playlist');
       expect(labelled('Add to Road'), findsOneWidget);
@@ -303,13 +314,13 @@ void main() {
       await rest(t);
       expect(find.text('Moved to Road'), findsOneWidget);
       expect(lists(t), {
-        'Road': ['Kesariya', 'Raataan'],
+        'Road': ['Satranga', 'Kesariya', 'Raataan'],
         'Bollywood': <String>[]
       });
       await t.tap(find.text('Undo'));
       await rest(t);
       expect(lists(t), {
-        'Road': ['Kesariya'],
+        'Road': ['Satranga', 'Kesariya'],
         'Bollywood': ['Raataan']
       });
       await tapAction(t, 'Raataan', 'Playlist');
@@ -321,35 +332,90 @@ void main() {
       expect(lists(t)['Bollywood'], ['Raataan']);
     });
 
-    testWidgets('a new one: the name is checked under the field', (t) async {
-      await start(t);
-      await made(t, 'Road');
+    Finder tick() => find.bySemanticsLabel('Create the playlist');
+    Future<void> newOne(WidgetTester t) async {
       await tapAction(t, 'Kesariya', 'Playlist');
-      await t.tap(find.text('New playlist'));
+      await t.tap(labelled('New playlist'));
       await rest(t);
-      expect(
-          find.text('Name your playlist', findRichText: true), findsOneWidget);
-      await t.tap(find.text('Create and add Kesariya'));
+    }
+
+    testWidgets('a new one: the circle becomes a field, the tick waits',
+        (t) async {
+      await start(t);
+      await made(t, 'Road', songs[2]);
+      await tapAction(t, 'Kesariya', 'Playlist');
+      final circle = t.getRect(labelled('New playlist'));
+      await t.tap(labelled('New playlist'));
       await rest(t);
-      expect(find.text('Enter a name'), findsOneWidget);
-      await t.enterText(find.byType(TextField), ' road ');
+      final field = find.byType(TextField);
+      expect(field, findsOneWidget);
+      expect(t.getRect(field).width, greaterThan(circle.width));
+      expect(find.text('Name your playlist'), findsOneWidget);
+      expect(tick().hitTestable(), findsNothing);
+      expect(find.bySemanticsLabel('Cancel'), findsOneWidget);
+      for (final (name, says) in [
+        ('M', 'At least 2 letters'),
+        ('   ', 'Name your playlist'),
+        (' road ', 'You already have one with this name'),
+      ]) {
+        await t.enterText(field, name);
+        await rest(t, 3);
+        expect(find.text(says), findsOneWidget);
+        expect(tick().hitTestable(), findsNothing, reason: name);
+        // Done on the keyboard is no way around it.
+        await t.testTextInput.receiveAction(TextInputAction.done);
+        await rest(t, 3);
+        expect(lists(t).keys, ['Road']);
+      }
+      await t.enterText(field, ' Monday ');
+      await rest(t, 3);
+      expect(find.text('Kesariya goes in first'), findsOneWidget);
+      await t.tap(tick());
       await t.pump();
-      expect(find.text('Enter a name'), findsNothing);
-      await t.tap(find.text('Create and add Kesariya'));
-      await rest(t);
-      expect(find.text('You already have one with this name'), findsOneWidget);
-      await t.enterText(find.byType(TextField), 'Monday');
-      await t.testTextInput.receiveAction(TextInputAction.done);
-      await rest(t);
-      expect(find.text('Monday created'), findsOneWidget);
-      expect(lists(t)['Monday'], ['Kesariya']);
+      await t.pump(const Duration(milliseconds: 700));
+      expect(find.text('Monday is ready'), findsOneWidget);
+      await rest(t, 20);
       expect(find.byType(TextField), findsNothing);
+      expect(labelled('Add to Road'), findsNothing);
+      expect(lists(t)['Monday'], ['Kesariya']);
+      expect(t.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('the cross and Back go one step back, nothing is made',
+        (t) async {
+      await start(t);
+      await made(t, 'Road', songs[2]);
+      await newOne(t);
+      await t.enterText(find.byType(TextField), 'Monday');
+      await rest(t, 3);
+      await t.tap(find.bySemanticsLabel('Cancel'));
+      await rest(t);
+      expect(find.byType(TextField), findsNothing);
+      expect(labelled('Add to Road'), findsOneWidget);
+      await t.tap(labelled('New playlist'));
+      await rest(t);
+      expect(find.text('Name your playlist'), findsOneWidget,
+          reason: 'the old name is dropped');
+      await t.binding.handlePopRoute();
+      await rest(t);
+      expect(find.byType(TextField), findsNothing);
+      expect(labelled('Add to Road'), findsOneWidget);
+      expect(lists(t).keys, ['Road']);
+    });
+
+    testWidgets('an empty one is not offered', (t) async {
+      await start(t);
+      await made(t, 'Empty');
+      await made(t, 'Road', songs[2]);
+      await tapAction(t, 'Kesariya', 'Playlist');
+      expect(labelled('Add to Road'), findsOneWidget);
+      expect(labelled('Add to Empty'), findsNothing);
     });
 
     testWidgets('ten is the most', (t) async {
       await start(t, size: const Size(280, 653), text: 1.35);
       for (var i = 0; i < kMaxPlaylists; i++) {
-        await made(t, 'List $i');
+        await made(t, 'List $i', song('Other $i'));
       }
       await tapAction(t, 'Kesariya', 'Playlist');
       expect(find.text('New playlist'), findsNothing);
@@ -378,7 +444,7 @@ void main() {
         (t) async {
       await start(t);
       for (final n in ['One', 'Two', 'Three']) {
-        await made(t, n);
+        await made(t, n, song('In $n'));
       }
       await swipe(t, 'Kesariya');
       await t.tap(find.descendant(
@@ -405,7 +471,7 @@ void main() {
       await rest(t);
       expect(labelled('Add to One'), findsNothing);
       expect(titles(box(t).read(playlistProvider).expand((p) => p.songs)),
-          isEmpty);
+          isNot(contains('Kesariya')));
     });
   });
 
@@ -583,7 +649,12 @@ void main() {
               description: 'Song: Kesariya\nLyrics: Amitabh Bhattacharya\n'
                   'Label: Sony Music India'));
       for (final text in [
-        '500M views', '5M likes', 'Jul 2022 released', 'Sony Music India' //
+        for (final (a, b) in [
+          ('500M', 'views'),
+          ('5M', 'likes'),
+          ('Jul 2022', 'released')
+        ]) ...[a, b],
+        'Sony Music India',
       ]) {
         expect(find.text(text, findRichText: true), findsOneWidget,
             reason: text);
@@ -611,9 +682,14 @@ void main() {
       expect(find.text('Delete').hitTestable(), findsOneWidget);
       expect(NoorSongRow.heightOf(t.element(row('Raataan'))),
           greaterThanOrEqualTo(NoorLook.songRow));
-      showNewPlaylist(t.element(row('Raataan')), song: songs[0]);
+      await t.tap(find.text('Playlist').hitTestable());
+      await rest(t);
+      await t.tap(labelled('New playlist'));
+      await rest(t);
+      await t.enterText(find.byType(TextField), 'A name for a long evening');
       await rest(t);
       expect(t.takeException(), isNull);
+      expect(find.bySemanticsLabel('Create the playlist'), findsOneWidget);
     });
   }
 }

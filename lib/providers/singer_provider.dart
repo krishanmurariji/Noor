@@ -104,10 +104,11 @@ List<String> splitNames(Iterable<String> lines, {int max = 4}) {
   return out;
 }
 
-/// The singers a song names, at most four, in the order given: the
+/// The singers a song names, at most [max], in the order given: the
 /// "Singer:" line of its description, YouTube's music tag, and an
 /// artist's own "… - Topic" channel. "A, B & C" is three singers.
-List<String> singerNamesFor(Song song, SongDetails? d) => splitNames([
+List<String> singerNamesFor(Song song, SongDetails? d, {int max = 4}) =>
+    splitNames([
       if (d != null) ...[
         if (SongDetails.parseCredits(d.description)['Singer'] case final v?) v,
         if ((d.artistName ?? '').trim().isNotEmpty) d.artistName!,
@@ -115,7 +116,7 @@ List<String> singerNamesFor(Song song, SongDetails? d) => splitNames([
       for (final c in [d?.channel ?? '', song.artist])
         if (RegExp(r'\s-\s*topic$', caseSensitive: false).hasMatch(c))
           c.replaceAll(RegExp(r'\s*-\s*topic$', caseSensitive: false), ''),
-    ]);
+    ], max: max);
 
 /// Who wrote the words, from the "Lyrics:" line (at most two).
 List<String> lyricistNamesFor(SongDetails? d) => splitNames([
@@ -296,4 +297,20 @@ String? firstSingerOf(Song song) {
   if (all.isEmpty) return null;
   // Too long to be split: better all of it than nobody.
   return splitNames([all], max: 1).firstOrNull ?? all;
+}
+
+/// Everyone who sings [song], for the player: first as the song itself names
+/// them, then, once its details [d] are known, as those do.
+List<String> allSingersOf(Song song, SongDetails? d) {
+  const most = 12;
+  final told =
+      d == null ? const <String>[] : singerNamesFor(song, d, max: most);
+  final first = firstSingerOf(song);
+  if (first == null) return told;
+  final named = splitNames([
+    song.artist.replaceAll(RegExp(r'\s*-\s*topic$', caseSensitive: false), '')
+  ], max: most);
+  // Some details name only the first of them.
+  if (told.isNotEmpty && told.length >= named.length) return told;
+  return named.isEmpty ? [first] : named;
 }

@@ -24,8 +24,8 @@ import 'noor_stage_scope.dart';
 /// The cover in the player with the ring around it: a wave while the song
 /// plays, a circle when it is paused.
 ///
-/// Slide it for another song, tap it twice to like the song, hold it for the
-/// details, drag the dot on the ring to another place in the song.
+/// Tap it to pause and go on, twice to like the song, slide it for another
+/// song, hold it for the details (and again to close them), drag the dot on the ring to another place in the song.
 class NoorCover extends ConsumerStatefulWidget {
   const NoorCover(
       {super.key, required this.size, required this.p, this.details = false});
@@ -36,7 +36,7 @@ class NoorCover extends ConsumerStatefulWidget {
   /// Where the sheets are. The small cover above the queue does not slide.
   final Animation<double> p;
 
-  /// Small, beside the details of the song: a tap brings it back.
+  /// Small, beside the details of the song.
   final bool details;
 
   @override
@@ -139,9 +139,14 @@ class _NoorCoverState extends ConsumerState<NoorCover>
   }
 
   void _tapped() {
-    if (widget.details) return _details();
     if (_second == null) {
-      _second = Timer(NoorLook.doubleTapCover, () => _second = null);
+      // A second tap may follow: that one is for the heart.
+      _second = Timer(NoorLook.doubleTapCover, () {
+        _second = null;
+        if (!mounted) return;
+        HapticFeedback.lightImpact();
+        ref.read(playingActionsProvider).playPause();
+      });
       return;
     }
     _second!.cancel();
@@ -190,6 +195,7 @@ class _NoorCoverState extends ConsumerState<NoorCover>
             container: true,
             image: true,
             label: 'Cover of ${song.title}',
+            onTap: () => ref.read(playingActionsProvider).playPause(),
             customSemanticsActions: {
               const CustomSemanticsAction(label: 'Next song'): () =>
                   ref.read(playingActionsProvider).step(1),

@@ -176,24 +176,33 @@ class _NoorStageState extends ConsumerState<NoorStage>
   double _pullFrom = 0;
   int _pullLeast = 0, _pullMost = 0;
 
+  /// The details are open: a pull down closes them, not the player.
+  bool _pullsDetails = false;
+
   @override
   void pullStart(int least, int most) {
     // One step at a time, and only as far as this part of the screen goes.
-    _pullLeast = math.max(least, _place - 1);
+    _pullsDetails = _details;
+    _pullLeast = _details ? 1 : math.max(least, _place - 1);
     _pullMost = _hasSong ? math.min(most, _place + 1) : 0;
     _p.stop();
     _pullFrom = _pxAt(_p.value);
   }
 
   @override
-  void pull(double dy) => _p.value = _pAt(_pullFrom - dy)
-      .clamp(_pullLeast, math.max(_pullLeast, _pullMost))
-      .toDouble();
+  void pull(double dy) {
+    _p.value = _pAt(_pullFrom - dy)
+        .clamp(_pullLeast, math.max(_pullLeast, _pullMost))
+        .toDouble();
+    // At once, so the finger sees that it did something.
+    if (_pullsDetails && dy > NoorLook.dragFar / 2) showDetails(false);
+  }
 
   @override
   void pullEnd(double dy, {required bool fast}) {
     final far =
         dy.abs() > NoorLook.dragFar || (fast && dy.abs() > NoorLook.flickFar);
+    if (_pullsDetails && far && dy > 0) showDetails(false);
     final to = far ? _place + (dy < 0 ? 1 : -1) : _place;
     moveTo(to.clamp(_pullLeast, math.max(_pullLeast, _pullMost)));
   }

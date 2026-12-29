@@ -191,7 +191,7 @@ abstract final class NoorLook {
 
   /// Two taps count as a double tap within this time.
   static const doubleTapButton = Duration(milliseconds: 260);
-  static const doubleTapCover = Duration(milliseconds: 320);
+  static const doubleTapCover = Duration(milliseconds: 260);
 
   /// A sheet or cover follows through when dragged this far, or…
   static const dragFar = 70.0;

@@ -58,7 +58,7 @@ class _LeftSwipe extends HorizontalDragGestureRecognizer {
 }
 
 /// A song in a list: cover, name, singer. A tap plays it; swiped to the left
-/// (or with ⋯) it shows its actions. The same row everywhere.
+/// it shows its actions. The same row everywhere.
 class NoorSongRow extends ConsumerStatefulWidget {
   const NoorSongRow({
     super.key,
@@ -276,7 +276,7 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
             Expanded(
               child: Container(
                 height: height,
-                padding: EdgeInsets.only(right: inQueue && swipes ? 0 : 36),
+                padding: EdgeInsets.only(right: swipes ? 0 : 36),
                 alignment: Alignment.centerLeft,
                 decoration: const BoxDecoration(
                     border: Border(bottom: BorderSide(color: NoorLook.line))),
@@ -308,8 +308,8 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
       color: widget.ground,
       child: Stack(children: [
         row,
-        // In the queue a swipe is enough, unless it is switched off.
-        if (!inQueue || !swipes)
+        // Only for who switched the swipe off: there has to be another way.
+        if (!swipes)
           Positioned(
             right: 8,
             top: 0,

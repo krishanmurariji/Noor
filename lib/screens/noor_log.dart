@@ -31,7 +31,7 @@ final networkCheckProvider =
           final verdict = adviceFor(found);
           nlog('[N] netcheck verdict: $verdict');
           return (
-            steps: [for (final r in found) (r.ok, '$r')],
+            steps: [for (final r in found) (r.ok, plainServers('$r'))],
             verdict: verdict
           );
         });
@@ -46,7 +46,7 @@ final selfTestProvider =
           final verdict = selfTestVerdict(found);
           nlog('[N] selftest verdict: $verdict');
           return (
-            steps: [for (final s in found) (s.ok, '$s')],
+            steps: [for (final s in found) (s.ok, plainServers('$s'))],
             verdict: verdict
           );
         });
@@ -115,7 +115,7 @@ class NoorLog extends ConsumerWidget {
                           onTap: () => _check(
                               context,
                               '**Network** check',
-                              'Looking for YouTube and the others Noor needs',
+                              'Looking for the servers Noor needs',
                               ref.read(networkCheckProvider))),
                       NoorChip('Test a song',
                           onTap: () => _check(

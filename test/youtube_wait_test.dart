@@ -37,7 +37,8 @@ void main() {
             pendingSong: song,
             status: NebulaPlayerStatus.loading,
             cooldownSeconds: 35));
-    expect(find.text('YouTube busy · plays in 35s'), findsOneWidget);
+    expect(
+        find.text('The music server is busy · plays in 35s'), findsOneWidget);
     expect(find.text('Loading…'), findsNothing);
   });
 

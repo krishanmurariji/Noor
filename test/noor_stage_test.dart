@@ -214,7 +214,8 @@ void main() {
           status: NebulaPlayerStatus.loading,
           cooldownSeconds: 12));
       await t.pump();
-      expect(find.text('YouTube is busy, plays in 12 s'), findsOneWidget);
+      expect(
+          find.text('The music server is busy, plays in 12 s'), findsOneWidget);
       player.show(on(songs[0], NebulaPlayerStatus.error));
       await t.pump();
       expect(
@@ -639,8 +640,8 @@ void main() {
             await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
             if (to == 1) {
               // Nothing of the player hides behind the queue card.
-              final name = t.getRect(
-                  labelled('Open Singer of A song with a very long name'));
+              final name =
+                  t.getRect(labelled('Singer of A song with a very long name'));
               expect(name.bottom,
                   lessThanOrEqualTo(t.getTopLeft(find.byType(NoorDock)).dy + 1),
                   reason: 'the name is covered');

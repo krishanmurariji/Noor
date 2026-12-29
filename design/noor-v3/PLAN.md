@@ -434,3 +434,14 @@ SPEC 18 and built.
 * `songSingerProvider` finds the photo in the player: kept singers first, else
   one question to YouTube Music, remembered until the app closes.
 * Step 12: the pictures in `screens/` and the prototype show the older design.
+
+**After the second phone test (29 December 2026).** SPEC 19, built.
+* `noor_morph.dart` is every loading shape, `singer_group.dart` the singers in
+  the player, `library_shows_provider.dart` the switches of the Library.
+* `filledPlaylistsProvider` is what every screen shows; `playlistProvider`
+  still holds the empty ones.
+* A single tap on the cover waits 260 ms, so two taps can still like.
+* The player asks for the details of the song (`songDetailsProvider`) while it
+  is open and the song plays: that is where a second singer is named.
+* Words about servers go through `plainServers` in `app_log.dart`. Hosts and
+  addresses in the code stay as they are.
