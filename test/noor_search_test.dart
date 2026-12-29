@@ -11,6 +11,7 @@ import 'package:noor/providers/search_provider.dart';
 import 'package:noor/providers/search_suggestions_provider.dart';
 import 'package:noor/providers/singer_provider.dart';
 import 'package:noor/screens/noor_library.dart';
+import 'package:noor/screens/noor_dock.dart';
 import 'package:noor/screens/noor_search.dart';
 import 'package:noor/screens/noor_singers.dart';
 import 'package:noor/screens/noor_stage_scope.dart';
@@ -66,6 +67,7 @@ Future<void> start(WidgetTester t,
     bool offline = false,
     Size size = const Size(393, 852),
     double text = 1,
+    bool still = true,
     bool open = true}) async {
   service = _Service();
   asked = [];
@@ -73,7 +75,7 @@ Future<void> start(WidgetTester t,
   yt = FakeYtMusic();
   await startApp(t,
       realPages: true,
-      still: true,
+      still: still,
       offline: offline,
       size: size,
       text: text,
@@ -122,25 +124,74 @@ void main() {
   setUpAll(realLetters);
 
   group('before typing', () {
-    testWidgets('the keyboard, the searches made, the singers', (t) async {
+    testWidgets('only the searches made; the keyboard waits for a tap',
+        (t) async {
       await start(t, recent: ['tum hi ho', 'kesariya'], kept: [arijit]);
-      expect(t.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+      bool typing() => t.widget<TextField>(field).focusNode!.hasFocus;
+      expect(typing(), isFalse);
       expect(find.text('Recent'), findsOneWidget);
-      expect(find.text('Singers you keep'), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byType(NoorSearch), matching: find.text('Arijit Singh')),
+          findsNothing);
       await t.tap(labelled('Remove tum hi ho'));
       await rest(t);
       expect(box(t).read(searchHistoryProvider), ['kesariya']);
+      await t.tap(field);
+      await rest(t);
+      expect(typing(), isTrue);
       await t.tap(find.text('kesariya', findRichText: true));
       await rest(t);
       expect(service.searched, ['kesariya']);
       expect(words(t), 'kesariya');
     });
 
-    testWidgets('a singer opens their page', (t) async {
-      await start(t, kept: [arijit]);
-      await t.tap(find.text('Arijit Singh'));
+    testWidgets('a swipe to the right takes one out, and it moves', (t) async {
+      await start(t, recent: ['one', 'two', 'three'], still: false);
+      List<String> left() => box(t).read(searchHistoryProvider);
+      Finder line(String w) => find.text(w, findRichText: true);
+      Future<void> swipe(String w, double dx) => t.timedDrag(
+          line(w), Offset(dx, 0), const Duration(milliseconds: 400));
+      await swipe('one', -200);
       await rest(t);
-      expect(find.byType(NoorSingerPage), findsOneWidget);
+      await swipe('one', 60);
+      await rest(t);
+      expect(left(), hasLength(3), reason: 'the wrong way, or too short');
+      final was = t.getTopLeft(line('two')).dy;
+      await swipe('one', 200);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 280));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 60));
+      final now = t.getTopLeft(line('two')).dy;
+      await rest(t);
+      expect(now, lessThan(was));
+      expect(now, greaterThan(t.getTopLeft(line('two')).dy),
+          reason: 'the lines close up, they do not jump');
+      expect(left(), ['two', 'three']);
+    });
+
+    testWidgets('nothing searched yet', (t) async {
+      await start(t);
+      expect(find.text('What you search for stays here, to find it again.'),
+          findsOneWidget);
+    });
+
+    testWidgets('a card from the top: it ends above the bar and the keyboard',
+        (t) async {
+      await start(t);
+      final card = find.byType(NoorSearch);
+      expect(t.getRect(card).top, 0);
+      final button = t.getTopLeft(find.byType(NoorDock)).dy + 85 - 28;
+      expect(t.getRect(card).bottom, lessThan(button));
+      t.view.viewInsets = const FakeViewPadding(bottom: 320);
+      await rest(t);
+      expect(t.getRect(card).bottom, closeTo(852 - 320 - 10, 1));
+      t.view.resetViewInsets();
+      await rest(t);
+      await t.tapAt(Offset(40, t.getRect(card).bottom + 5));
+      await rest(t);
+      expect(card, findsNothing);
     });
   });
 
@@ -320,7 +371,8 @@ void main() {
       await ask(t, 'kesariya');
       openSearchFor(t.element(find.byType(NoorSearch)), 'raabta');
       await rest(t);
-      expect(find.text('Result 0 for raabta'), findsOneWidget);
+      // The first one waits behind it.
+      expect(find.text('Result 0 for raabta').hitTestable(), findsOneWidget);
       stage(t).pages!.pop();
       await rest(t);
       expect(find.text('Result 0 for kesariya'), findsOneWidget);

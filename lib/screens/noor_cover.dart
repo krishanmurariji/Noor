@@ -19,7 +19,6 @@ import '../theme/noor_look.dart';
 import '../theme/noor_shapes.dart';
 import '../widgets/noor3/noor_picture.dart';
 import '../widgets/noor_toast.dart';
-import '../widgets/noor3/song_details_sheet.dart';
 import 'noor_stage_scope.dart';
 
 /// The cover in the player with the ring around it: a wave while the song
@@ -28,13 +27,17 @@ import 'noor_stage_scope.dart';
 /// Slide it for another song, tap it twice to like the song, hold it for the
 /// details, drag the dot on the ring to another place in the song.
 class NoorCover extends ConsumerStatefulWidget {
-  const NoorCover({super.key, required this.size, required this.p});
+  const NoorCover(
+      {super.key, required this.size, required this.p, this.details = false});
 
   /// The box with the ring. The picture is 20 px inside of it.
   final double size;
 
   /// Where the sheets are. The small cover above the queue does not slide.
   final Animation<double> p;
+
+  /// Small, beside the details of the song: a tap brings it back.
+  final bool details;
 
   @override
   ConsumerState<NoorCover> createState() => _NoorCoverState();
@@ -99,7 +102,7 @@ class _NoorCoverState extends ConsumerState<NoorCover>
 
   // ── Fingers ───────────────────────────────────────────────────────────────
 
-  bool get _slides => widget.p.value <= 1.01 && !_changing;
+  bool get _slides => widget.p.value <= 1.01 && !_changing && !widget.details;
 
   Future<void> _slideEnd(DragEndDetails d) async {
     if (_changing) return;
@@ -136,6 +139,7 @@ class _NoorCoverState extends ConsumerState<NoorCover>
   }
 
   void _tapped() {
+    if (widget.details) return _details();
     if (_second == null) {
       _second = Timer(NoorLook.doubleTapCover, () => _second = null);
       return;
@@ -153,8 +157,12 @@ class _NoorCoverState extends ConsumerState<NoorCover>
   void _details() {
     _second?.cancel();
     _second = null;
-    final song = ref.read(nowPlayingProvider).song;
-    if (song != null) showSongDetails(context, song);
+    HapticFeedback.selectionClick();
+    final stage = NoorStageScope.of(context);
+    if (stage == null) return;
+    // Above the queue: back to the player, then the details.
+    if (stage.place != 1) stage.moveTo(1);
+    stage.showDetails(!widget.details);
   }
 
   // ── The picture ───────────────────────────────────────────────────────────
@@ -189,7 +197,10 @@ class _NoorCoverState extends ConsumerState<NoorCover>
                   ref.read(playingActionsProvider).step(-1),
               CustomSemanticsAction(label: liked ? 'Unlike' : 'Like'): () =>
                   ref.read(likedProvider.notifier).toggle(song),
-              const CustomSemanticsAction(label: 'Song details'): _details,
+              CustomSemanticsAction(
+                  label: widget.details
+                      ? 'Close the details'
+                      : 'Song details'): _details,
             },
             child: RawGestureDetector(
               behavior: HitTestBehavior.opaque,

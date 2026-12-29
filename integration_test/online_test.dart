@@ -9,8 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:noor/main.dart' as app;
-import 'package:noor/screens/noor_home.dart';
-import 'package:noor/widgets/noor3/song_details_sheet.dart';
+import 'package:noor/screens/noor_singers.dart';
+import 'package:noor/widgets/noor3/song_details.dart';
 import 'package:noor/widgets/noor3/song_row.dart';
 
 import 'helpers.dart';
@@ -22,10 +22,10 @@ void main() {
     app.main();
     await skipWelcome(t);
     expect(
-        await waitFor(t, find.byType(NoorHome),
+        await waitFor(t, find.byType(NoorSingers),
             timeout: const Duration(seconds: 90)),
         isTrue,
-        reason: 'Home did not appear');
+        reason: 'Singers did not appear');
     await idle(t, const Duration(seconds: 2));
     await shot(b, t, '01_home_first_run');
 
@@ -113,11 +113,12 @@ void main() {
     await shot(b, t, '05_player');
     await holdCover(t);
     expect(
-        await waitFor(t, find.byType(SongDetailsSheet),
+        await waitFor(t, find.byType(NoorSongDetails),
             timeout: const Duration(seconds: 3)),
         isTrue,
         reason: 'Holding the cover did not open the details');
-    final gotDetails = await waitFor(t, find.text('views'),
+    final gotDetails = await waitFor(
+        t, find.textContaining('views', findRichText: true),
         timeout: const Duration(seconds: 20));
     await shot(b, t, '06_details');
     report(gotDetails

@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:noor/screens/noor_cover.dart';
 import 'package:noor/screens/noor_dock.dart';
-import 'package:noor/screens/noor_library.dart';
 import 'package:noor/theme/noor_icons.dart';
 
 /// Pumps real frames until [finder] finds something or [timeout] passes.
@@ -55,12 +54,11 @@ Future<void> tapBlackButton(WidgetTester t) async {
 final suggestionArrows =
     find.byWidgetPredicate((w) => w is NoorIcon && w.glyph == NoorGlyph.insert);
 
-/// Swipes the Library to its last list, the songs on this phone.
-Future<void> swipeToLocalSongs(WidgetTester t) async {
-  for (var i = 1; i < NoorTab.values.length; i++) {
-    await t.drag(find.byType(NoorLibrary), const Offset(-200, 0));
-    await idle(t, const Duration(milliseconds: 600));
-  }
+/// Opens the songs on this phone in the Library.
+Future<void> openLocalMusic(WidgetTester t) async {
+  final pill = find.bySemanticsLabel('Local music');
+  if (pill.evaluate().isNotEmpty) await t.tap(pill.first);
+  await idle(t, const Duration(seconds: 1));
 }
 
 /// Opens the player with a tap on the song card above the bar.
@@ -77,7 +75,7 @@ Future<void> holdCover(WidgetTester t) async {
   await finger.up();
 }
 
-/// A phone without songs starts with the Welcome: on to Home.
+/// A phone without songs starts with the Welcome: on to Singers.
 Future<void> skipWelcome(WidgetTester t) async {
   if (await waitFor(t, find.text('Skip'),
       timeout: const Duration(seconds: 20))) {

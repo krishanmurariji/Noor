@@ -175,7 +175,7 @@ class _NoorWelcomeState extends ConsumerState<NoorWelcome> {
       );
 }
 
-/// Opened by "Pick singers" on Home: the same page, any time later.
+/// Opened by "Pick singers" on Singers: the same page, any time later.
 class NoorPickSingers extends ConsumerStatefulWidget {
   const NoorPickSingers({super.key});
 
@@ -733,10 +733,10 @@ class _Ready extends ConsumerWidget {
                         ? 'Chosen from $from. The more you play, the closer it '
                             'gets.'
                         : offline
-                            ? "You're offline. Songs show on Home when you are "
+                            ? "You're offline. Search finds songs when you are "
                                 'back online.'
-                            : 'Songs could not be found just now. Noor tries '
-                                'again when you open it.',
+                            : 'Songs could not be found just now. Search for one '
+                                'to begin.',
                 textAlign: TextAlign.center,
                 style: NoorLook.body.copyWith(
                     fontSize: 14.5, height: 21 / 14.5, color: NoorLook.soft)),

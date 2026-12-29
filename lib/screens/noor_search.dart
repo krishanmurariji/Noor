@@ -15,7 +15,7 @@ import '../services/ytmusic_service.dart';
 import '../theme/noor_icons.dart';
 import '../theme/noor_look.dart';
 import '../theme/noor_shapes.dart';
-import '../widgets/noor3/list_parts.dart';
+import '../widgets/noor3/list_parts.dart' show NoorFailed;
 import '../widgets/noor3/noor_buttons.dart';
 import '../widgets/noor3/noor_empty.dart';
 import '../widgets/noor3/noor_heading.dart';
@@ -28,8 +28,9 @@ import '../widgets/noor3/song_row.dart';
 import '../widgets/noor_toast.dart';
 import '../widgets/search_filter_bar.dart' show SearchFilter;
 import 'noor_library.dart' show albumLine, openAlbumPage, openPlaylistPage;
-import 'noor_singers.dart' show keptSingersProvider, openSingerPage;
+import 'noor_singers.dart' show openSingerPage;
 import 'noor_stage_scope.dart';
+import 'noor_top_card.dart';
 
 /// The black button on this page: listen.
 final voiceSearchRequestProvider = StateProvider<int>((ref) => 0);
@@ -86,9 +87,8 @@ void openSearchFor(BuildContext context, String query) {
   ProviderScope.containerOf(context, listen: false)
       .read(searchProvider.notifier)
       .search(query);
-  NoorStageScope.pages(context).push(MaterialPageRoute(
-      settings: NoorPage.search.route,
-      builder: (_) => NoorSearch(query: query)));
+  NoorStageScope.pages(context).push(NoorTopCardRoute(
+      settings: NoorPage.search.route, card: (_) => NoorSearch(query: query)));
 }
 
 class NoorSearch extends ConsumerStatefulWidget {
@@ -111,7 +111,6 @@ class _NoorSearchState extends ConsumerState<NoorSearch> {
   SearchKind _kind = SearchKind.all;
   bool _listening = false;
   String _typed = '';
-  Timer? _keyboard;
 
   /// YouTube's last suggestions stay until the next ones are there, so the
   /// list does not blink at every letter.
@@ -122,16 +121,10 @@ class _NoorSearchState extends ConsumerState<NoorSearch> {
     super.initState();
     _typed = _text.text;
     _text.addListener(_changed);
-    if (widget.query == null) {
-      _keyboard = Timer(const Duration(milliseconds: 300), () {
-        if (mounted) _focus.requestFocus();
-      });
-    }
   }
 
   @override
   void dispose() {
-    _keyboard?.cancel();
     _text.dispose();
     _focus.dispose();
     _scroll.dispose();
@@ -157,7 +150,6 @@ class _NoorSearchState extends ConsumerState<NoorSearch> {
     if (words != null) _put(words);
     if (_text.text.trim().isEmpty) return;
     ref.read(searchProvider.notifier).search(_text.text);
-    _keyboard?.cancel();
     _focus.unfocus();
     setState(() {
       _asked = true;
@@ -169,7 +161,6 @@ class _NoorSearchState extends ConsumerState<NoorSearch> {
   Future<void> _listen() async {
     if (_listening) return;
     _listening = true;
-    _keyboard?.cancel();
     _focus.unfocus();
     final heard = await ref.read(speechProvider)();
     _listening = false;
@@ -237,7 +228,7 @@ class _NoorSearchState extends ConsumerState<NoorSearch> {
                   },
                   onRetry: _search,
                 ),
-              SliverToBoxAdapter(child: SizedBox(height: noorPageEnd(context))),
+              const SliverToBoxAdapter(child: SizedBox(height: 28)),
             ],
           ),
         ),
@@ -270,7 +261,6 @@ class _NoorSearchState extends ConsumerState<NoorSearch> {
 
   List<Widget> _recent() {
     final recent = mergeSuggestions('', ref.watch(searchHistoryProvider), []);
-    final (:singers, :played) = ref.watch(keptSingersProvider);
     return [
       if (recent.isNotEmpty) ...[
         _label('Recent'),
@@ -278,36 +268,26 @@ class _NoorSearchState extends ConsumerState<NoorSearch> {
           itemCount: recent.length,
           itemBuilder: (_, i) {
             final words = recent[i].text;
-            return _Line(
+            return _Leaving(
               key: ValueKey(words),
-              icon: NoorGlyph.history,
-              words: words,
-              onTap: () => _search(words),
-              side: NoorGlyph.close,
-              sideLabel: 'Remove $words',
-              onSide: () {
-                HapticFeedback.selectionClick();
-                ref.read(searchHistoryProvider.notifier).remove(words);
-              },
+              onGone: () =>
+                  ref.read(searchHistoryProvider.notifier).remove(words),
+              builder: (leave) => _Line(
+                icon: NoorGlyph.history,
+                words: words,
+                onTap: () => _search(words),
+                side: NoorGlyph.close,
+                sideLabel: 'Remove $words',
+                onSide: leave,
+              ),
             );
           },
         ),
       ],
-      if (singers.isNotEmpty) ...[
-        _label(played ? 'Singers you play most' : 'Singers you keep'),
-        SliverToBoxAdapter(
-          child: NoorStrip(shape: NoorShape.wave, size: 76, items: [
-            for (final a in singers.take(8))
-              NoorStripItem(
-                  name: a.name,
-                  url: a.photoUrl.isEmpty ? '' : sizedImage(a.photoUrl, 240),
-                  icon: NoorGlyph.person,
-                  onTap: () => openSingerPage(context, artist: a)),
-          ]),
-        ),
-      ],
       if (_offline)
-        _note("You're offline. Search looks through the songs on this phone."),
+        _note("You're offline. Search looks through the songs on this phone.")
+      else if (recent.isEmpty)
+        _note('What you search for stays here, to find it again.'),
     ];
   }
 
@@ -419,6 +399,80 @@ class _Box extends StatelessWidget {
           ]),
         ),
       );
+}
+
+/// A line that can be taken away: a swipe to the right or its × slides it out,
+/// then the lines under it close up.
+class _Leaving extends StatefulWidget {
+  const _Leaving({super.key, required this.onGone, required this.builder});
+  final VoidCallback onGone;
+  final Widget Function(VoidCallback leave) builder;
+
+  @override
+  State<_Leaving> createState() => _LeavingState();
+}
+
+class _LeavingState extends State<_Leaving> with TickerProviderStateMixin {
+  /// How far it is slid to the right: at 1 it is out.
+  late final _out = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 260));
+
+  /// Its height, from 1 to 0.
+  late final _tall = AnimationController(
+      vsync: this, value: 1, duration: const Duration(milliseconds: 220));
+  bool _leaves = false;
+
+  @override
+  void dispose() {
+    _out.dispose();
+    _tall.dispose();
+    super.dispose();
+  }
+
+  Future<void> _leave() async {
+    if (_leaves) return;
+    _leaves = true;
+    HapticFeedback.selectionClick();
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      await _out.animateTo(1, curve: Curves.easeIn);
+      if (!mounted) return;
+      await _tall.animateBack(0, curve: NoorLook.ease);
+      if (!mounted) return;
+    }
+    widget.onGone();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    return SizeTransition(
+      sizeFactor: _tall,
+      axisAlignment: -1,
+      child: GestureDetector(
+        excludeFromSemantics: true, // the × says it better
+        onHorizontalDragUpdate: (d) {
+          if (!_leaves) _out.value += (d.primaryDelta ?? 0) / width;
+        },
+        onHorizontalDragEnd: (d) {
+          if (_leaves) return;
+          final fast = (d.primaryVelocity ?? 0) > 500;
+          _out.value > .3 || (fast && _out.value > .06)
+              ? _leave()
+              : _out.animateBack(0,
+                  duration: NoorLook.quick, curve: NoorLook.ease);
+        },
+        child: AnimatedBuilder(
+          animation: _out,
+          child: widget.builder(_leave),
+          builder: (_, child) => Opacity(
+            opacity: 1 - _out.value,
+            child: Transform.translate(
+                offset: Offset(_out.value * width, 0), child: child),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// A search that was made, or one that is suggested.

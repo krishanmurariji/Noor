@@ -9,7 +9,9 @@ import 'package:noor/screens/noor_cover.dart';
 import 'package:noor/services/rooms/room.dart';
 import 'package:noor/theme/noor_shapes.dart';
 import 'package:noor/widgets/noor3/noor_picture.dart';
-import 'package:noor/widgets/noor3/song_details_sheet.dart';
+import 'package:noor/screens/noor_player_sheet.dart';
+import 'package:noor/screens/noor_singers.dart';
+import 'package:noor/widgets/noor3/song_details.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/noor_frame.dart';
@@ -159,11 +161,46 @@ void main() {
     expect(player.did, isEmpty);
   });
 
-  testWidgets('holding it opens the details', (t) async {
+  testWidgets('holding it opens the details, a tap or Back closes them',
+      (t) async {
     await start(t);
+    final big = t.getRect(picture());
     await t.longPress(cover());
     await rest(t);
-    expect(find.byType(SongDetailsSheet), findsOneWidget);
+    expect(find.byType(NoorSongDetails), findsOneWidget);
+    final small = t.getRect(picture());
+    expect(small.width, lessThan(big.width / 2));
+    expect(small.left, lessThan(big.left));
+    expect(small.top, greaterThan(t.getRect(find.text('Kesariya').first).top));
+    await slide(t, -80);
+    expect(player.did, isEmpty, reason: 'it only slides when it is large');
+    await t.tap(cover());
+    await rest(t);
+    expect(find.byType(NoorSongDetails), findsNothing);
+    expect(t.getRect(picture()), rectMoreOrLessEquals(big, epsilon: .5));
+    await t.longPress(cover());
+    await rest(t);
+    await back(t);
+    expect(find.byType(NoorSongDetails), findsNothing);
+    expect(find.byType(NoorPlayerSheet), findsOneWidget);
+    // Closing the player forgets them.
+    await t.longPress(cover());
+    await rest(t);
+    await openPlace(t, 0);
+    await openPlace(t, 1);
+    expect(find.byType(NoorSongDetails), findsNothing);
+  });
+
+  testWidgets('one singer, on the right: their page', (t) async {
+    await start(t,
+        playing: on(song('Duet', 'Arijit Singh, Shreya Ghoshal - Topic')));
+    final pill = labelled('Open Arijit Singh');
+    expect(t.getRect(pill).right, closeTo(373, 1));
+    expect(find.textContaining('Shreya'), findsNothing);
+    await t.tap(pill);
+    await rest(t);
+    expect(find.byType(NoorSingerPage), findsOneWidget);
+    expect(find.byType(NoorPlayerSheet), findsNothing);
   });
 
   group('the dot on the ring', () {
@@ -312,6 +349,10 @@ void main() {
       await openPlace(t, 2);
       expect(t.takeException(), isNull);
       expect(t.getSize(cover()).width, greaterThanOrEqualTo(120));
+      await openPlace(t, 1);
+      stage(t).showDetails(true);
+      await rest(t);
+      expect(t.takeException(), isNull);
     });
   }
 }

@@ -15,7 +15,7 @@ import 'package:noor/services/song_details.dart';
 import 'package:noor/theme/noor_look.dart';
 import 'package:noor/widgets/noor3/noor_field.dart';
 import 'package:noor/widgets/noor3/playlist_sheets.dart';
-import 'package:noor/widgets/noor3/song_details_sheet.dart';
+import 'package:noor/widgets/noor3/noor_picture.dart';
 import 'package:noor/widgets/noor3/song_row.dart';
 
 import 'support/noor_frame.dart';
@@ -53,7 +53,7 @@ Future<void> start(WidgetTester t,
       size: size,
       text: text,
       prefs: {'nebula_liked': saved(songs), ...prefs},
-      pages: (p) => p == NoorPage.home ? LikedPage(list) : null,
+      pages: (p) => p == kNoorFirstPage ? LikedPage(list) : null,
       overrides: [
         if (details != null)
           songDetailsSourceProvider.overrideWithValue(details),
@@ -290,16 +290,15 @@ void main() {
       await made(t, 'Road');
       await made(t, 'Bollywood', songs[1]);
       await tapAction(t, 'Kesariya', 'Playlist');
-      expect(find.text('Add Kesariya', findRichText: true), findsOneWidget);
-      expect(find.text('0 songs'), findsOneWidget);
-      expect(find.text('1 song'), findsOneWidget);
+      expect(labelled('Add to Road'), findsOneWidget);
+      expect(labelled('New playlist'), findsOneWidget);
       await t.tap(find.text('Road'));
       await rest(t);
       expect(find.text('Added to Road'), findsOneWidget);
       expect(find.byType(NoorField), findsNothing);
       // It lives in one playlist: another one moves it.
       await tapAction(t, 'Raataan', 'Playlist');
-      expect(find.text('Tap to take out'), findsOneWidget);
+      expect(labelled('Take out of Bollywood'), findsOneWidget);
       await t.tap(find.text('Road'));
       await rest(t);
       expect(find.text('Moved to Road'), findsOneWidget);
@@ -356,6 +355,57 @@ void main() {
       expect(find.text('New playlist'), findsNothing);
       expect(find.text('10 is the most'), findsOneWidget);
       expect(t.takeException(), isNull);
+      // All ten are on the screen, large enough, and none covers another.
+      final spots = [
+        for (var i = 0; i < kMaxPlaylists; i++)
+          t.getCenter(find.descendant(
+              of: labelled('Add to List $i'),
+              matching: find.byType(NoorPicture)))
+      ];
+      for (final (i, a) in spots.indexed) {
+        expect(a.dx, inInclusiveRange(27, 253));
+        expect(a.dy, inInclusiveRange(54 + 27, 653 - 27));
+        for (final b in spots.skip(i + 1)) {
+          expect((a - b).distance, greaterThan(48));
+        }
+      }
+      await t.tap(find.text('10 is the most'));
+      await rest(t);
+      expect(find.text('10 is the most'), findsNothing);
+    });
+
+    testWidgets('they swing out of the button one after the other, and back',
+        (t) async {
+      await start(t);
+      for (final n in ['One', 'Two', 'Three']) {
+        await made(t, n);
+      }
+      await swipe(t, 'Kesariya');
+      await t.tap(find.descendant(
+          of: row('Kesariya'), matching: find.text('Playlist')));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 16));
+      await t.pump(const Duration(milliseconds: 180));
+      // How far on its way each one is: they show while they come out.
+      double out(String n) => t
+          .widget<Opacity>(find
+              .ancestor(
+                  of: labelled('Add to $n'), matching: find.byType(Opacity))
+              .first)
+          .opacity;
+      expect(out('One'), greaterThan(out('Two')));
+      expect(out('Two'), greaterThan(out('Three')));
+      expect(out('One'), lessThan(1));
+      final before = t.getCenter(labelled('Add to One'));
+      await rest(t);
+      expect([out('One'), out('Two'), out('Three')], [1, 1, 1]);
+      expect((t.getCenter(labelled('Add to One')) - before).distance,
+          greaterThan(4));
+      await t.tapAt(const Offset(20, 700)); // beside them
+      await rest(t);
+      expect(labelled('Add to One'), findsNothing);
+      expect(titles(box(t).read(playlistProvider).expand((p) => p.songs)),
+          isEmpty);
     });
   });
 
@@ -514,11 +564,16 @@ void main() {
   });
 
   group('song details', () {
-    testWidgets('numbers, facts and a button', (t) async {
-      await start(t,
-          playing: on(songs[0]),
-          place: 1,
-          details: _Details(SongDetails(
+    Future<void> open(WidgetTester t, SongDetails? d) async {
+      await start(t, playing: on(songs[0]), place: 1, details: _Details(d));
+      stage(t).showDetails(true);
+      await rest(t);
+    }
+
+    testWidgets('numbers, who sings it and the label', (t) async {
+      await open(
+          t,
+          SongDetails(
               videoId: songs[0].videoId,
               channel: 'Sony',
               views: 500000000,
@@ -526,27 +581,23 @@ void main() {
               published: DateTime(2022, 7, 17),
               duration: const Duration(minutes: 4, seconds: 28),
               description: 'Song: Kesariya\nLyrics: Amitabh Bhattacharya\n'
-                  'Label: Sony Music India')));
-      showSongDetails(t.element(find.byType(NoorSongRow).first), songs[0]);
-      await rest(t);
+                  'Label: Sony Music India'));
       for (final text in [
-        '500M', 'views', '5M', 'likes', 'Jul 2022', 'released', //
-        '4:28', 'length', 'Sony Music India', 'Amitabh Bhattacharya'
+        '500M views', '5M likes', 'Jul 2022 released', 'Sony Music India' //
       ]) {
-        expect(find.text(text), findsOneWidget, reason: text);
+        expect(find.text(text, findRichText: true), findsOneWidget,
+            reason: text);
       }
-      await t.tap(find.text('Add to a playlist'));
-      await rest(t);
-      expect(find.text('New playlist'), findsOneWidget);
+      for (final text in ['4:28', 'Sound', 'Add to a playlist']) {
+        expect(find.textContaining(text), findsNothing, reason: text);
+      }
     });
 
     testWidgets('nothing found is said, not shown as holes', (t) async {
-      await start(t, playing: on(songs[0]), details: _Details(null));
-      showSongDetails(t.element(find.byType(NoorSongRow).first), songs[0]);
-      await rest(t);
+      await open(t, null);
       expect(find.text('The details could not be loaded right now.'),
           findsOneWidget);
-      expect(find.text('views'), findsNothing);
+      expect(find.textContaining('views', findRichText: true), findsNothing);
     });
   });
 

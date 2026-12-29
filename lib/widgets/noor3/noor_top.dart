@@ -8,7 +8,7 @@ import 'noor_buttons.dart';
 EdgeInsets _place(BuildContext context) => EdgeInsets.fromLTRB(NoorLook.gutter,
     MediaQuery.paddingOf(context).top + 16, NoorLook.gutter, 0);
 
-/// The first row of Home, Library and Singers: "Noor", and one button.
+/// The first row of Library and Singers: "Noor", and one button.
 class NoorTopRow extends StatelessWidget {
   const NoorTopRow({super.key, this.action});
 

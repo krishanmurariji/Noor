@@ -105,7 +105,7 @@ Future<void> start(WidgetTester t,
     ],
     child: MaterialApp(
       home: NoorStage(
-          pageFor: (page) => page == NoorPage.home
+          pageFor: (page) => page == kNoorFirstPage
               ? const NoorHome()
               : Center(child: Text('page ${page.name}'))),
     ),

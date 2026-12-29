@@ -16,7 +16,7 @@ import '../../theme/noor_shapes.dart';
 import '../noor_toast.dart';
 import 'noor_picture.dart';
 import 'noor_tap.dart';
-import 'playlist_sheets.dart';
+import 'playlist_ring.dart';
 
 /// The lists a song can stand in. It decides what can be done with it there.
 enum NoorSongList {
@@ -182,7 +182,11 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     switch (action) {
       case _Action.playlist:
-        showAddToPlaylist(context, ref, _song);
+        // Out of the button that was tapped, the middle one of the three.
+        final box = context.findRenderObject()! as RenderBox;
+        showPlaylistRing(context, _song,
+            from: box.localToGlobal(
+                Offset(box.size.width - 102, box.size.height / 2 - 9)));
       case _Action.queue:
         sayDone(overlay, _actions.toggleQueue(_song));
       case _Action.like:

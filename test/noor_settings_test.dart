@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:noor/providers/daily_provider.dart';
 import 'package:noor/providers/gesture_settings_provider.dart';
 import 'package:noor/providers/library_provider.dart';
 import 'package:noor/providers/listening_provider.dart';
@@ -91,7 +90,6 @@ void main() {
         'High',
         'Low',
         'Equalizer',
-        'Suggest from what I play',
         'Resume on launch',
         'Gestures',
         'Voice control',
@@ -150,18 +148,8 @@ void main() {
 
     testWidgets('the switches are kept on the phone', (t) async {
       await start(t);
-      await tap(t, 'Suggest from what I play');
-      expect(await kept('noor_suggest'), false);
-      expect(box(t).read(suggestProvider), isFalse);
       await tap(t, 'Resume on launch');
       expect(await kept('noor_play_on_open'), true);
-    });
-
-    testWidgets('suggestions off with nothing liked: Home says so', (t) async {
-      await start(t, prefs: {'noor_suggest': false}, open: false);
-      await rest(t);
-      expect(
-          find.text('Suggestions are off', findRichText: true), findsWidgets);
     });
 
     testWidgets('clearing history asks first, and forgets what was heard',
@@ -264,14 +252,19 @@ void main() {
     testWidgets('each has a switch that is kept', (t) async {
       await start(t, size: const Size(393, 1700));
       await tap(t, 'Gestures');
-      for (final g in NoorGesture.values) {
+      // Home is set aside, and its swipe with it.
+      final shown = [
+        for (final g in NoorGesture.values)
+          if (g != NoorGesture.homeSwipeDownSearch) g
+      ];
+      for (final g in shown) {
         final row = find.byKey(ValueKey('gesture-${g.name}'));
         await t.tap(row);
         await rest(t, 3);
         expect(box(t).read(gestureOnProvider(g)), isFalse, reason: g.name);
       }
       expect(jsonDecode((await kept('noor_gestures_off'))! as String),
-          [for (final g in NoorGesture.values) g.name]);
+          [for (final g in shown) g.name]);
     });
 
     testWidgets('what it says of a swipe is what a song really shows',
@@ -280,8 +273,6 @@ void main() {
         'nebula_history': saved([song('Kesariya')])
       });
       await openPage(t, NoorPage.library);
-      await t.tap(labelled('History'));
-      await rest(t);
       await t.drag(find.byType(NoorSongRow).first, const Offset(-250, 0));
       await rest(t);
       final said = NoorGestures.lineOf(NoorGesture.songCardSwipe).toLowerCase();

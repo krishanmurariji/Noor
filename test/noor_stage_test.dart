@@ -1,5 +1,6 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noor/models/song.dart';
@@ -55,7 +56,7 @@ class FakePlayer extends StateNotifier<NebulaPlayerState>
   Future<void> retryCurrentSong() async => did.add('retry');
 
   @override
-  dynamic noSuchMethod(Invocation i) => null;
+  dynamic noSuchMethod(Invocation i) => Future<void>.value();
 }
 
 late FakePlayer player;
@@ -258,6 +259,43 @@ void main() {
       expect(find.byType(NoorQueueSheet), findsNothing);
     });
 
+    testWidgets('down on the list of the queue closes it, up scrolls',
+        (t) async {
+      await start(t, playing: on(songs[0]));
+      ProviderScope.containerOf(t.element(find.byType(NoorStage)))
+          .read(playingListProvider.notifier)
+          .state = PlayingList(id: 'l', title: 'L', songs: [
+        songs[0],
+        for (var i = 0; i < 40; i++) song('Number $i')
+      ]);
+      stage(t).moveTo(2);
+      await rest(t);
+      final list = t.state<ScrollableState>(find.descendant(
+          of: find.byType(NoorQueueSheet), matching: find.byType(Scrollable)));
+      // From the middle of the list it first scrolls, back to its top.
+      await pull(t, const Offset(196, 600), -200, 500);
+      await t.pump(const Duration(seconds: 2));
+      final down = list.position.pixels;
+      expect(down, greaterThan(100));
+      expect(place(t), 2);
+      await pull(t, const Offset(196, 420), down / 2, 1500);
+      expect(place(t), 2);
+      list.position.jumpTo(0);
+      await rest(t);
+      // Taken back: it stays.
+      final g = await t.startGesture(const Offset(196, 400));
+      for (final dy in [30.0, 40.0, 40.0, -50.0, -50.0]) {
+        await g.moveBy(Offset(0, dy));
+        await t.pump(const Duration(milliseconds: 80));
+      }
+      await g.up();
+      await rest(t);
+      expect(place(t), 2);
+      // At its top it takes the queue along.
+      await pull(t, const Offset(196, 400), 200, 700);
+      expect(place(t), 1);
+    });
+
     testWidgets('one drag never goes two steps', (t) async {
       await start(t, playing: on(songs[0]));
       await pull(t, card, -700, 900);
@@ -274,87 +312,87 @@ void main() {
       expect(player.did, isEmpty);
     });
 
-    testWidgets('in the player: tap, double tap and hold', (t) async {
+    testWidgets('searches from the player and the queue too', (t) async {
       await start(t, playing: on(songs[0]));
-      stage(t).moveTo(1);
-      await rest(t);
-      await tapButton(t);
-      expect(player.did, ['toggle']);
-
-      await tapButton(t, 2);
-      expect(player.did, ['toggle'], reason: 'a double tap does not pause');
-      expect(find.text('In order'), findsOneWidget);
-      await tapButton(t);
-      expect(find.text('Shuffle'), findsOneWidget);
-      await tapButton(t, 2);
-      await t.pump(const Duration(milliseconds: 300));
-      expect(find.text('Shuffle'), findsNothing);
-      expect(find.text('Queue shuffled'), findsOneWidget);
-      final c = ProviderScope.containerOf(t.element(find.byType(NoorDock)));
-      expect(c.read(playModeProvider), NoorPlayMode.shuffle);
-      await rest(t);
-
-      await t.longPressAt(button(t));
-      await rest(t);
-      expect(find.text('page search'), findsOneWidget);
-      expect(place(t), 0);
-    });
-
-    testWidgets('choosing saves itself after 6 s and when the player closes',
-        (t) async {
-      await start(t, playing: on(songs[0]));
-      final c = ProviderScope.containerOf(t.element(find.byType(NoorDock)));
-      stage(t).moveTo(1);
-      await rest(t);
-      await tapButton(t, 2);
-      await tapButton(t);
-      await t.pump(const Duration(seconds: 6));
-      expect(c.read(playModeProvider), NoorPlayMode.shuffle);
-      await rest(t);
-
-      await tapButton(t, 2);
-      await tapButton(t);
-      expect(find.text('Repeat song'), findsOneWidget);
-      stage(t).moveTo(0);
-      await rest(t);
-      expect(c.read(playModeProvider), NoorPlayMode.repeatSong);
-      expect(find.text('This song repeats'), findsOneWidget);
-      await t.pump(const Duration(seconds: 7));
-    });
-
-    testWidgets('while a song loads an arc turns and a tap does nothing',
-        (t) async {
-      await start(t, playing: on(songs[0], NebulaPlayerStatus.loading));
-      stage(t).moveTo(1);
-      await rest(t);
-      await tapButton(t);
+      for (final from in [1, 2]) {
+        stage(t).moveTo(from);
+        await rest(t);
+        await tapButton(t);
+        await rest(t);
+        expect(find.text('page search'), findsOneWidget);
+        expect(place(t), 0);
+        expect(find.bySemanticsLabel('Search by voice'), findsOneWidget);
+        await back(t);
+        expect(place(t), from);
+      }
       expect(player.did, isEmpty);
-      expect(find.bySemanticsLabel('Loading'), findsWidgets);
     });
   });
 
-  testWidgets('no button points at the open page', (t) async {
+  testWidgets('the button on the queue card goes through the play modes',
+      (t) async {
     await start(t, playing: on(songs[0]));
-    Set<String> shown() => {
-          for (final n in ['Home', 'Library', 'Singers'])
-            if (find
-                .descendant(of: find.byType(NoorDock), matching: find.text(n))
-                .evaluate()
-                .isNotEmpty)
-              n
-        };
-    expect(shown(), {'Library', 'Singers'});
-    for (final (page, buttons) in [
-      (NoorPage.library, {'Home', 'Singers'}),
-      (NoorPage.list, {'Home', 'Singers'}),
-      (NoorPage.singers, {'Library', 'Home'}),
-      (NoorPage.singer, {'Library', 'Home'}),
-      (NoorPage.songs, {'Library', 'Home'}),
-      (NoorPage.search, {'Library', 'Singers'}),
+    final c = ProviderScope.containerOf(t.element(find.byType(NoorDock)));
+    stage(t).moveTo(1);
+    await rest(t);
+    for (final (mode, said) in [
+      (NoorPlayMode.shuffle, 'Queue shuffled'),
+      (NoorPlayMode.repeatSong, 'This song repeats'),
+      (NoorPlayMode.inOrder, null),
+    ]) {
+      await t.tap(labelled('Play mode'));
+      await t.pump(const Duration(milliseconds: 400));
+      expect(c.read(playModeProvider), mode);
+      if (said != null) expect(find.text(said), findsOneWidget);
+      expect(place(t), 1, reason: 'the queue stays closed');
+    }
+    await t.pump(const Duration(seconds: 7));
+  });
+
+  testWidgets('the player: a room on the left, play and pause on the right',
+      (t) async {
+    await start(t, playing: on(songs[0]));
+    for (final to in [1, 2]) {
+      stage(t).moveTo(to);
+      await rest(t);
+      expect(t.getCenter(labelled('Listen together')).dx, lessThan(60));
+      expect(t.getCenter(labelled('Pause')).dx, greaterThan(333));
+      await t.tap(labelled('Pause'));
+      await rest(t);
+      await t.tap(labelled('Play\$'));
+      await rest(t);
+    }
+    expect(player.did, List.filled(4, 'toggle'));
+    player.show(on(songs[0], NebulaPlayerStatus.loading));
+    await rest(t);
+    expect(find.bySemanticsLabel('Loading'), findsWidgets);
+  });
+
+  testWidgets('Library and Singers stay, the open one is marked', (t) async {
+    final view = t.ensureSemantics();
+    await start(t, playing: on(songs[0]));
+    String? marked() {
+      for (final n in ['Library', 'Singers']) {
+        final node = t.getSemantics(
+            find.descendant(of: find.byType(NoorDock), matching: find.text(n)));
+        if (node.flagsCollection.isSelected == Tristate.isTrue) return n;
+      }
+      return null;
+    }
+
+    expect(find.text('page singers'), findsOneWidget);
+    expect(marked(), 'Singers');
+    for (final (page, name) in [
+      (NoorPage.library, 'Library'),
+      (NoorPage.list, 'Library'),
+      (NoorPage.singers, 'Singers'),
+      (NoorPage.singer, 'Singers'),
+      (NoorPage.songs, 'Singers'),
+      (NoorPage.search, null),
     ]) {
       stage(t).open(page);
       await rest(t);
-      expect(shown(), buttons, reason: '$page');
+      expect(marked(), name, reason: '$page');
     }
     // From the player too, and it closes.
     stage(t).moveTo(1);
@@ -363,17 +401,18 @@ void main() {
     await rest(t);
     expect(find.text('page library'), findsOneWidget);
     expect(place(t), 0);
-    await t.tap(find.text('Home'));
+    await t.tap(find.text('Singers'));
     await rest(t);
-    expect(find.text('page home'), findsOneWidget);
+    expect(find.text('page singers'), findsOneWidget);
     // Settings has no bar.
     stage(t).open(NoorPage.settings);
     await rest(t);
     expect(t.getTopLeft(find.byType(NoorDock)).dy, greaterThan(852));
+    view.dispose();
   });
 
   group('Back', () {
-    testWidgets('small sheet, choosing, queue, player, page, app', (t) async {
+    testWidgets('small sheet, queue, details, player, page, app', (t) async {
       await start(t, playing: on(songs[0]));
       stage(t).open(NoorPage.library);
       await rest(t);
@@ -381,28 +420,29 @@ void main() {
       await rest(t);
       stage(t).moveTo(2);
       await rest(t);
-      await tapButton(t, 2);
-      expect(find.text('In order'), findsOneWidget);
       stage(t).showSheet('**A** sheet', (_) => const Text('inside'));
       await rest(t);
       expect(find.text('inside'), findsOneWidget);
 
       await back(t);
       expect(find.byType(NoorSmallSheet), findsNothing);
-      expect(find.text('In order'), findsOneWidget);
-      await back(t);
-      expect(find.text('In order'), findsNothing);
       expect(place(t), 2);
       await back(t);
+      expect(place(t), 1);
+      stage(t).showDetails(true);
+      await rest(t);
+      expect(labelled('Close the details'), findsOneWidget);
+      await back(t);
+      expect(labelled('Close the details'), findsNothing);
       expect(place(t), 1);
       await back(t);
       expect(place(t), 0);
       expect(find.text('page library'), findsOneWidget);
       await back(t);
-      expect(find.text('page home'), findsOneWidget);
+      expect(find.text('page singers'), findsOneWidget);
       expect(find.text('page library'), findsNothing);
 
-      // On Home the phone may close the app.
+      // On the first page the phone may close the app.
       final scope = t.widget<PopScope<Object?>>(find
           .descendant(
               of: find.byType(NavigatorPopHandler<Object?>),
@@ -416,7 +456,7 @@ void main() {
       await start(t, playing: on(songs[0]));
       stage(t).moveTo(1);
       await rest(t);
-      await t.longPressAt(button(t));
+      await tapButton(t);
       await rest(t);
       expect(place(t), 0);
       await back(t);
@@ -452,15 +492,14 @@ void main() {
     testWidgets('going to and fro does not pile up pages', (t) async {
       await start(t);
       for (var i = 0; i < 4; i++) {
-        stage(t).open(NoorPage.library);
-        await rest(t);
         stage(t).open(NoorPage.singers);
+        await rest(t);
+        stage(t).open(NoorPage.library);
         await rest(t);
       }
       await back(t);
-      expect(find.text('page library'), findsOneWidget);
-      await back(t);
-      expect(find.text('page home'), findsOneWidget);
+      expect(find.text('page singers'), findsOneWidget);
+      expect(find.text('page library'), findsNothing);
     });
   });
 
@@ -596,8 +635,8 @@ void main() {
             await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
             if (to == 1) {
               // Nothing of the player hides behind the queue card.
-              final name = t.getRect(find.text('Singer of A song with a very '
-                  'long name that goes on'));
+              final name = t.getRect(
+                  labelled('Open Singer of A song with a very long name'));
               expect(name.bottom,
                   lessThanOrEqualTo(t.getTopLeft(find.byType(NoorDock)).dy + 1),
                   reason: 'the name is covered');
@@ -622,16 +661,12 @@ void main() {
     stage(t).moveTo(1);
     await rest(t);
     // The page behind is out of the way.
-    expect(find.semantics.byLabel('page home'), findsNothing);
+    expect(find.semantics.byLabel('page singers'), findsNothing);
     expect(find.bySemanticsLabel('Cover of Kesariya'), findsOneWidget);
     expect(labelled('Open the queue'), findsOneWidget);
-    expect(find.bySemanticsLabel('Back'), findsOneWidget);
-    final node = t.getSemantics(find.bySemanticsLabel('Pause'));
-    final names = [
-      for (final id in node.getSemanticsData().customSemanticsActionIds!)
-        CustomSemanticsAction.getAction(id)!.label
-    ];
-    expect(names, ['Play mode', 'Search']);
+    expect(find.bySemanticsLabel('Pause'), findsOneWidget);
+    expect(labelled('Play mode, In order'), findsOneWidget);
+    expect(find.bySemanticsLabel('Search'), findsOneWidget);
     view.dispose();
   });
 
@@ -653,8 +688,8 @@ void main() {
               of: find.byType(NoorDock), matching: find.text('Kesariya')),
           findsOneWidget);
     }
-    // The gear and the search button of the old Home open pages of the frame.
-    stage(t).open(NoorPage.home);
+    // The gear of the Library opens a page of the frame.
+    stage(t).open(NoorPage.library);
     await rest(t);
     await t.tap(find.bySemanticsLabel('Settings'));
     await rest(t);
@@ -678,10 +713,11 @@ void main() {
     expect(find.text('sheet of old'), findsNothing);
     expect(find.text('a singer'), findsOneWidget);
     expect(
-        find.descendant(of: find.byType(NoorDock), matching: find.text('Home')),
+        find.descendant(
+            of: find.byType(NoorDock), matching: find.text('Singers')),
         findsOneWidget);
     await back(t);
-    expect(find.text('page home'), findsOneWidget);
+    expect(find.text('page singers'), findsOneWidget);
   });
 
   testWidgets('the player button opens Listen together, Back the player',

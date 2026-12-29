@@ -70,34 +70,97 @@ class NoorQueueSheet extends ConsumerWidget {
         ),
         Expanded(
           child: songs.isEmpty
-              ? Padding(
-                  padding: EdgeInsets.fromLTRB(40, 0, 40, bottom),
-                  child: Center(
-                    child: Text('Swipe any song left to add it here.',
-                        textAlign: TextAlign.center,
-                        style: NoorLook.body.copyWith(color: NoorLook.soft)),
+              ? NoorPull(
+                  least: 1,
+                  most: 2,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(40, 0, 40, bottom),
+                    child: Center(
+                      child: Text('Swipe any song left to add it here.',
+                          textAlign: TextAlign.center,
+                          style: NoorLook.body.copyWith(color: NoorLook.soft)),
+                    ),
                   ),
                 )
               : Opacity(
                   // Nothing here plays while one song repeats.
                   opacity: repeats ? .5 : 1,
-                  child: CustomScrollView(slivers: [
-                    NoorSongSliver(
-                      songs: songs,
-                      list: NoorSongList.queue,
-                      ground: NoorLook.raised,
-                      lifted: NoorLook.bar,
-                      onTap: (song) {
-                        HapticFeedback.lightImpact();
-                        ref.read(playingActionsProvider).playFromQueue(song);
-                      },
-                      onMove: guest ? null : ref.read(songActionsProvider).move,
-                    ),
-                    SliverToBoxAdapter(child: SizedBox(height: bottom + 16)),
-                  ]),
+                  child: _PullsAtTop(
+                      child: CustomScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(
+                              parent: ClampingScrollPhysics()),
+                          slivers: [
+                        NoorSongSliver(
+                          songs: songs,
+                          list: NoorSongList.queue,
+                          ground: NoorLook.raised,
+                          lifted: NoorLook.bar,
+                          onTap: (song) {
+                            HapticFeedback.lightImpact();
+                            ref
+                                .read(playingActionsProvider)
+                                .playFromQueue(song);
+                          },
+                          onMove:
+                              guest ? null : ref.read(songActionsProvider).move,
+                        ),
+                        SliverToBoxAdapter(
+                            child: SizedBox(height: bottom + 16)),
+                      ])),
                 ),
         ),
       ]),
     );
   }
+}
+
+/// A list that stands at its top and is pulled down further takes the whole
+/// queue with it, so it need not be caught by its head.
+class _PullsAtTop extends StatefulWidget {
+  const _PullsAtTop({required this.child});
+  final Widget child;
+
+  @override
+  State<_PullsAtTop> createState() => _PullsAtTopState();
+}
+
+class _PullsAtTopState extends State<_PullsAtTop> {
+  /// How far the queue follows the finger, in px. Null: the list scrolls.
+  double? _pulled;
+
+  bool _heard(ScrollNotification n) {
+    final stage = NoorStageScope.of(context);
+    if (stage == null || n.metrics.axis != Axis.vertical) return false;
+    if (n is OverscrollNotification) {
+      final by = n.dragDetails?.delta.dy;
+      if (by == null || (_pulled == null && n.overscroll >= 0)) return false;
+      if (_pulled == null) stage.pullStart(1, 2);
+      _follow(stage, by);
+    } else if (n is ScrollUpdateNotification && _pulled != null) {
+      // The finger goes up again: the queue goes up with it.
+      if (n.dragDetails?.delta.dy case final by?) _follow(stage, by);
+    } else if (n is ScrollEndNotification) {
+      final dy = _pulled;
+      _pulled = null;
+      if (dy == null) return false;
+      stage.pullEnd(dy, fast: (n.dragDetails?.primaryVelocity ?? 0) > 300);
+    }
+    return false;
+  }
+
+  void _follow(NoorStageControl stage, double by) {
+    final to = (_pulled ?? 0) + by;
+    stage.pull(_pulled = to < 0 ? 0 : to);
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollNotification>(
+        onNotification: _heard,
+        // The list does not stretch: it is the queue that moves.
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+          child: widget.child,
+        ),
+      );
 }

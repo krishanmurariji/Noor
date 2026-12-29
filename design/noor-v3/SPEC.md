@@ -32,6 +32,7 @@ stand-ins; the app shows the real ones.
 15. Words
 16. What goes away
 17. Decisions already taken
+18. Changed by the owner after the first phone test
 
 ---
 
@@ -634,3 +635,35 @@ Follow these. If the owner says otherwise, change the table first.
 | Dark mode | not now |
 | Google account | last (step 13), it needs settings in the Firebase console |
 | App icon and launch picture | step 12: background `page`; the icon itself stays until the owner has a new one |
+
+## 18. Changed by the owner after the first phone test
+
+Written on 29 December 2026. Where this differs from anything above, from the
+prototype or from the pictures, this counts.
+
+* **Home is set aside.** No button leads there. The app opens with Singers
+  (`kNoorFirstPage` in `noor_stage_scope.dart`; one word there makes it the
+  Library). `noor_home.dart` and its tests stay for the new Home.
+* **Bar:** Library is always left, Singers always right, the open one is
+  marked. The black button is always search, also in the player and the queue;
+  in Search it is the microphone. Nothing else is on it: no double tap, no
+  holding.
+* **Library:** "Noor" and the Settings button, under them tall pills side by
+  side, the open one wide. A tap or a swipe opens another; its songs stand
+  below. History and Liked songs are there once they have something in them,
+  Local music always, then playlists and saved albums. Hold a pill to move it;
+  dropped at the top a playlist or an album is deleted, with Undo.
+* **Search** is a card from the top that ends above the bar, or above the
+  keyboard. The keyboard comes with a tap on the field. Under "Recent" only
+  searches; × or a swipe to the right removes one, it slides out and the lines
+  close up.
+* **Player:** room button left, play and pause right, "Now playing" and the
+  time between. Under the cover the name left, one singer right as a pill with
+  their photo. On the queue card a button changes the play mode with each tap.
+* **Queue:** the cover left, the singer's photo right, name and time between.
+  Pulling the list down from its top closes the queue.
+* **Song details** are in the player: hold the cover and it goes to the corner,
+  the name under the time, then views, likes, release, singers, album, label.
+  No sound quality and no playlist button there.
+* **Add to a playlist:** the playlists swing out of the button into a circle
+  around "New playlist", as in the old app, in the new shapes.

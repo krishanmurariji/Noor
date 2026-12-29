@@ -24,6 +24,7 @@ import 'noor_search.dart';
 import 'noor_settings.dart';
 import 'noor_singers.dart';
 import 'noor_stage_scope.dart';
+import 'noor_top_card.dart';
 import 'noor_welcome.dart';
 
 /// The home of the app. From back to front: the pages, a veil, the player,
@@ -67,7 +68,7 @@ class _NoorStageState extends ConsumerState<NoorStage>
   /// Where the sheets were when another page opened over this one, to bring
   /// them back with it.
   final _leftAt = <Route<dynamic>, int>{};
-  NoorPage _page = NoorPage.home;
+  NoorPage _page = kNoorFirstPage;
 
   /// The pages are built once: nothing the frame does draws them again.
   late final Widget _pages = NoorStageScope(
@@ -76,7 +77,7 @@ class _NoorStageState extends ConsumerState<NoorStage>
       child: Navigator(
         key: _navigator,
         observers: [_watcher],
-        onGenerateRoute: (_) => _routeOf(NoorPage.home),
+        onGenerateRoute: (_) => _routeOf(kNoorFirstPage),
       ),
     ),
   );
@@ -85,8 +86,8 @@ class _NoorStageState extends ConsumerState<NoorStage>
       AnimationController(vsync: this, duration: NoorLook.sheet);
   (String, WidgetBuilder)? _sheet;
 
-  NoorPlayMode? _choosing;
-  Timer? _chosen;
+  /// The player shows the details of the song.
+  bool _details = false;
   final _sincePage = Stopwatch();
   NoorFrameSize? _size;
 
@@ -111,7 +112,6 @@ class _NoorStageState extends ConsumerState<NoorStage>
   @override
   void dispose() {
     if (identical(NoorStageScope.showing, this)) NoorStageScope.showing = null;
-    _chosen?.cancel();
     _p.dispose();
     _sheetOpen.dispose();
     super.dispose();
@@ -144,7 +144,7 @@ class _NoorStageState extends ConsumerState<NoorStage>
   @override
   void moveTo(int place) {
     final to = _hasSong ? place.clamp(0, 2) : 0;
-    if (to < 1 && _choosing != null) _saveMode();
+    if (to != 1) _details = false;
     if (to != _place) {
       NoorToast.hide();
       setState(() => _place = to);
@@ -152,6 +152,16 @@ class _NoorStageState extends ConsumerState<NoorStage>
     }
     if (_p.value == to) return;
     _p.animateTo(to.toDouble(), duration: NoorLook.sheet, curve: NoorLook.ease);
+  }
+
+  @override
+  bool get details => _details;
+
+  @override
+  void showDetails(bool on) {
+    if (on == _details || (on && _place != 1)) return;
+    NoorToast.hide();
+    setState(() => _details = on);
   }
 
   /// How many px of finger bring the sheets from 0 to [p], and back.
@@ -190,52 +200,16 @@ class _NoorStageState extends ConsumerState<NoorStage>
 
   // ── The black button ──────────────────────────────────────────────────────
 
-  void _centre() {
+  /// It searches, from everywhere. On the page Search it listens.
+  void _searchTapped() {
     // The second half of a double tap must not reach the page it opened.
     if (_sincePage.isRunning &&
         _sincePage.elapsed < const Duration(milliseconds: 350)) {
       return;
     }
-    if (_place < 1) {
-      HapticFeedback.selectionClick();
-      if (_page != NoorPage.search) return open(NoorPage.search);
-      ref.read(voiceSearchRequestProvider.notifier).state++;
-      return;
-    }
-    if (_choosing != null) {
-      HapticFeedback.selectionClick();
-      return _choose(_choosing!.next);
-    }
-    HapticFeedback.lightImpact();
-    ref.read(playingActionsProvider).playPause();
-  }
-
-  void _centreTwice() {
-    if (_place < 1) return;
-    HapticFeedback.mediumImpact();
-    _choosing != null ? _saveMode() : _choose(ref.read(playModeProvider));
-  }
-
-  void _centreHeld() {
-    if (_place < 1) return;
-    open(NoorPage.search);
-  }
-
-  void _choose(NoorPlayMode mode) {
-    setState(() => _choosing = mode);
-    _chosen?.cancel();
-    _chosen = Timer(const Duration(seconds: 6), _saveMode);
-  }
-
-  void _saveMode() {
-    _chosen?.cancel();
-    final mode = _choosing;
-    if (mode == null || !mounted) return;
-    setState(() => _choosing = null);
-    _settled();
-    if (mode == ref.read(playModeProvider)) return;
-    ref.read(playModeProvider.notifier).set(mode);
-    NoorToast.show(context, mode.said);
+    HapticFeedback.selectionClick();
+    if (_page != NoorPage.search || _place > 0) return open(NoorPage.search);
+    ref.read(voiceSearchRequestProvider.notifier).state++;
   }
 
   // ── The small sheet ───────────────────────────────────────────────────────
@@ -265,9 +239,12 @@ class _NoorStageState extends ConsumerState<NoorStage>
 
   // ── Pages ─────────────────────────────────────────────────────────────────
 
-  Route<void> _routeOf(NoorPage page) => MaterialPageRoute<void>(
-      settings: page.route,
-      builder: (_) => widget.pageFor?.call(page) ?? _pageOf(page));
+  Route<void> _routeOf(NoorPage page) {
+    Widget build(BuildContext _) => widget.pageFor?.call(page) ?? _pageOf(page);
+    return page == NoorPage.search
+        ? NoorTopCardRoute(settings: page.route, card: build)
+        : MaterialPageRoute<void>(settings: page.route, builder: build);
+  }
 
   static Widget _pageOf(NoorPage page) => switch (page) {
         NoorPage.settings => const NoorSettings(),
@@ -275,8 +252,8 @@ class _NoorStageState extends ConsumerState<NoorStage>
         NoorPage.pick => const NoorPickSingers(),
         NoorPage.search => const NoorSearch(),
         NoorPage.library => const NoorLibrary(),
-        NoorPage.singers => const NoorSingers(),
-        _ => const NoorHome(),
+        NoorPage.home => const NoorHome(),
+        _ => const NoorSingers(),
       };
 
   @override
@@ -288,7 +265,7 @@ class _NoorStageState extends ConsumerState<NoorStage>
     if (nav == null) return;
     closeSheet();
     if (page == _open.last.$2) return moveTo(0);
-    if (page == NoorPage.home) {
+    if (page == kNoorFirstPage) {
       _leftAt.clear();
       nav.popUntil((r) => r.isFirst);
       return moveTo(0);
@@ -305,10 +282,10 @@ class _NoorStageState extends ConsumerState<NoorStage>
     final name = route.settings.name;
     final page = NoorPage.values.where((p) => p.name == name).firstOrNull ??
         _open.lastOrNull?.$2 ??
-        NoorPage.home;
+        kNoorFirstPage;
     _open.add((route, page));
     if (route is ModalRoute) route.registerPopEntry(_guard);
-    if (below == null) return; // Home, as the app starts
+    if (below == null) return; // the first page, as the app starts
     _leftAt[below] = _place;
     _sincePage
       ..reset()
@@ -348,13 +325,13 @@ class _NoorStageState extends ConsumerState<NoorStage>
 
   // ── Back ──────────────────────────────────────────────────────────────────
 
-  /// What Back closes before it leaves a page: the small sheet, choosing a
-  /// play mode, the queue, the player.
+  /// What Back closes before it leaves a page: the small sheet, the details of
+  /// the song, the queue, the player.
   void _stepBack() {
     if (_sheet != null) {
       closeSheet();
-    } else if (_choosing != null) {
-      _saveMode();
+    } else if (_details) {
+      showDetails(false);
     } else if (_place > 0) {
       moveTo(_place - 1);
     }
@@ -363,8 +340,7 @@ class _NoorStageState extends ConsumerState<NoorStage>
   /// After a change: what Back does now, and where messages stand.
   void _settled() {
     if (!mounted) return;
-    _guard.canPopNotifier.value =
-        _onTop && _sheet == null && _choosing == null && _place == 0;
+    _guard.canPopNotifier.value = _onTop && _sheet == null && _place == 0;
     final size = _size;
     if (size == null) return;
     NoorToast.below.value = _place == 1
@@ -471,8 +447,7 @@ class _NoorStageState extends ConsumerState<NoorStage>
               : size.sheetTop * (2 - p),
           child: ExcludeFocus(
             excluding: under,
-            child: NoorPlayerSheet(
-                p: _p, size: size, onBack: () => moveTo(_place - 1)),
+            child: NoorPlayerSheet(p: _p, size: size, details: _details),
           ),
         ),
       ],
@@ -507,10 +482,7 @@ class _NoorStageState extends ConsumerState<NoorStage>
                   p: _p,
                   place: _place,
                   page: _page,
-                  choosing: _choosing,
-                  onCentre: _centre,
-                  onCentreTwice: _centreTwice,
-                  onCentreHeld: _centreHeld,
+                  onSearch: _searchTapped,
                 ),
               ),
             ),

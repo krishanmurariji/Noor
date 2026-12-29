@@ -420,3 +420,17 @@ plus "Suggest from what I play".
 * Notifications are asked for when the first song plays.
 * Offline and back online were right already (`offline_pill.dart`).
 * The emulator tests skip the Welcome (`skipWelcome`); not run yet.
+
+**After the first phone test (29 December 2026).** The owner's wishes are in
+SPEC 18 and built.
+* Search is a transparent route (`noor_top_card.dart`), so the page behind it
+  stays drawn.
+* `pill_slider.dart` is the old Home's slider in the new look, with the order
+  still in `noor_home_order`. `playlist_ring.dart` is the old circle.
+* `libraryOpenProvider` holds the id of the open list. The grid of step 6 is
+  gone; `NoorAlbumPage` stays for albums opened from a singer or a song.
+* "Suggest from what I play" is not in Settings while Home is set aside: it
+  would do nothing. `noor_suggest` and the swipe "down for search" stay saved.
+* `songSingerProvider` finds the photo in the player: kept singers first, else
+  one question to YouTube Music, remembered until the app closes.
+* Step 12: the pictures in `screens/` and the prototype show the older design.

@@ -9,6 +9,7 @@ import 'package:noor/providers/queue_rules.dart';
 import 'package:noor/providers/singer_provider.dart';
 import 'package:noor/screens/noor_library.dart';
 import 'package:noor/screens/noor_singers.dart';
+import 'package:noor/screens/noor_welcome.dart';
 import 'package:noor/screens/noor_stage_scope.dart';
 import 'package:noor/services/listening_log.dart';
 import 'package:noor/services/ytmusic_service.dart';
@@ -87,6 +88,9 @@ void main() {
       await start(t);
       expect(find.text('No singers yet'), findsOneWidget);
       expect(labelled('Edit'), findsNothing);
+      await t.tap(find.text('Pick singers'));
+      await rest(t);
+      expect(find.byType(NoorPickSingers), findsOneWidget);
     });
 
     testWidgets('the one played most is the big one in the middle', (t) async {

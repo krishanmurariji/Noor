@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,29 +17,21 @@ import '../theme/noor_look.dart';
 import '../theme/noor_shapes.dart';
 import '../widgets/noor3/list_parts.dart';
 import '../widgets/noor3/noor_buttons.dart';
-import '../widgets/noor3/noor_empty.dart';
-import '../widgets/noor3/noor_grid.dart';
-import '../widgets/noor3/noor_tap.dart';
 import '../widgets/noor3/noor_top.dart';
+import '../widgets/noor3/pill_slider.dart';
 import '../widgets/noor3/playlist_sheets.dart';
 import '../widgets/noor3/song_row.dart';
 import '../widgets/noor_toast.dart';
 import 'noor_stage_scope.dart';
 
-/// The five lists of the Library.
-enum NoorTab {
-  albums('Albums'),
-  playlists('Playlists'),
-  history('History'),
-  liked('Liked songs'),
-  local('Local songs');
-
-  const NoorTab(this.title);
-  final String title;
+/// The lists that are always there; every playlist and album has its own id.
+abstract final class NoorList {
+  static const history = 'hist', liked = 'fav', local = 'music';
 }
 
-/// The list that is open; the same one again when the Library is opened again.
-final libraryTabProvider = StateProvider<NoorTab>((ref) => NoorTab.albums);
+/// The list that is open, by id; the same one again when the Library is opened
+/// again. Null: the first one there is.
+final libraryOpenProvider = StateProvider<String?>((ref) => null);
 
 /// "2022", "Single, 2023".
 String albumLine(AlbumRef a) => [
@@ -45,7 +39,9 @@ String albumLine(AlbumRef a) => [
       if (a.year.isNotEmpty) a.year,
     ].join(', ');
 
-/// Everything that is kept, in five lists. A swipe goes to the next one.
+/// Everything that is kept, as pills: History and Liked songs once there is
+/// something in them, Local music, then every playlist and album. The songs of
+/// the open one stand under them.
 class NoorLibrary extends ConsumerStatefulWidget {
   const NoorLibrary({super.key});
 
@@ -55,8 +51,19 @@ class NoorLibrary extends ConsumerStatefulWidget {
 
 class _NoorLibraryState extends ConsumerState<NoorLibrary> {
   final _scroll = ScrollController();
-  bool _editing = false;
   double _swiped = 0;
+
+  /// The pill a finger holds, when it can be deleted.
+  NoorPillItem? _held;
+
+  /// It was dropped there: where it passed on its way is no new order.
+  bool _binned = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _askAgain();
+  }
 
   @override
   void dispose() {
@@ -64,224 +71,265 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
     super.dispose();
   }
 
-  void _open(NoorTab tab) {
-    if (tab == ref.read(libraryTabProvider)) return;
-    HapticFeedback.selectionClick();
-    ref.read(libraryTabProvider.notifier).state = tab;
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-    setState(() => _editing = false);
-    // Access to the phone's music may have been given meanwhile.
-    if (tab == NoorTab.local) {
-      ref.read(localMusicProvider.notifier).checkAgain();
-    }
-  }
+  /// Access to the phone's music may have been given meanwhile.
+  void _askAgain() => Future.microtask(() {
+        if (mounted) ref.read(localMusicProvider.notifier).checkAgain();
+      });
 
-  void _swipeEnd() {
-    if (_swiped.abs() <= 45) return;
-    final to = ref.read(libraryTabProvider).index + (_swiped < 0 ? 1 : -1);
-    if (to >= 0 && to < NoorTab.values.length) _open(NoorTab.values[to]);
+  void _open(String id, String? now) {
+    if (id == now) return;
+    HapticFeedback.selectionClick();
+    ref.read(libraryOpenProvider.notifier).state = id;
+    if (_scroll.hasClients && _scroll.offset > 0) _scroll.jumpTo(0);
+    if (id == NoorList.local) _askAgain();
   }
 
   void _order(List<String> ids) {
-    final all = ref.read(homeOrderProvider);
     final mine = ids.toSet();
-    ref
-        .read(homeOrderProvider.notifier)
-        .set([...ids, ...all.where((id) => !mine.contains(id))]);
+    ref.read(homeOrderProvider.notifier).set([
+      ...ids,
+      ...ref.read(homeOrderProvider).where((id) => !mine.contains(id))
+    ]);
   }
 
-  void _removeAlbum(AlbumRef album) {
+  /// The pill beside the one that goes opens; its place is kept for Undo.
+  void _leave(List<NoorPillItem> pills, String id) {
     HapticFeedback.mediumImpact();
+    _order([for (final p in pills) p.id]);
+    if (ref.read(libraryOpenProvider) != id) return;
+    final at = pills.indexWhere((p) => p.id == id);
+    ref.read(libraryOpenProvider.notifier).state =
+        pills.length < 2 ? null : pills[at > 0 ? at - 1 : 1].id;
+  }
+
+  void _removeAlbum(List<NoorPillItem> pills, AlbumRef album) {
     final saved = ref.read(savedAlbumsProvider.notifier);
-    // Its place, so Undo puts it back there and not in front.
-    _keepOrder([for (final a in _albums()) a.id]);
+    _leave(pills, album.id);
     saved.toggle(album);
-    NoorToast.show(context, 'Removed', action: 'Undo', onAction: () {
+    NoorToast.show(context, '${album.title} removed', action: 'Undo',
+        onAction: () {
       if (!saved.isSaved(album.id)) saved.toggle(album);
     });
   }
 
-  void _removePlaylist(Playlist playlist) {
-    HapticFeedback.mediumImpact();
+  void _removePlaylist(List<NoorPillItem> pills, Playlist playlist) {
     final lists = ref.read(playlistProvider.notifier);
     final overlay = Overlay.of(context, rootOverlay: true);
     final at =
         ref.read(playlistProvider).indexWhere((p) => p.id == playlist.id);
-    _keepOrder([for (final p in _playlists()) p.id]);
+    _leave(pills, playlist.id);
     lists.delete(playlist.id);
-    NoorToast.show(context, 'Removed', action: 'Undo', onAction: () async {
+    NoorToast.show(context, '${playlist.name} deleted', action: 'Undo',
+        onAction: () async {
       if (await lists.restore(playlist, at) || !overlay.mounted) return;
       NoorToast.showIn(overlay, '10 is the most');
     });
   }
 
-  void _keepOrder(List<String> ids) => _order(ids);
+  static String _art(List<Song> songs) =>
+      songs.where((s) => s.thumbnailUrl.isNotEmpty).firstOrNull?.thumbnailUrl ??
+      '';
 
-  List<AlbumRef> _albums() => applyHomeOrder(
-      ref.read(savedAlbumsProvider), (a) => a.id, ref.read(homeOrderProvider));
-  List<Playlist> _playlists() => applyHomeOrder(
-      ref.read(playlistProvider), (p) => p.id, ref.read(homeOrderProvider));
+  /// Every list there is, in the order they were put.
+  List<NoorPillItem> _pills() {
+    final history = ref.watch(historyProvider);
+    final liked = ref.watch(likedSongsProvider);
+    late final List<NoorPillItem> pills;
+    pills = applyHomeOrder([
+      if (history.isNotEmpty)
+        NoorPillItem(
+            id: NoorList.history,
+            name: 'History',
+            icon: NoorGlyph.history,
+            url: _art(history)),
+      if (liked.isNotEmpty)
+        NoorPillItem(
+            id: NoorList.liked,
+            name: 'Liked songs',
+            icon: NoorGlyph.heart,
+            url: _art(liked)),
+      NoorPillItem(
+          id: NoorList.local,
+          name: 'Local music',
+          icon: NoorGlyph.phone,
+          url: _art(ref.watch(myMusicProvider))),
+      for (final p in ref.watch(playlistProvider))
+        NoorPillItem(
+            id: p.id,
+            name: p.name,
+            icon: NoorGlyph.playlist,
+            url: _art(p.songs),
+            onRemove: () => _removePlaylist(pills, p)),
+      for (final a in ref.watch(savedAlbumsProvider))
+        NoorPillItem(
+            id: a.id,
+            name: a.title,
+            icon: NoorGlyph.album,
+            url: a.coverUrl,
+            onRemove: () => _removeAlbum(pills, a)),
+    ], (p) => p.id, ref.watch(homeOrderProvider));
+    return pills;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final tab = ref.watch(libraryTabProvider);
-    final some = switch (tab) {
-      NoorTab.albums =>
-        ref.watch(savedAlbumsProvider.select((l) => l.isNotEmpty)),
-      NoorTab.playlists =>
-        ref.watch(playlistProvider.select((l) => l.isNotEmpty)),
-      _ => false,
-    };
-    final editing = _editing && some;
+    final ready = ref.watch(libraryReadyProvider).valueOrNull ?? false;
+    final pills = _pills();
+    final wanted = ref.watch(libraryOpenProvider);
+    final at = math.max(0, pills.indexWhere((p) => p.id == wanted));
+    final open = pills[at];
+    void step(int by) => _open(pills[(at + by) % pills.length].id, open.id);
+
     return Material(
       color: NoorLook.page,
-      child: GestureDetector(
-        excludeFromSemantics: true,
-        behavior: HitTestBehavior.opaque,
-        onHorizontalDragStart: (_) => _swiped = 0,
-        onHorizontalDragUpdate: (d) => _swiped += d.delta.dx,
-        onHorizontalDragEnd: (_) => _swipeEnd(),
-        child: CustomScrollView(controller: _scroll, slivers: [
-          SliverToBoxAdapter(
-            child: NoorTopRow(
-              action: some
-                  ? NoorCircleButton(
-                      icon: editing ? NoorGlyph.check : NoorGlyph.edit,
-                      iconSize: 19,
-                      filled: editing,
-                      label: editing ? 'Done' : 'Edit',
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _editing = !editing);
-                      },
-                    )
-                  : null,
+      child: Stack(children: [
+        GestureDetector(
+          excludeFromSemantics: true,
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragStart: (_) => _swiped = 0,
+          onHorizontalDragUpdate: (d) => _swiped += d.delta.dx,
+          onHorizontalDragEnd: (_) {
+            if (_swiped.abs() > 45) step(_swiped < 0 ? 1 : -1);
+          },
+          child: CustomScrollView(controller: _scroll, slivers: [
+            SliverToBoxAdapter(
+              child: NoorTopRow(
+                action: NoorCircleButton(
+                  icon: NoorGlyph.settings,
+                  label: 'Settings',
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    NoorStageScope.of(context)?.open(NoorPage.settings);
+                  },
+                ),
+              ),
+            ),
+            // Not before the saved lists are read: they would jump in one
+            // after the other.
+            if (ready) ...[
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 18),
+                  child: NoorPillSlider(
+                    items: pills,
+                    open: at,
+                    onOpen: (id) => _open(id, open.id),
+                    onOrder: (ids) {
+                      if (!_binned) _order(ids);
+                      _binned = false;
+                    },
+                    onHeld: (p) =>
+                        setState(() => _held = p?.onRemove == null ? null : p),
+                  ),
+                ),
+              ),
+              ..._body(open, alone: pills.length == 1),
+            ],
+            SliverToBoxAdapter(child: SizedBox(height: noorPageEnd(context))),
+          ]),
+        ),
+        _bin(),
+      ]),
+    );
+  }
+
+  /// Over the top row while a playlist or an album is held.
+  Widget _bin() {
+    final shows = _held != null;
+    return Positioned(
+      left: 20,
+      right: 20,
+      top: MediaQuery.paddingOf(context).top + 14,
+      child: IgnorePointer(
+        ignoring: !shows,
+        child: AnimatedSlide(
+          offset: Offset(0, shows ? 0 : -2.4),
+          duration: NoorLook.quick,
+          curve: NoorLook.ease,
+          child: ExcludeSemantics(
+            child: DragTarget<String>(
+              onWillAcceptWithDetails: (d) {
+                final yes = d.data == _held?.id;
+                if (yes) HapticFeedback.selectionClick();
+                return yes;
+              },
+              onAcceptWithDetails: (_) {
+                _binned = true;
+                _held?.onRemove?.call();
+              },
+              builder: (_, over, __) {
+                final hot = over.isNotEmpty;
+                final color = hot ? NoorLook.onInk : NoorLook.ink;
+                return AnimatedContainer(
+                  duration: NoorLook.switchTime,
+                  height: 58,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                      color: hot ? NoorLook.ink : NoorLook.bar,
+                      borderRadius: BorderRadius.circular(29),
+                      border: Border.all(
+                          color: hot ? NoorLook.ink : NoorLook.line)),
+                  child: FittedBox(
+                    child: Row(children: [
+                      NoorIcon(NoorGlyph.trash, size: 19, color: color),
+                      const SizedBox(width: 10),
+                      Text(hot ? 'Let go to delete' : 'Drag here to delete',
+                          style: NoorLook.button.copyWith(color: color)),
+                    ]),
+                  ),
+                );
+              },
             ),
           ),
-          SliverToBoxAdapter(child: _Titles(tab: tab, onTap: _open)),
-          ..._body(tab, editing),
-          SliverToBoxAdapter(child: SizedBox(height: noorPageEnd(context))),
-        ]),
+        ),
       ),
     );
   }
 
-  static Widget _none(
-          NoorShape shape, NoorGlyph icon, String title, String line,
+  static Widget _none(NoorPillItem pill, String title, String line,
           [Widget? action]) =>
       SliverToBoxAdapter(
-          child: NoorEmpty(
-              shape: shape,
-              icon: icon,
-              title: title,
-              line: line,
-              action: action));
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(40, 44, 40, 0),
+          child: Column(children: [
+            Semantics(
+              header: true,
+              child: Text(title,
+                  textAlign: TextAlign.center, style: NoorLook.emptyTitle),
+            ),
+            const SizedBox(height: 8),
+            Text(line, textAlign: TextAlign.center, style: NoorLook.small),
+            if (action != null) ...[const SizedBox(height: 24), action],
+          ]),
+        ),
+      );
 
-  List<Widget> _body(NoorTab tab, bool editing) {
-    switch (tab) {
-      case NoorTab.albums:
-        ref.watch(homeOrderProvider);
-        if (ref.watch(savedAlbumsProvider).isEmpty) {
-          return [
-            _none(NoorShape.round, NoorGlyph.album, 'No albums yet',
-                'Save an album and it stays here.')
-          ];
-        }
-        return [
-          NoorGrid(
-            key: const ValueKey('albums'),
-            shape: NoorShape.round,
-            gap: 11,
-            editing: editing,
-            onOrder: _order,
-            items: [
-              for (final a in _albums())
-                NoorGridItem(
-                    id: a.id,
-                    name: a.title,
-                    line: albumLine(a),
-                    url: a.coverUrl,
-                    onTap: () => openAlbumPage(context, a),
-                    onRemove: () => _removeAlbum(a)),
-            ],
-          )
-        ];
-      case NoorTab.playlists:
-        ref.watch(homeOrderProvider);
-        final full = ref.watch(playlistProvider).length >= kMaxPlaylists;
-        final none = ref.watch(playlistProvider).isEmpty;
-        final add = NoorGridItem(
-            id: 'new',
-            name: 'New playlist',
-            line: '',
-            url: '',
-            icon: NoorGlyph.plus,
-            fill: Colors.transparent,
-            onTap: () => showNewPlaylist(context));
-        if (none) {
-          return [
-            _none(
-                NoorShape.star,
-                NoorGlyph.playlist,
-                'No playlists yet',
-                'Swipe any song left to start one.',
-                NoorPill('New playlist', onTap: add.onTap))
-          ];
-        }
-        return [
-          NoorGrid(
-            key: const ValueKey('playlists'),
-            shape: NoorShape.star,
-            gap: 13,
-            editing: editing,
-            onOrder: _order,
-            items: [
-              for (final p in _playlists())
-                NoorGridItem(
-                    id: p.id,
-                    name: p.name,
-                    line: songCount(p.songs.length),
-                    url: p.songs.firstOrNull?.thumbnailUrl ?? '',
-                    onTap: () => openPlaylistPage(context, p.id),
-                    onRemove: () => _removePlaylist(p)),
-              if (!editing && !full) add,
-            ],
-          )
-        ];
-      case NoorTab.history:
+  List<Widget> _body(NoorPillItem pill, {required bool alone}) {
+    final actions = ref.read(songActionsProvider);
+    switch (pill.id) {
+      case NoorList.history:
         final songs = ref.watch(historyProvider);
-        if (songs.isEmpty) {
-          return [
-            _none(NoorShape.wave, NoorGlyph.history, 'No history yet',
-                'Every song you play is kept here.')
-          ];
-        }
-        return _songs(NoorSongList.history, PlayingList.history, songs,
+        return _songs(pill, NoorSongList.history, PlayingList.history, songs,
             onMove: (from, to) => ref
                 .read(historyProvider.notifier)
                 .move(songs[from].videoId, to));
-      case NoorTab.liked:
+      case NoorList.liked:
         final songs = ref.watch(likedSongsProvider);
-        if (songs.isEmpty) {
-          return [
-            _none(NoorShape.wave, NoorGlyph.heart, 'No liked songs yet',
-                'Double tap the cover in the player.')
-          ];
-        }
-        return _songs(NoorSongList.liked, PlayingList.liked, songs,
+        return _songs(pill, NoorSongList.liked, PlayingList.liked, songs,
             onMove: (from, to) =>
                 ref.read(likedProvider.notifier).move(songs[from].videoId, to));
-      case NoorTab.local:
+      case NoorList.local:
         final access = ref.watch(localMusicProvider.select((l) => l.access));
         final songs = ref.watch(myMusicProvider);
         if (access != LocalAccess.granted &&
             access != LocalAccess.unsupported) {
           return [
             _none(
-                NoorShape.wave,
-                NoorGlyph.phone,
-                'Play the music on this phone',
-                'Noor needs your permission to see your music files.',
+                pill,
+                'Nothing here yet',
+                (alone ? 'Songs you play show here too. ' : '') +
+                    'To show the music on this phone, Noor needs your '
+                        'permission.',
                 NoorPill(
                     access == LocalAccess.blocked
                         ? 'Open settings'
@@ -293,152 +341,125 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
         }
         if (songs.isEmpty) {
           return [
-            _none(NoorShape.wave, NoorGlyph.phone, 'Nothing here yet',
-                'Songs saved on this phone show here.')
+            _none(
+                pill,
+                'Nothing here yet',
+                'There is no music on this phone.'
+                    '${alone ? ' Search for a song to begin.' : ''}')
           ];
         }
-        return _songs(NoorSongList.other, PlayingList.local, songs,
-            count: '${songCount(songs.length)} on this phone');
+        return _songs(pill, NoorSongList.other, PlayingList.local, songs);
     }
+
+    final playlist =
+        ref.watch(playlistProvider).where((p) => p.id == pill.id).firstOrNull;
+    if (playlist != null) {
+      final songs = playlist.songs;
+      return [
+        ..._songs(pill, NoorSongList.playlist, PlayingList.playlist, songs,
+            list: PlayingList(
+                id: PlayingList.playlist, title: playlist.name, songs: songs),
+            onMove: (from, to) => ref
+                .read(playlistProvider.notifier)
+                .moveSong(playlist.id, songs[from].videoId, to)),
+        if (songs.isEmpty)
+          _none(pill, 'No songs yet', 'Swipe any song left to add it here.'),
+      ];
+    }
+
+    final album = ref
+        .watch(savedAlbumsProvider)
+        .where((a) => a.id == pill.id)
+        .firstOrNull;
+    if (album == null) return const [];
+    final page = ref.watch(albumPageProvider(album));
+    final songs = page.valueOrNull?.tracks ?? const <Song>[];
+    final list = PlayingList(id: album.id, title: album.title, songs: songs);
+    return [
+      ..._songs(pill, NoorSongList.other, album.id, songs,
+          list: list,
+          line: [
+            if (albumLine(album).isNotEmpty) albumLine(album),
+            if (songs.isNotEmpty) songCount(songs.length),
+          ].join(', '),
+          onTap: (song) => actions.playList(list, start: song)),
+      if (songs.isEmpty && page.isLoading)
+        const SliverToBoxAdapter(
+            child: Padding(
+                padding: EdgeInsets.only(top: 40),
+                child: NoorBreathing(shape: NoorShape.wave, size: 62)))
+      else if (songs.isEmpty)
+        SliverToBoxAdapter(
+            child: NoorFailed('Could not reach YouTube Music.',
+                onRetry: () => ref.invalidate(albumPageProvider(album)))),
+    ];
   }
 
-  List<Widget> _songs(NoorSongList list, String id, List<Song> songs,
-      {String? count, void Function(int, int)? onMove}) {
+  /// The name of the list with Shuffle and Play, and its songs.
+  List<Widget> _songs(
+      NoorPillItem pill, NoorSongList kind, String id, List<Song> songs,
+      {PlayingList? list,
+      String? line,
+      void Function(Song)? onTap,
+      void Function(int, int)? onMove}) {
     final actions = ref.read(songActionsProvider);
-    final all = PlayingList(id: id, title: id, songs: songs);
+    final all = list ?? PlayingList(id: id, title: id, songs: songs);
+    final under = line ?? songCount(songs.length);
     return [
       SliverToBoxAdapter(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 18, 6),
+          padding: const EdgeInsets.fromLTRB(20, 18, 18, 8),
           child: Row(children: [
             Expanded(
-                child: Text(count ?? songCount(songs.length),
-                    style: NoorLook.small.copyWith(fontSize: 13.5))),
-            NoorCircleButton(
-                icon: NoorGlyph.shuffle,
-                iconSize: 18,
-                size: 44,
-                label: 'Shuffle',
-                onTap: () => actions.playList(all, shuffle: true)),
-            const SizedBox(width: 6),
-            NoorCircleButton(
-                icon: NoorGlyph.play,
-                iconSize: 16,
-                size: 44,
-                filled: true,
-                label: 'Play',
-                onTap: () => actions.playList(all)),
-          ]),
-        ),
-      ),
-      NoorSongSliver(
-        key: ValueKey(id),
-        songs: songs,
-        list: list,
-        onTap: (song) => actions.playFrom(id, song),
-        onMove: onMove,
-      ),
-    ];
-  }
-}
-
-/// Five thin lines that show which list is open, and the titles, which slide
-/// so that the open one stands in front.
-class _Titles extends StatelessWidget {
-  const _Titles({required this.tab, required this.onTap});
-  final NoorTab tab;
-  final void Function(NoorTab) onTap;
-
-  static final _light = NoorLook.slider.copyWith(color: NoorLook.soft);
-  static final _bold = NoorLook.slider
-      .copyWith(color: NoorLook.ink, fontWeight: NoorLook.strong);
-
-  @override
-  Widget build(BuildContext context) {
-    final scaler = MediaQuery.textScalerOf(context);
-    // Where the open title begins: behind the light ones before it.
-    var at = 0.0;
-    final painter = TextPainter(
-        textDirection: Directionality.of(context), textScaler: scaler);
-    for (final t in NoorTab.values.take(tab.index)) {
-      painter
-        ..text = TextSpan(text: t.title, style: _light)
-        ..layout();
-      at += painter.width + 16;
-    }
-    painter.dispose();
-    final height = scaler.scale(NoorLook.slider.fontSize!) * 1.25 + 8;
-    return Column(children: [
-      ExcludeSemantics(
-        // The titles say the same.
-        child: Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Row(children: [
-            for (final t in NoorTab.values) ...[
-              if (t.index > 0) const SizedBox(width: 4),
-              Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onTap(t),
-                  child: SizedBox(
-                    height: 28,
-                    child: Center(
-                      child: Container(
-                        height: 2.5,
-                        decoration: BoxDecoration(
-                            color: t == tab ? NoorLook.ink : NoorLook.line,
-                            borderRadius: BorderRadius.circular(2)),
-                      ),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(pill.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: NoorLook.section.copyWith(
+                              fontSize: 24,
+                              height: 1.2,
+                              fontWeight: NoorLook.strong)),
                     ),
-                  ),
-                ),
-              ),
+                    if (under.isNotEmpty)
+                      Text(under,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: NoorLook.small.copyWith(fontSize: 13)),
+                  ]),
+            ),
+            if (songs.isNotEmpty) ...[
+              const SizedBox(width: 10),
+              NoorCircleButton(
+                  icon: NoorGlyph.shuffle,
+                  iconSize: 18,
+                  size: 44,
+                  label: 'Shuffle',
+                  onTap: () => actions.playList(all, shuffle: true)),
+              const SizedBox(width: 6),
+              NoorCircleButton(
+                  icon: NoorGlyph.play,
+                  iconSize: 16,
+                  size: 44,
+                  filled: true,
+                  label: 'Play',
+                  onTap: () => actions.playList(all)),
             ],
           ]),
         ),
       ),
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: ClipRect(
-          child: SizedBox(
-            height: height < 48 ? 48 : height,
-            child: OverflowBox(
-              alignment: Alignment.centerLeft,
-              minWidth: 0,
-              maxWidth: double.infinity,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(end: NoorLook.gutter - at),
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 350),
-                curve: NoorLook.ease,
-                builder: (_, x, child) =>
-                    Transform.translate(offset: Offset(x, 0), child: child),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  for (final t in NoorTab.values) ...[
-                    if (t.index > 0) const SizedBox(width: 16),
-                    NoorTap(
-                      onTap: () => onTap(t),
-                      selected: t == tab,
-                      radius: 12,
-                      child: SizedBox(
-                        height: height < 48 ? 48 : height,
-                        child: Center(
-                            widthFactor: 1,
-                            child: Text(t.title,
-                                maxLines: 1,
-                                softWrap: false,
-                                style: t == tab ? _bold : _light)),
-                      ),
-                    ),
-                  ],
-                ]),
-              ),
-            ),
-          ),
+      if (songs.isNotEmpty)
+        NoorSongSliver(
+          key: ValueKey(pill.id),
+          songs: songs,
+          list: kind,
+          onTap: onTap ?? (song) => actions.playFrom(id, song),
+          onMove: onMove,
         ),
-      ),
-    ]);
+    ];
   }
 }
 

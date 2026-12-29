@@ -276,3 +276,24 @@ class SavedSingersNotifier extends StateNotifier<List<ArtistRef>> {
 final savedSingersProvider =
     StateNotifierProvider<SavedSingersNotifier, List<ArtistRef>>(
         (ref) => SavedSingersNotifier());
+
+/// The singer of a song: one you keep, else as YouTube Music has them. Null
+/// while that is not known.
+final songSingerProvider =
+    Provider.autoDispose.family<ArtistRef?, String>((ref, name) {
+  final kept = ref.watch(savedSingersProvider);
+  for (final a in kept) {
+    if (a.name.toLowerCase() == name.toLowerCase()) return a;
+  }
+  return ref.watch(singerByNameProvider(name)).valueOrNull;
+});
+
+/// The first singer of [song], or null when nobody is named.
+String? firstSingerOf(Song song) {
+  final all = song.artist
+      .replaceAll(RegExp(r'\s*-\s*topic$', caseSensitive: false), '')
+      .trim();
+  if (all.isEmpty) return null;
+  // Too long to be split: better all of it than nobody.
+  return splitNames([all], max: 1).firstOrNull ?? all;
+}

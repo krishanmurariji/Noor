@@ -103,11 +103,16 @@ class _NoorSingersState extends ConsumerState<NoorSingers> {
                   NoorHeading('**Singers** you keep', style: NoorLook.message),
             ),
             if (singers.isEmpty)
-              const NoorEmpty(
+              NoorEmpty(
                   shape: NoorShape.wave,
                   icon: NoorGlyph.singers,
                   title: 'No singers yet',
-                  line: 'Open a singer from any song and tap the heart.')
+                  line: 'Pick a few, or open one from any song and tap the '
+                      'heart.',
+                  action: NoorPill('Pick singers',
+                      filled: true,
+                      onTap: () =>
+                          NoorStageScope.of(context)?.open(NoorPage.pick)))
             else ...[
               _Scatter(
                 singers: singers,

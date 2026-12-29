@@ -252,7 +252,6 @@ class NoorSettings extends ConsumerWidget {
     final quality = ref.watch(soundQualityProvider);
     final eq = ref.watch(equalizerProvider);
     final phones = ref.watch(systemEqualizerProvider).valueOrNull ?? false;
-    final suggest = ref.watch(suggestProvider);
     final resume = ref.watch(playOnOpenProvider);
     final auto = ref.watch(updaterProvider.select((u) => u.auto));
 
@@ -300,14 +299,7 @@ class NoorSettings extends ConsumerWidget {
                   : 'Off',
           onTap: () => _equalizer(context, ref),
         ),
-      const SettingsPart('**Home** and playing'),
-      SettingsRow(
-        icon: NoorGlyph.suggest,
-        title: 'Suggest from what I play',
-        line: 'Home changes its message every day',
-        on: suggest,
-        onTap: () => ref.read(suggestProvider.notifier).set(!suggest),
-      ),
+      const SettingsPart('**Playing**'),
       SettingsRow(
         icon: NoorGlyph.history,
         title: 'Resume on launch',
@@ -506,8 +498,8 @@ class _Clear extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const _SheetText('Every song leaves History, and Home starts '
-            'learning again. Liked songs and playlists stay.'),
+        const _SheetText('Every song leaves History. Liked songs and '
+            'playlists stay.'),
         SettingsButtons(
           first: ('Clear history', () => _wipe(context, ref)),
           second: ('Keep it', () => _stage(context)?.closeSheet()),
@@ -552,7 +544,7 @@ class NoorGestures extends ConsumerWidget {
   static const List<(String, List<(NoorGlyph, String, String, NoorGesture?)>)>
       _all = [
     (
-      'Home',
+      'Song card',
       [
         (
           NoorGlyph.up,
@@ -560,18 +552,6 @@ class NoorGestures extends ConsumerWidget {
           'Open the player',
           NoorGesture.bottomCardSwipeUp
         ),
-        (
-          NoorGlyph.search,
-          'Swipe down',
-          'Open search',
-          NoorGesture.homeSwipeDownSearch
-        ),
-      ]
-    ),
-    (
-      'Song card',
-      [
-        (NoorGlyph.up, 'Tap or swipe up', 'Open the player', null),
         (
           NoorGlyph.shuffle,
           'Slide left or right',
@@ -596,21 +576,31 @@ class NoorGestures extends ConsumerWidget {
       ]
     ),
     (
-      'Black button',
+      'Library',
       [
         (
-          NoorGlyph.check,
-          'Tap',
-          'Search, or play and pause in the player',
+          NoorGlyph.shuffle,
+          'Tap, or slide left or right',
+          'Open another list',
           null
         ),
         (
-          NoorGlyph.shuffle,
-          'Double tap in the player',
-          'In order, shuffle or repeat. Tap to change, double tap to save',
+          NoorGlyph.gestures,
+          'Hold a list, then drag',
+          'Move it. At the top you can delete a playlist or an album',
           null
         ),
-        (NoorGlyph.search, 'Hold in the player', 'Open search', null),
+      ]
+    ),
+    (
+      'Search',
+      [
+        (
+          NoorGlyph.close,
+          'Slide a recent search to the right',
+          'Remove it',
+          null
+        ),
       ]
     ),
     (

@@ -22,11 +22,10 @@ import 'package:noor/providers/singer_provider.dart';
 import 'package:noor/services/song_details.dart';
 import 'package:noor/services/ytmusic_service.dart';
 import 'package:noor/widgets/noor3/playlist_sheets.dart';
-import 'package:noor/widgets/noor3/song_details_sheet.dart';
-import 'package:noor/widgets/noor3/song_row.dart';
 import 'package:noor/providers/room_provider.dart';
 import 'package:noor/services/rooms/room.dart';
 import 'package:noor/screens/noor_dock.dart';
+import 'package:noor/screens/noor_home.dart';
 import 'package:noor/screens/noor_library.dart';
 import 'package:noor/providers/search_provider.dart';
 import 'package:noor/providers/search_suggestions_provider.dart';
@@ -72,6 +71,7 @@ Future<void> _font(String family, List<String> files) async {
 Future<void> shot(WidgetTester t, String name, Widget screen,
     {Size size = const Size(393, 852),
     double text = 1,
+    int rest = 20,
     List<Override> overrides = const [],
     Future<void> Function()? before}) async {
   t.view.devicePixelRatio = 2;
@@ -92,7 +92,7 @@ Future<void> shot(WidgetTester t, String name, Widget screen,
   ));
   await t.pump();
   await before?.call();
-  for (var i = 0; i < 20; i++) {
+  for (var i = 0; i < rest; i++) {
     await t.pump(const Duration(milliseconds: 100));
   }
   await expectLater(find.byType(MaterialApp),
@@ -108,7 +108,7 @@ void main() {
       'Inter-Bold.ttf'
     ]);
     await _font('Fascinate', ['Fascinate-Regular.ttf']);
-    NoorArtwork.debugImageFor = standInArt;
+    NoorArtwork.debugImageFor = _art;
   });
   tearDownAll(() => NoorArtwork.debugImageFor = null);
 
@@ -143,13 +143,13 @@ void main() {
   testWidgets(
       'song details',
       (t) => _frame(t, 'details', 1, then: () async {
-            showSongDetails(t.element(find.byType(NoorDock)), _songs[0]);
+            NoorStageScope.of(t.element(find.byType(NoorDock)))!
+                .showDetails(true);
           }));
   testWidgets(
       'add to a playlist',
       (t) => _frame(t, 'add-to-playlist', 2, then: () async {
             await _somePlaylists(t);
-            t.widget<NoorSongRow>(find.byType(NoorSongRow).first);
             await t.timedDrag(find.text(_songs[2].title), const Offset(-170, 0),
                 const Duration(milliseconds: 400));
             await t.pump(const Duration(milliseconds: 500));
@@ -160,30 +160,56 @@ void main() {
       (t) => _frame(t, 'new-playlist', 0,
           then: () async => showNewPlaylist(t.element(find.byType(NoorDock)),
               song: _songs[2])));
-  for (final (name, tab) in [
-    ('albums', NoorTab.albums),
-    ('playlists', NoorTab.playlists),
-    ('history', NoorTab.history),
-    ('local-ask', NoorTab.local),
-  ]) {
-    testWidgets('library: $name', (t) => _library(t, 'library-$name', tab));
-  }
   testWidgets(
-      'library: editing',
-      (t) => _library(t, 'library-editing', NoorTab.albums,
-          then: () => t.tap(find.bySemanticsLabel('Edit'))));
+      'song details: small phone, large text',
+      (t) => _frame(t, 'details-small', 1,
+              size: const Size(280, 653), text: 1.35, then: () async {
+            NoorStageScope.of(t.element(find.byType(NoorDock)))!
+                .showDetails(true);
+          }));
+  testWidgets(
+      'add to a playlist: seven',
+      (t) => _frame(t, 'add-to-playlist-7', 2, then: () async {
+            await _somePlaylists(t, more: 3);
+            await t.timedDrag(find.text(_songs[2].title), const Offset(-170, 0),
+                const Duration(milliseconds: 400));
+            await t.pump(const Duration(milliseconds: 500));
+            await t.tap(find.text('Playlist'));
+          }));
+  testWidgets(
+      'add to a playlist: on its way',
+      (t) => _frame(t, 'add-to-playlist-mid', 2, rest: 0, then: () async {
+            await _somePlaylists(t);
+            await t.timedDrag(find.text(_songs[2].title), const Offset(-170, 0),
+                const Duration(milliseconds: 400));
+            await t.pump(const Duration(milliseconds: 500));
+            await t.tap(find.text('Playlist'));
+            await t.pump();
+            await t.pump(const Duration(milliseconds: 20));
+            await t.pump(const Duration(milliseconds: 230));
+          }));
+  for (final (name, open) in [
+    ('history', 'hist'),
+    ('local-ask', 'music'),
+    ('playlist', '2'),
+    ('album', 'MPREb_0'),
+  ]) {
+    testWidgets('library: $name', (t) => _library(t, 'library-$name', open));
+  }
+  testWidgets('library: new',
+      (t) => _library(t, 'library-new', null, empty: true, silent: true));
+  testWidgets(
+      'library: a pill held',
+      (t) => _library(t, 'library-held', '1', then: () async {
+            final g = await t.startGesture(t.getCenter(labelled('Road Trip')));
+            await t.pump(const Duration(milliseconds: 500));
+            await g.moveBy(const Offset(-30, -20));
+            await t.pump(const Duration(milliseconds: 300));
+          }));
   testWidgets(
       'library: small',
-      (t) => _library(t, 'library-small', NoorTab.albums,
+      (t) => _library(t, 'library-small', '1',
           size: const Size(280, 653), text: 1.35));
-  testWidgets(
-      'library: album',
-      (t) => _library(t, 'album', NoorTab.albums,
-          then: () => t.tap(find.text('Best of Arijit Singh'))));
-  testWidgets(
-      'library: playlist',
-      (t) => _library(t, 'playlist', NoorTab.playlists,
-          then: () => t.tap(find.text('Road Trip'))));
   testWidgets('singers: kept', (t) => _singers(t, 'singers'));
   testWidgets(
       'singers: small',
@@ -317,33 +343,6 @@ void main() {
               }
             });
           }));
-  testWidgets(
-      'sheets: a song swiped',
-      (t) => _frame(t, 'queue-swiped', 2, then: () async {
-            await t.timedDrag(find.text(_songs[2].title), const Offset(-170, 0),
-                const Duration(milliseconds: 400));
-          }));
-  testWidgets(
-      'sheets: details',
-      (t) => _frame(t, 'details', 1, then: () async {
-            showSongDetails(t.element(find.byType(NoorDock)), _songs[0]);
-          }));
-  testWidgets(
-      'sheets: add to a playlist',
-      (t) => _frame(t, 'add-to-playlist', 2, then: () async {
-            await _somePlaylists(t);
-            await t.timedDrag(find.text(_songs[2].title), const Offset(-170, 0),
-                const Duration(milliseconds: 400));
-            await t.pump(const Duration(milliseconds: 500));
-            await t.tap(find.text('Playlist'));
-          }));
-  testWidgets(
-      'sheets: new playlist',
-      (t) => _frame(t, 'new-playlist', 0,
-          then: () async => showNewPlaylist(t.element(find.byType(NoorDock)),
-              song: _songs[2])));
-  testWidgets('the frame: choosing a play mode',
-      (t) => _frame(t, 'frame-mode', 1, choosing: NoorPlayMode.shuffle));
   testWidgets('Home', (t) => _home(t, 'home', _taste));
   testWidgets('Home: playing',
       (t) => _home(t, 'home-playing', _arrivals, song: _songs[0]));
@@ -452,14 +451,19 @@ const _nothingYet = HomeView(
 Future<void> _home(WidgetTester t, String name, HomeView view,
     {Song? song, Size size = const Size(393, 852), double text = 1}) async {
   SharedPreferences.setMockInitialValues({'noor_hint_swipe_up': true});
-  await shot(t, name, const NoorStage(), size: size, text: text, overrides: [
-    homeViewProvider.overrideWithValue(view),
-    playerProvider.overrideWith((ref) => _Player(song == null
-        ? const NebulaPlayerState()
-        : NebulaPlayerState(song: song, status: NebulaPlayerStatus.playing))),
-    songPlaceProvider.overrideWithValue(const PlaybackProgress(
-        Duration(minutes: 2, seconds: 46), Duration(minutes: 4, seconds: 28))),
-  ]);
+  await shot(t, name, NoorStage(pageFor: (_) => const NoorHome()),
+      size: size,
+      text: text,
+      overrides: [
+        homeViewProvider.overrideWithValue(view),
+        playerProvider.overrideWith((ref) => _Player(song == null
+            ? const NebulaPlayerState()
+            : NebulaPlayerState(
+                song: song, status: NebulaPlayerStatus.playing))),
+        songPlaceProvider.overrideWithValue(const PlaybackProgress(
+            Duration(minutes: 2, seconds: 46),
+            Duration(minutes: 4, seconds: 28))),
+      ]);
 }
 
 /// A room that stands still. The first of [names] leads.
@@ -490,7 +494,15 @@ RoomSnapshot _room(List<String> names) => RoomSnapshot(
     queue: _songs.sublist(1),
     notes: const {});
 
-Future<void> _somePlaylists(WidgetTester t) async {
+/// Photos of singers come from Google, in the size asked for.
+const _google = 'https://yt3.googleusercontent.com/';
+ImageProvider _art(String url) => standInArt(url.startsWith(_google)
+    ? 'im/${url.substring(_google.length).split('=').first}'
+    : url);
+
+Finder labelled(String text) => find.bySemanticsLabel(text);
+
+Future<void> _somePlaylists(WidgetTester t, {int more = 0}) async {
   final lists = ProviderScope.containerOf(t.element(find.byType(NoorDock)))
       .read(playlistProvider.notifier);
   await lists.loaded;
@@ -498,7 +510,9 @@ Future<void> _somePlaylists(WidgetTester t) async {
     ('Bollywood', _k),
     ('English', _e),
     ('Road Trip', _r),
-    ('Late Night', ('tumhiho', 'Tum Hi Ho', 'Arijit Singh'))
+    ('Late Night', ('tumhiho', 'Tum Hi Ho', 'Arijit Singh')),
+    ...[('Punjabi', _so), ('Morning', _p), ('A long name for a playlist', _l)]
+        .take(more)
   ]) {
     final p = await lists.create(name);
     await lists.addSong(p.id, _song(song.$1, song.$2, song.$3));
@@ -547,34 +561,39 @@ String _saved(List<(String, String, String)> l) =>
 const _nine = [_t, _k, _c, _r, _p, _e, _l, _so, _b];
 
 /// The Library with something in it.
-Future<void> _library(WidgetTester t, String name, NoorTab tab,
+Future<void> _library(WidgetTester t, String name, String? open,
         {Future<void> Function()? then,
+        bool empty = false,
+        bool silent = false,
         Size size = const Size(393, 852),
         double text = 1}) =>
     _frame(t, name, 0,
         page: NoorPage.library,
+        silent: silent,
         then: then,
         size: size,
         text: text,
-        prefs: {
-          'nebula_history': _saved(_nine),
-          'nebula_playlists': jsonEncode([
-            for (final (i, (name, first)) in [
-              ('Bollywood', _k),
-              ('English', _e),
-              ('Road Trip', _r),
-              ('Late Night', _so),
-            ].indexed)
-              {
-                'id': '$i',
-                'name': name,
-                'songs': jsonDecode(_saved([first, ..._nine.skip(i + 3)]))
-              }
-          ])
-        },
+        prefs: empty
+            ? const {}
+            : {
+                'nebula_history': _saved(_nine),
+                'nebula_playlists': jsonEncode([
+                  for (final (i, (name, first)) in [
+                    ('Bollywood', _k),
+                    ('English', _e),
+                    ('Road Trip', _r),
+                    ('Late Night', _so),
+                  ].indexed)
+                    {
+                      'id': '$i',
+                      'name': name,
+                      'songs': jsonDecode(_saved([first, ..._nine.skip(i + 3)]))
+                    }
+                ])
+              },
         more: [
-          libraryTabProvider.overrideWith((ref) => tab),
-          savedAlbumsProvider.overrideWith((ref) => _Albums()),
+          libraryOpenProvider.overrideWith((ref) => open),
+          if (!empty) savedAlbumsProvider.overrideWith((ref) => _Albums()),
           albumPageProvider.overrideWith((ref, a) async => AlbumPage(
               album: a,
               tracks: [for (final (id, n, by) in _nine) _song(id, n, by)])),
@@ -594,7 +613,7 @@ final _eleven = [
     ('Guru Randhawa', 'a-guru-randhawa'),
     ('Vishal Mishra', 'a-vishal-mishra'),
   ].indexed)
-    ArtistRef(id: 'UC$i', name: name, photoUrl: 'im/$photo.jpg')
+    ArtistRef(id: 'UC$i', name: name, photoUrl: '$_google$photo.jpg=w226')
 ];
 
 Future<void> _singers(WidgetTester t, String name,
@@ -763,7 +782,7 @@ Future<void> _welcome(WidgetTester t, String name, int step,
         ? url
         : 'im/a-${singer.name.toLowerCase().replaceAll(' ', '-')}.jpg');
   };
-  addTearDown(() => NoorArtwork.debugImageFor = standInArt);
+  addTearDown(() => NoorArtwork.debugImageFor = _art);
   await shot(t, name, const NoorWelcomeGate(child: SizedBox()),
       size: size,
       text: text,
@@ -827,7 +846,8 @@ class _Today extends DailyNotifier {
 Future<void> _frame(WidgetTester t, String name, int place,
     {NebulaPlayerStatus status = NebulaPlayerStatus.playing,
     Song? song,
-    NoorPlayMode? choosing,
+    bool silent = false,
+    int rest = 20,
     RoomSnapshot? room,
     String me = '',
     Future<void> Function()? then,
@@ -853,14 +873,20 @@ Future<void> _frame(WidgetTester t, String name, int place,
                   ])),
       size: size,
       text: text,
+      rest: rest,
       overrides: [
-        playerProvider.overrideWith((ref) => _Player(
-            NebulaPlayerState(song: song ?? _songs[0], status: status))),
+        playerProvider.overrideWith((ref) => _Player(silent
+            ? const NebulaPlayerState()
+            : NebulaPlayerState(song: song ?? _songs[0], status: status))),
+        singerByNameProvider.overrideWith((ref, name) async =>
+            _eleven.where((a) => a.name == name).firstOrNull),
         songDetailsSourceProvider.overrideWithValue(_Details()),
         albumNamedProvider.overrideWith((ref, key) async => null),
         singersNamedProvider.overrideWith((ref, names) async => const [
               ArtistRef(
-                  id: 'a', name: 'Arijit Singh', photoUrl: 'im/a-arijit.jpg')
+                  id: 'a',
+                  name: 'Arijit Singh',
+                  photoUrl: '${_google}a-arijit-singh.jpg=w226')
             ]),
         if (room != null)
           roomProvider.overrideWith((ref) => _Room(ref, room, me)),
@@ -881,20 +907,6 @@ Future<void> _frame(WidgetTester t, String name, int place,
       await t.pump(const Duration(milliseconds: 600));
     }
     await then?.call();
-    if (choosing == null) return;
-    final button = t.getTopLeft(dock) + Offset(size.width / 2, 85);
-    Future<void> tap() async {
-      await t.tapAt(button);
-      await t.pump(const Duration(milliseconds: 60));
-    }
-
-    await tap();
-    await tap();
-    await t.pump(const Duration(milliseconds: 400));
-    for (var i = 0; i < choosing.index; i++) {
-      await tap();
-      await t.pump(const Duration(milliseconds: 400));
-    }
   });
 }
 

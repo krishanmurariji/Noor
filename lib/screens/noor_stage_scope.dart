@@ -2,8 +2,13 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/noor_look.dart';
 
+/// The page the app opens with. Every other page lies over it, so Back always
+/// ends here.
+const kNoorFirstPage = NoorPage.singers;
+
 /// The pages inside the frame. [dock]: the bar and the song card show on it.
 enum NoorPage {
+  /// Set aside until the owner takes it up again: no button leads there.
   home(dock: true),
   library(dock: true),
 
@@ -20,7 +25,7 @@ enum NoorPage {
   /// Listen together.
   room(dock: false),
 
-  /// Singers to begin with, from an empty Home.
+  /// Singers to begin with, from an empty Singers.
   pick(dock: false);
 
   const NoorPage({required this.dock});
@@ -36,7 +41,7 @@ abstract interface class NoorStageControl {
   /// The pages of the app.
   NavigatorState? get pages;
 
-  /// Opens a main page (Home: goes back to it). The player closes.
+  /// Opens a main page (the first one: goes back to it). The player closes.
   void open(NoorPage page);
 
   /// 0: the page, 1: the player, 2: the queue. The player needs a song.
@@ -44,6 +49,10 @@ abstract interface class NoorStageControl {
 
   /// Which of the three it is now.
   int get place;
+
+  /// The details of the song that plays, inside the player.
+  bool get details;
+  void showDetails(bool on);
 
   /// A finger pulls the sheets. [least] and [most] say how far this part of
   /// the screen can bring them.

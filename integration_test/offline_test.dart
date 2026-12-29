@@ -5,8 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:noor/main.dart' as app;
-import 'package:noor/screens/noor_home.dart';
-import 'package:noor/screens/noor_library.dart';
+import 'package:noor/screens/noor_singers.dart';
 
 import 'helpers.dart';
 
@@ -18,10 +17,10 @@ void main() {
     app.main();
     await skipWelcome(t);
     expect(
-        await waitFor(t, find.byType(NoorHome),
+        await waitFor(t, find.byType(NoorSingers),
             timeout: const Duration(seconds: 90)),
         isTrue,
-        reason: 'Home did not appear');
+        reason: 'Singers did not appear');
 
     expect(
         await waitFor(t, find.text('Offline · saved songs only'),
@@ -34,26 +33,26 @@ void main() {
     // Local songs with the permission granted: no permission button.
     await t.tap(find.text('Library').first);
     await idle(t, const Duration(seconds: 1));
-    await swipeToLocalSongs(t);
+    await openLocalMusic(t);
     // The workflow grants the permission right after install; the app
     // checks again when the list opens. Give it a few seconds.
-    final asks = find.text('Play the music on this phone');
+    final asks = find.text('Allow access');
     final end = DateTime.now().add(const Duration(seconds: 15));
     while (DateTime.now().isBefore(end) && asks.evaluate().isNotEmpty) {
       await idle(t, const Duration(seconds: 1));
       if (asks.evaluate().isEmpty) break;
-      // Opening the list again makes the app check the permission again.
-      await t.drag(find.byType(NoorLibrary), const Offset(200, 0));
+      // Opening the Library again makes the app check the permission again.
+      await t.tap(find.text('Singers').last);
       await idle(t, const Duration(milliseconds: 600));
-      await t.drag(find.byType(NoorLibrary), const Offset(-200, 0));
-      await idle(t, const Duration(milliseconds: 600));
+      await t.tap(find.text('Library').first);
+      await openLocalMusic(t);
     }
     await shot(b, t, '06_local_songs');
     expect(asks, findsNothing,
         reason: 'Permission was granted but Local songs still asks for it');
     // An empty screen, or another list, must not pass for this one.
     expect(
-        find.textContaining('on this phone').evaluate().isNotEmpty ||
+        find.text('Local music').evaluate().isNotEmpty ||
             find.text('Nothing here yet').evaluate().isNotEmpty,
         isTrue,
         reason: 'The Library did not show Local songs');

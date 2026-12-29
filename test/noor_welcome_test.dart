@@ -55,7 +55,7 @@ Future<void> tap(WidgetTester t, Finder f) async {
 Future<SharedPreferences> get prefs => SharedPreferences.getInstance();
 
 final hello = find.text('Get started');
-final home = find.text('page home');
+final home = find.text('page singers');
 
 void main() {
   setUpAll(realLetters);
@@ -203,7 +203,7 @@ void main() {
     expect(box(t).read(languagesProvider), isEmpty);
   });
 
-  testWidgets('"Pick singers" on Home: later, and others stay', (t) async {
+  testWidgets('"Pick singers" on Singers: later, and others stay', (t) async {
     const other = ArtistRef(id: 'UCaaaaaaaaaaaaaaaa', name: 'Someone');
     await start(t, realPages: true, prefs: {
       'noor_saved_singers': jsonEncode([
