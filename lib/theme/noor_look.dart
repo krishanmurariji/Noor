@@ -51,11 +51,19 @@ abstract final class NoorLook {
 
   // ── Text ──────────────────────────────────────────────────────────────────
 
+  // Every style names its letter spacing: left out, Flutter's own (a quarter of
+  // a pixel between the letters) would come in.
+
   static const family = 'Inter';
 
   /// The word "Noor", and nothing else.
-  static const logo =
-      TextStyle(fontFamily: 'Fascinate', fontSize: 30, height: 1, color: ink);
+  static const logo = TextStyle(
+      fontFamily: 'Fascinate',
+      fontSize: 30,
+      height: 1,
+      letterSpacing: 0,
+      fontWeight: FontWeight.w400,
+      color: ink);
 
   /// What the page says: "Songs that match **your taste**".
   static const message = TextStyle(
@@ -98,6 +106,7 @@ abstract final class NoorLook {
       fontFamily: family,
       fontSize: 15,
       height: 1.3,
+      letterSpacing: 0,
       fontWeight: FontWeight.w500,
       color: ink);
 
@@ -105,6 +114,7 @@ abstract final class NoorLook {
       fontFamily: family,
       fontSize: 15,
       height: 1.3,
+      letterSpacing: 0,
       fontWeight: FontWeight.w400,
       color: ink);
 
@@ -113,6 +123,7 @@ abstract final class NoorLook {
       fontFamily: family,
       fontSize: 12.5,
       height: 1.3,
+      letterSpacing: 0,
       fontWeight: FontWeight.w400,
       color: soft);
 
@@ -120,7 +131,26 @@ abstract final class NoorLook {
       fontFamily: family,
       fontSize: 14.5,
       height: 1.3,
+      letterSpacing: 0,
       fontWeight: FontWeight.w500,
+      color: ink);
+
+  /// The words in a chip: "All", "Songs", "Most played".
+  static const chip = TextStyle(
+      fontFamily: family,
+      fontSize: 14,
+      height: 1.3,
+      letterSpacing: 0,
+      fontWeight: FontWeight.w400,
+      color: ink);
+
+  /// What an empty list says: "No albums yet".
+  static const emptyTitle = TextStyle(
+      fontFamily: family,
+      fontSize: 20,
+      height: 1.3,
+      letterSpacing: 0,
+      fontWeight: FontWeight.w400,
       color: ink);
 
   /// The words that carry the meaning are bold, the rest is light.
@@ -141,6 +171,9 @@ abstract final class NoorLook {
 
   /// A row that is swiped, the bar that leaves, the black button's size.
   static const quick = Duration(milliseconds: 250);
+
+  /// The knob of a switch.
+  static const switchTime = Duration(milliseconds: 200);
 
   /// The cover between wavy (playing) and round (paused).
   static const morph = Duration(milliseconds: 500);

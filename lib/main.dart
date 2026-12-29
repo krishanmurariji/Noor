@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app.dart';
 import 'app_version.dart';
 import 'providers/library_provider.dart';
+import 'theme/noor_licenses.dart';
 import 'theme/noor_palette.dart';
 import 'services/app_log.dart';
 import 'services/exit_reasons.dart';
@@ -34,6 +35,7 @@ bool get isSupportedPlatform {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  addNoorLicenses();
 
   // Nothing may fail silently: every uncaught error lands in the Playback Log
   // (Settings → Playback Log) instead of vanishing or killing the app.

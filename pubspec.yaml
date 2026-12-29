@@ -63,6 +63,21 @@ flutter:
           weight: 600
         - asset: assets/fonts/DancingScript-Bold.ttf
           weight: 700
+    # The look of version 3 (lib/theme/noor_look.dart).
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Light.ttf
+          weight: 300
+        - asset: assets/fonts/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+    - family: Fascinate
+      fonts:
+        - asset: assets/fonts/Fascinate-Regular.ttf
   assets:
     - assets/images/
+    - assets/licenses/
     - assets/images/app_logo_final.png

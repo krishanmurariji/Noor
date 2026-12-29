@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 
 /// Noor's icons: thin lines on a 24 by 24 grid, drawn by Noor itself, so
 /// their weight fits the type. The shapes are Lucide's
-/// (https://lucide.dev, ISC licence; see design/noor-v3/LICENSES.md); play
+/// (https://lucide.dev, ISC licence; see assets/licenses/lucide.txt); play
 /// and pause are Noor's own.
 enum NoorGlyph {
   album('M22 12 C22 13.76 21.54 15.48 20.66 17 C19.78 18.52 18.52 19.78 '
