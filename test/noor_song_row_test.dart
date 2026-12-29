@@ -1,0 +1,568 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:noor/models/song.dart';
+import 'package:noor/providers/gesture_settings_provider.dart';
+import 'package:noor/providers/library_provider.dart';
+import 'package:noor/providers/now_playing_provider.dart';
+import 'package:noor/providers/player_provider.dart';
+import 'package:noor/providers/queue_rules.dart';
+import 'package:noor/providers/song_actions_provider.dart';
+import 'package:noor/screens/noor_queue_sheet.dart';
+import 'package:noor/screens/noor_stage_scope.dart';
+import 'package:noor/services/rooms/room.dart';
+import 'package:noor/services/song_details.dart';
+import 'package:noor/theme/noor_look.dart';
+import 'package:noor/widgets/noor3/noor_field.dart';
+import 'package:noor/widgets/noor3/playlist_sheets.dart';
+import 'package:noor/widgets/noor3/song_details_sheet.dart';
+import 'package:noor/widgets/noor3/song_row.dart';
+
+import 'support/noor_frame.dart';
+
+/// The row of a song, the queue, and the sheets that open from them.
+
+final songs = [
+  for (final n in ['Kesariya', 'Raataan', 'Chaleya', 'Satranga', 'Lahore'])
+    song(n, 'Singer of $n')
+];
+
+/// The liked songs as a page.
+class LikedPage extends StatelessWidget {
+  const LikedPage(this.list, {super.key});
+  final NoorSongList list;
+  @override
+  Widget build(BuildContext context) => CustomScrollView(slivers: [
+        const SliverToBoxAdapter(child: SizedBox(height: 60)),
+        NoorSongSliver(songs: songs, list: list),
+      ]);
+}
+
+Future<void> start(WidgetTester t,
+    {NebulaPlayerState? playing,
+    NoorSongList list = NoorSongList.liked,
+    RoomState roomState = const RoomState(),
+    Map<String, Object> prefs = const {},
+    Size size = const Size(393, 852),
+    double text = 1,
+    int place = 0,
+    SongDetailsSource? details}) async {
+  await startApp(t,
+      playing: playing ?? const NebulaPlayerState(),
+      roomState: roomState,
+      size: size,
+      text: text,
+      prefs: {'nebula_liked': saved(songs), ...prefs},
+      pages: (p) => p == NoorPage.home ? LikedPage(list) : null,
+      overrides: [
+        if (details != null)
+          songDetailsSourceProvider.overrideWithValue(details),
+      ]);
+  await box(t).read(libraryReadyProvider.future);
+  await rest(t, 3);
+  if (place > 0) await openPlace(t, place);
+}
+
+Finder row(String title) =>
+    find.byWidgetPredicate((w) => w is NoorSongRow && w.song.title == title);
+Future<void> swipe(WidgetTester t, String title, [double dx = -160]) async {
+  await t.timedDrag(
+      row(title), Offset(dx, 0), const Duration(milliseconds: 400));
+  await rest(t, 8);
+}
+
+/// How far the row is slid aside.
+double slid(WidgetTester t, String title) =>
+    -t
+        .getTopLeft(find.descendant(of: row(title), matching: find.text(title)))
+        .dx +
+    80;
+List<String> titles(Iterable<Song> l) => [for (final s in l) s.title];
+List<String> liked(WidgetTester t) => titles(box(t).read(likedSongsProvider));
+List<String> upcoming(WidgetTester t) => titles(box(t).read(upcomingProvider));
+Future<void> tapAction(WidgetTester t, String title, String word) async {
+  await swipe(t, title);
+  await t.tap(find.descendant(of: row(title), matching: find.text(word)));
+  await rest(t);
+}
+
+/// Holds a row, then drags it.
+Future<void> carry(WidgetTester t, String title, double dy) async {
+  final g = await t.startGesture(t.getCenter(row(title)));
+  await t.pump(const Duration(milliseconds: 300));
+  for (var i = 0; i < 10; i++) {
+    await g.moveBy(Offset(0, dy / 10));
+    await t.pump(const Duration(milliseconds: 40));
+  }
+  await g.up();
+  await rest(t);
+}
+
+class _Details implements SongDetailsSource {
+  _Details(this.d);
+  final SongDetails? d;
+  @override
+  Future<SongDetails?> fetch(String videoId) async => d;
+}
+
+void main() {
+  setUpAll(realLetters);
+
+  group('swipe', () {
+    testWidgets('left opens the actions, right closes them', (t) async {
+      await start(t);
+      await swipe(t, 'Raataan');
+      expect(slid(t, 'Raataan'), closeTo(198, 1));
+      for (final word in ['Queue', 'Playlist', 'Delete']) {
+        expect(find.text(word).hitTestable(), findsOneWidget);
+      }
+      await swipe(t, 'Raataan', 120);
+      expect(slid(t, 'Raataan'), closeTo(0, 1));
+      expect(find.text('Delete'), findsNothing);
+    });
+
+    testWidgets('a short one goes back', (t) async {
+      await start(t);
+      await swipe(t, 'Raataan', -60);
+      expect(slid(t, 'Raataan'), closeTo(0, 1));
+    });
+
+    testWidgets('one row at a time; a tap on it or beside it closes it',
+        (t) async {
+      await start(t);
+      await swipe(t, 'Raataan');
+      await swipe(t, 'Chaleya');
+      expect(slid(t, 'Raataan'), closeTo(0, 1));
+      expect(slid(t, 'Chaleya'), closeTo(198, 1));
+      await t.tapAt(t.getCenter(row('Chaleya')) - const Offset(150, 0));
+      await rest(t);
+      expect(slid(t, 'Chaleya'), closeTo(0, 1));
+      expect(player.did, isEmpty, reason: 'it only closed');
+      await swipe(t, 'Chaleya');
+      await t.tapAt(const Offset(200, 640));
+      await rest(t);
+      expect(slid(t, 'Chaleya'), closeTo(0, 1));
+    });
+
+    testWidgets('Back closes it first', (t) async {
+      await start(t);
+      await swipe(t, 'Raataan');
+      await t.binding.handlePopRoute();
+      await rest(t);
+      expect(slid(t, 'Raataan'), closeTo(0, 1));
+    });
+
+    testWidgets('switched off, ⋯ still does it', (t) async {
+      await start(t, prefs: {'noor_gestures_off': '["songCardSwipe"]'});
+      await swipe(t, 'Raataan');
+      expect(slid(t, 'Raataan'), closeTo(0, 1));
+      await t.tapAt(t.getCenter(row('Raataan')) + const Offset(164, 0));
+      await rest(t);
+      expect(slid(t, 'Raataan'), closeTo(198, 1));
+    });
+
+    testWidgets('Settings names exactly the actions a song shows', (t) async {
+      await start(t);
+      await swipe(t, 'Raataan');
+      final said = NoorGesture.songCardSwipe.subtitle;
+      for (final word in ['Queue', 'Playlist', 'Delete']) {
+        expect(find.text(word), findsOneWidget);
+        expect(said.toLowerCase(), contains(word.toLowerCase()));
+      }
+    });
+  });
+
+  testWidgets(
+      'a tap plays the song in its list, on the one that plays it '
+      'opens the player', (t) async {
+    await start(t);
+    await t.tap(row('Chaleya'));
+    await rest(t);
+    expect(player.did, ['play Chaleya']);
+    expect(titles(player.queue!), titles(songs));
+    await t.tap(row('Chaleya'));
+    await rest(t);
+    expect(player.did, hasLength(1));
+    expect(stage(t).place, 1);
+  });
+
+  group('Queue', () {
+    testWidgets('puts songs behind the one that plays, in the order added',
+        (t) async {
+      await start(t, playing: on(songs[0]));
+      await tapAction(t, 'Satranga', 'Queue');
+      expect(find.text('Satranga plays next'), findsOneWidget);
+      await tapAction(t, 'Lahore', 'Queue');
+      expect(find.text('Lahore added to the queue'), findsOneWidget);
+      expect(upcoming(t), ['Satranga', 'Lahore', 'Raataan', 'Chaleya']);
+      expect(titles(player.order!).first, 'Kesariya');
+      // Again takes it out.
+      await tapAction(t, 'Satranga', 'Queued');
+      expect(find.text('Satranga taken out of the queue'), findsOneWidget);
+      expect(upcoming(t), isNot(contains('Satranga')));
+      expect(liked(t), titles(songs), reason: 'the list itself stays');
+    });
+
+    testWidgets('nothing plays: it just plays', (t) async {
+      await start(t);
+      await tapAction(t, 'Satranga', 'Queue');
+      expect(player.did, ['play Satranga']);
+    });
+
+    testWidgets('the song that plays is not put in again', (t) async {
+      await start(t, playing: on(songs[0]));
+      await tapAction(t, 'Kesariya', 'Queue');
+      expect(find.text('Kesariya is playing now'), findsOneWidget);
+    });
+
+    testWidgets("in someone's room it asks for the song", (t) async {
+      await start(t,
+          playing: on(songs[0]),
+          roomState: RoomState(
+              role: RoomRole.listener, code: 'K', room: room(['Aisha', 'Me'])));
+      await tapAction(t, 'Satranga', 'Queue');
+      expect(player.did, ['play Satranga'],
+          reason: 'the player turns that into a wish');
+      expect(box(t).read(userQueueProvider), isNull);
+    });
+  });
+
+  group('Delete', () {
+    testWidgets('takes the song away everywhere, Undo brings it back',
+        (t) async {
+      await start(t, prefs: {
+        'nebula_history': saved([songs[2], songs[1]])
+      });
+      final c = box(t);
+      final list = await c.read(playlistProvider.notifier).create('Road');
+      await c.read(playlistProvider.notifier).addSong(list.id, songs[1]);
+      await tapAction(t, 'Raataan', 'Delete');
+      expect(find.text('Raataan deleted'), findsOneWidget);
+      expect(liked(t), isNot(contains('Raataan')));
+      expect(titles(c.read(historyProvider)), ['Chaleya']);
+      expect(c.read(playlistProvider).single.songs, isEmpty);
+      await t.tap(find.text('Undo'));
+      await rest(t);
+      expect(liked(t), titles(songs));
+      expect(titles(c.read(historyProvider)), ['Chaleya', 'Raataan']);
+      expect(titles(c.read(playlistProvider).single.songs), ['Raataan']);
+    });
+
+    testWidgets('stops the song when it plays', (t) async {
+      await start(t, playing: on(songs[1]));
+      await tapAction(t, 'Raataan', 'Delete');
+      expect(player.did, ['stop']);
+    });
+
+    testWidgets('is not there in an album or in search: like is', (t) async {
+      await start(t, list: NoorSongList.other, prefs: {'nebula_liked': '[]'});
+      await tapAction(t, 'Raataan', 'Like');
+      expect(find.text('Raataan liked'), findsOneWidget);
+      expect(liked(t), ['Raataan']);
+      await swipe(t, 'Raataan');
+      expect(find.text('Unlike'), findsOneWidget);
+      expect(find.text('Delete'), findsNothing);
+    });
+
+    testWidgets('holding a song in such a list opens its actions', (t) async {
+      await start(t, list: NoorSongList.other);
+      await t.longPress(row('Raataan'));
+      await rest(t);
+      expect(slid(t, 'Raataan'), closeTo(198, 1));
+    });
+  });
+
+  group('add to a playlist', () {
+    Future<Playlist> made(WidgetTester t, String name, [Song? s]) async {
+      final n = box(t).read(playlistProvider.notifier);
+      final p = await n.create(name);
+      if (s != null) await n.addSong(p.id, s);
+      await rest(t, 2);
+      return p;
+    }
+
+    Map<String, List<String>> lists(WidgetTester t) => {
+          for (final p in box(t).read(playlistProvider)) p.name: titles(p.songs)
+        };
+
+    testWidgets('adds, moves and takes out, with Undo', (t) async {
+      await start(t);
+      await made(t, 'Road');
+      await made(t, 'Bollywood', songs[1]);
+      await tapAction(t, 'Kesariya', 'Playlist');
+      expect(find.text('Add Kesariya', findRichText: true), findsOneWidget);
+      expect(find.text('0 songs'), findsOneWidget);
+      expect(find.text('1 song'), findsOneWidget);
+      await t.tap(find.text('Road'));
+      await rest(t);
+      expect(find.text('Added to Road'), findsOneWidget);
+      expect(find.byType(NoorField), findsNothing);
+      // It lives in one playlist: another one moves it.
+      await tapAction(t, 'Raataan', 'Playlist');
+      expect(find.text('Tap to take out'), findsOneWidget);
+      await t.tap(find.text('Road'));
+      await rest(t);
+      expect(find.text('Moved to Road'), findsOneWidget);
+      expect(lists(t), {
+        'Road': ['Kesariya', 'Raataan'],
+        'Bollywood': <String>[]
+      });
+      await t.tap(find.text('Undo'));
+      await rest(t);
+      expect(lists(t), {
+        'Road': ['Kesariya'],
+        'Bollywood': ['Raataan']
+      });
+      await tapAction(t, 'Raataan', 'Playlist');
+      await t.tap(find.text('Bollywood'));
+      await rest(t);
+      expect(find.text('Taken out of Bollywood'), findsOneWidget);
+      await t.tap(find.text('Undo'));
+      await rest(t);
+      expect(lists(t)['Bollywood'], ['Raataan']);
+    });
+
+    testWidgets('a new one: the name is checked under the field', (t) async {
+      await start(t);
+      await made(t, 'Road');
+      await tapAction(t, 'Kesariya', 'Playlist');
+      await t.tap(find.text('New playlist'));
+      await rest(t);
+      expect(
+          find.text('Name your playlist', findRichText: true), findsOneWidget);
+      await t.tap(find.text('Create and add Kesariya'));
+      await rest(t);
+      expect(find.text('Enter a name'), findsOneWidget);
+      await t.enterText(find.byType(TextField), ' road ');
+      await t.pump();
+      expect(find.text('Enter a name'), findsNothing);
+      await t.tap(find.text('Create and add Kesariya'));
+      await rest(t);
+      expect(find.text('You already have one with this name'), findsOneWidget);
+      await t.enterText(find.byType(TextField), 'Monday');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await rest(t);
+      expect(find.text('Monday created'), findsOneWidget);
+      expect(lists(t)['Monday'], ['Kesariya']);
+      expect(find.byType(TextField), findsNothing);
+    });
+
+    testWidgets('ten is the most', (t) async {
+      await start(t, size: const Size(280, 653), text: 1.35);
+      for (var i = 0; i < kMaxPlaylists; i++) {
+        await made(t, 'List $i');
+      }
+      await tapAction(t, 'Kesariya', 'Playlist');
+      expect(find.text('New playlist'), findsNothing);
+      expect(find.text('10 is the most'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+  });
+
+  group('the queue', () {
+    Finder inQueue(String title) =>
+        find.descendant(of: find.byType(NoorQueueSheet), matching: row(title));
+
+    testWidgets(
+        'holding a song and dragging it rearranges the list it comes '
+        'from', (t) async {
+      await start(t, playing: on(songs[1]), place: 2);
+      expect(upcoming(t), ['Chaleya', 'Satranga', 'Lahore', 'Kesariya']);
+      final g = await t.startGesture(t.getCenter(inQueue('Chaleya')));
+      await t.pump(const Duration(milliseconds: 320));
+      for (var i = 0; i < 10; i++) {
+        await g.moveBy(const Offset(0, 7.5));
+        await t.pump(const Duration(milliseconds: 40));
+      }
+      await g.up();
+      await rest(t);
+      expect(
+          liked(t), ['Kesariya', 'Raataan', 'Satranga', 'Chaleya', 'Lahore']);
+      expect(titles(player.order!), liked(t));
+    });
+
+    testWidgets('a quick drag scrolls instead', (t) async {
+      await start(t, playing: on(songs[1]), place: 2);
+      await t.timedDrag(inQueue('Chaleya'), const Offset(0, 80),
+          const Duration(milliseconds: 150));
+      await rest(t);
+      expect(liked(t), titles(songs));
+    });
+
+    testWidgets('Play next, Play last and Delete leave the list alone',
+        (t) async {
+      await start(t, playing: on(songs[0]), place: 2);
+      Future<void> act(String title, String word) async {
+        await t.timedDrag(inQueue(title), const Offset(-160, 0),
+            const Duration(milliseconds: 400));
+        await rest(t, 8);
+        await t.tap(
+            find.descendant(of: inQueue(title), matching: find.text(word)));
+        await rest(t);
+      }
+
+      await act('Satranga', 'Play next');
+      expect(find.text('Satranga plays next'), findsOneWidget);
+      expect(upcoming(t), ['Satranga', 'Raataan', 'Chaleya', 'Lahore']);
+      await act('Satranga', 'Play last');
+      expect(find.text('Satranga plays last'), findsOneWidget);
+      expect(upcoming(t), ['Raataan', 'Chaleya', 'Lahore', 'Satranga']);
+      await act('Chaleya', 'Delete');
+      expect(find.text('Chaleya left the queue'), findsOneWidget);
+      expect(upcoming(t), ['Raataan', 'Lahore', 'Satranga']);
+      await t.tap(find.text('Undo'));
+      await rest(t);
+      expect(upcoming(t), contains('Chaleya'));
+      expect(liked(t), titles(songs));
+    });
+
+    testWidgets("in someone's room nothing moves, a tap asks", (t) async {
+      await start(t,
+          playing: on(songs[0]),
+          roomState: RoomState(
+              role: RoomRole.listener,
+              code: 'K',
+              room: room(['Aisha', 'Me'],
+                  playing: songs[0], queue: songs.sublist(1))),
+          place: 2);
+      await t.timedDrag(inQueue('Chaleya'), const Offset(-160, 0),
+          const Duration(milliseconds: 400));
+      await rest(t, 8);
+      await t.tap(find.descendant(
+          of: inQueue('Chaleya'), matching: find.text('Play next')));
+      await rest(t);
+      expect(find.text('Only Aisha can change the queue'), findsOneWidget);
+      expect(upcoming(t).first, 'Raataan');
+      await t.tap(inQueue('Satranga'));
+      await rest(t);
+      expect(player.did, ['play Satranga']);
+    });
+
+    testWidgets('one song alone: it says how to fill it', (t) async {
+      await start(t,
+          playing: on(song('Alone')),
+          prefs: {
+            'nebula_liked': saved([song('Alone')])
+          },
+          place: 2);
+      expect(find.text('Swipe any song left to add it here.'), findsOneWidget);
+      expect(find.text('0 songs'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a song moved past the end of the list lands at its front',
+      (t) async {
+    await start(t, playing: on(songs[2]));
+    expect(upcoming(t), ['Satranga', 'Lahore', 'Kesariya', 'Raataan']);
+    await box(t).read(songActionsProvider).move(0, 3);
+    await rest(t);
+    expect(upcoming(t), ['Lahore', 'Kesariya', 'Raataan', 'Satranga']);
+    expect(liked(t).toSet(), titles(songs).toSet());
+  });
+
+  // What TalkBack stops at: the whole row.
+  SemanticsNode node(String title) {
+    var n = find.semantics.byLabel(RegExp('^$title')).evaluate().first;
+    while (n.isMergedIntoParent) {
+      n = n.parent!;
+    }
+    return n;
+  }
+
+  group('TalkBack', () {
+    testWidgets('every action and moving is on the row', (t) async {
+      final view = t.ensureSemantics();
+      await start(t, playing: on(songs[0]));
+      await openPlace(t, 2);
+      final data = node('Chaleya').getSemanticsData();
+      final names = {
+        for (final id in data.customSemanticsActionIds!)
+          CustomSemanticsAction.getAction(id)!.label
+      };
+      expect(names, {
+        'Play next',
+        'Add to a playlist',
+        'Take out of the queue',
+        'Move up',
+        'Move down'
+      });
+      t.binding.performSemanticsAction(SemanticsActionEvent(
+          type: SemanticsAction.customAction,
+          viewId: t.view.viewId,
+          nodeId: node('Chaleya').id,
+          arguments: CustomSemanticsAction.getIdentifier(
+              const CustomSemanticsAction(label: 'Move up'))));
+      await rest(t);
+      expect(upcoming(t).first, 'Chaleya');
+      view.dispose();
+    });
+
+    testWidgets('a song in Liked songs', (t) async {
+      final view = t.ensureSemantics();
+      await start(t);
+      final data = node('Raataan').getSemanticsData();
+      expect({
+        for (final id in data.customSemanticsActionIds!)
+          CustomSemanticsAction.getAction(id)!.label
+      }, {
+        'Add to queue',
+        'Add to a playlist',
+        'Delete'
+      });
+      view.dispose();
+    });
+  });
+
+  group('song details', () {
+    testWidgets('numbers, facts and a button', (t) async {
+      await start(t,
+          playing: on(songs[0]),
+          place: 1,
+          details: _Details(SongDetails(
+              videoId: songs[0].videoId,
+              channel: 'Sony',
+              views: 500000000,
+              likes: 5000000,
+              published: DateTime(2022, 7, 17),
+              duration: const Duration(minutes: 4, seconds: 28),
+              description: 'Song: Kesariya\nLyrics: Amitabh Bhattacharya\n'
+                  'Label: Sony Music India')));
+      showSongDetails(t.element(find.byType(NoorSongRow).first), songs[0]);
+      await rest(t);
+      for (final text in [
+        '500M', 'views', '5M', 'likes', 'Jul 2022', 'released', //
+        '4:28', 'length', 'Sony Music India', 'Amitabh Bhattacharya'
+      ]) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
+      await t.tap(find.text('Add to a playlist'));
+      await rest(t);
+      expect(find.text('New playlist'), findsOneWidget);
+    });
+
+    testWidgets('nothing found is said, not shown as holes', (t) async {
+      await start(t, playing: on(songs[0]), details: _Details(null));
+      showSongDetails(t.element(find.byType(NoorSongRow).first), songs[0]);
+      await rest(t);
+      expect(find.text('The details could not be loaded right now.'),
+          findsOneWidget);
+      expect(find.text('views'), findsNothing);
+    });
+  });
+
+  for (final size in const [Size(280, 653), Size(800, 1280)]) {
+    testWidgets('fits ${size.width.round()} with large text', (t) async {
+      await start(t, size: size, text: 1.35, playing: on(songs[0]), place: 2);
+      expect(t.takeException(), isNull);
+      await openPlace(t, 0);
+      await swipe(t, 'Raataan');
+      expect(t.takeException(), isNull);
+      expect(find.text('Delete').hitTestable(), findsOneWidget);
+      expect(NoorSongRow.heightOf(t.element(row('Raataan'))),
+          greaterThanOrEqualTo(NoorLook.songRow));
+      showNewPlaylist(t.element(row('Raataan')), song: songs[0]);
+      await rest(t);
+      expect(t.takeException(), isNull);
+    });
+  }
+}

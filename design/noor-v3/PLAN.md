@@ -16,7 +16,7 @@ hidden. The old screens and their tests are deleted only in step 12.
 - [x] **2. Frame**
 - [x] **3. Home**
 - [x] **4. Player**
-- [ ] **5. Queue, details, playlists**
+- [x] **5. Queue, details, playlists**
 - [ ] **6. Library**
 - [ ] **7. Singers**
 - [ ] **8. Search**
@@ -321,3 +321,19 @@ its ring; `test/support/noor_frame.dart` starts the new app for tests.
 * The play mode is kept as `noor_play_mode`. A shuffle asked for by voice is
   not kept: it was for that list.
 * Hints wait while another message shows.
+
+**Step 5 (29 December 2026).** The new parts: `lib/services/mixed_queue.dart`
+(shuffle), `lib/providers/song_actions_provider.dart` (everything that can be
+done with a song, for every list), `lib/widgets/noor3/song_row.dart` (row and
+`NoorSongSliver`), `playlist_sheets.dart`, `song_details_sheet.dart`,
+`noor_field.dart`.
+* Shuffle: a song that was played goes somewhere among those that had their
+  turn, so the list never ends and what was announced keeps its order. This
+  stands in for "at the end it shuffles again".
+* The queue's head shows only the count: Noor does not know the length of a
+  song before it plays.
+* Play next, Play last and Delete in the queue turn it into a queue of its own
+  (`UserQueue`), so a playlist never changes by them.
+* With the swipe switched off in Settings, the queue shows ⋯ too.
+* Liking in the details is only there with TalkBack: two taps on the cover do
+  it otherwise.

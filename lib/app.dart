@@ -88,8 +88,9 @@ final _queueContextKeyProvider = Provider<String>((ref) {
       queued: ref.watch(userQueueProvider));
   if (source.kind == 'history') return '${song.videoId}|history';
   final list = ref.read(playQueueProvider)(song);
+  final queued = ref.read(userQueueProvider)?.added ?? const {};
   return '${song.videoId}|${source.kind}|${source.playlistId}|'
-      '${list.map((s) => s.videoId).join(',')}';
+      '${list.map((s) => s.videoId).join(',')}|${queued.join(',')}';
 });
 
 class NebulaApp extends ConsumerWidget {
@@ -141,7 +142,9 @@ class NebulaApp extends ConsumerWidget {
       if (song == null) return;
       final queue = ref.read(playQueueProvider)(song);
       if (queue.contains(song)) {
-        ref.read(playerProvider.notifier).setQueueOrder(queue);
+        ref.read(playerProvider.notifier)
+          ..setQueued(ref.read(userQueueProvider)?.added ?? const {})
+          ..setQueueOrder(queue);
       }
     });
     ref.listen<String?>(playerProvider.select((s) => s.notice), (_, n) {

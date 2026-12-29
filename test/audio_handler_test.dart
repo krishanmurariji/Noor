@@ -46,7 +46,8 @@ void main() {
       'noor/system_eq',
       'noor/network',
     ]) {
-      messenger.setMockMethodCallHandler(MethodChannel(name), (_) async => null);
+      messenger.setMockMethodCallHandler(
+          MethodChannel(name), (_) async => null);
     }
     messenger.setMockMethodCallHandler(
         const MethodChannel('plugins.flutter.io/path_provider'),
@@ -81,7 +82,8 @@ void main() {
     expect(h.playbackState.value.processingState, AudioProcessingState.ready);
   });
 
-  test('songs change by themselves, and never report "not playing" '
+  test(
+      'songs change by themselves, and never report "not playing" '
       'in between (Android would drop the music protection)', () async {
     await h.playSong(phone(1), queue: [phone(1), phone(2), phone(3)], index: 0);
     await settle();
@@ -94,7 +96,8 @@ void main() {
     final drops = states.where((s) =>
         !s.playing && s.processingState != AudioProcessingState.completed);
     expect(drops, isEmpty,
-        reason: 'states: ${states.map((s) => '${s.processingState.name}/${s.playing}')}');
+        reason:
+            'states: ${states.map((s) => '${s.processingState.name}/${s.playing}')}');
   });
 
   test('the last song of the queue ends: the queue goes round', () async {
@@ -173,8 +176,8 @@ void main() {
     await h.playSong(phone(1), queue: [phone(1), phone(2)], index: 0);
     await settle();
     h.insertNext(phone(9));
-    expect(h.songQueue.map((s) => s.videoId),
-        ['local_1', 'local_9', 'local_2']);
+    expect(
+        h.songQueue.map((s) => s.videoId), ['local_1', 'local_9', 'local_2']);
     h.append(phone(8));
     expect(h.songQueue.last, phone(8));
     h.removeFromQueue(1);
@@ -184,12 +187,135 @@ void main() {
     expect(h.currentSong, phone(1));
   });
 
-  test("following the star: the queue is theirs (never another phone's "
+  group('shuffle', () {
+    final six = [for (var i = 1; i <= 6; i++) phone(i)];
+    List<String> order() => [for (final s in h.songQueue) s.videoId];
+
+    test('the announced next song is the one that plays, also by itself',
+        () async {
+      h.setPlayMode(PlayMode.shuffle);
+      await h.playSong(phone(3), queue: six, index: 2);
+      await settle();
+      expect(h.currentSong, phone(3));
+      for (var i = 0; i < 14; i++) {
+        final next = h.songQueue[h.songQueueIndex + 1];
+        i.isEven ? player().finish() : await h.skipToNext();
+        await settle();
+        expect(h.currentSong, next);
+        expect(h.songQueue.toSet(), six.toSet());
+      }
+    });
+
+    test('switched on while a song plays, "in order" brings the list back',
+        () async {
+      await h.playSong(phone(3), queue: six, index: 2);
+      await settle();
+      h.setPlayMode(PlayMode.shuffle);
+      expect(h.currentSong, phone(3));
+      expect(h.songQueue.first, phone(3));
+      expect(player().loads, hasLength(1), reason: 'the song goes on');
+      await h.skipToNext();
+      await settle();
+      final now = h.currentSong!;
+      h.setPlayMode(PlayMode.repeatAll);
+      expect(h.songQueue, six);
+      expect(h.songQueue[h.songQueueIndex], now);
+    });
+
+    test('queued songs stay in front', () async {
+      await h.playSong(phone(1), queue: six, index: 0);
+      await settle();
+      h.setQueued(['local_8']);
+      h.setQueueOrder([phone(1), phone(8), ...six.skip(1)]);
+      h.setPlayMode(PlayMode.shuffle);
+      expect(order()[1], 'local_8');
+      h.setQueued(['local_8', 'local_9']);
+      h.setQueueOrder([phone(1), phone(8), phone(9), ...six.skip(1)]);
+      expect(order().sublist(1, 3), ['local_8', 'local_9']);
+      await h.skipToNext();
+      await settle();
+      // Back in order: what was queued and not heard still comes next.
+      h.setPlayMode(PlayMode.repeatAll);
+      expect(h.currentSong, phone(8));
+      expect(order()[h.songQueueIndex + 1], 'local_9');
+    });
+
+    test('a change of the list does not undo it', () async {
+      await h.playSong(phone(1), queue: six, index: 0);
+      await settle();
+      h.setPlayMode(PlayMode.shuffle);
+      final before = [...h.songQueue]..remove(phone(4));
+      h.setQueueOrder([...six.where((s) => s != phone(4)), phone(7)]);
+      expect([...h.songQueue]..remove(phone(7)), before);
+      expect(h.songQueue, contains(phone(7)));
+    });
+
+    test('previous goes back the way it came', () async {
+      h.setPlayMode(PlayMode.shuffle);
+      await h.playSong(phone(1), queue: six, index: 0);
+      await settle();
+      await h.skipToNext();
+      await h.skipToNext();
+      await h.skipToPrevious();
+      await h.skipToPrevious();
+      await settle();
+      expect(h.currentSong, phone(1));
+    });
+
+    test('a song tapped in the queue: it goes on from there', () async {
+      h.setPlayMode(PlayMode.shuffle);
+      await h.playSong(phone(1), queue: six, index: 0);
+      await settle();
+      final shown = [...h.songQueue];
+      await h.playSong(shown[2], queue: shown, index: 2);
+      await settle();
+      expect(h.currentSong, shown[2]);
+      expect(h.songQueue[1], shown[3]);
+    });
+
+    test('one song plays again', () async {
+      h.setPlayMode(PlayMode.shuffle);
+      await h.playSong(phone(1), queue: [phone(1)], index: 0);
+      await settle();
+      player().finish();
+      await settle();
+      expect(h.currentSong, phone(1));
+      expect(h.playbackState.value.playing, isTrue);
+    });
+
+    test("in someone's room their order counts", () async {
+      h.setPlayMode(PlayMode.shuffle);
+      h.following = true;
+      await h.playSong(phone(1), queue: [phone(1)], index: 0);
+      await settle();
+      const a = Song(
+          videoId: 'aaaaaaaaaaa', title: 'A', artist: '', thumbnailUrl: '');
+      const b = Song(
+          videoId: 'bbbbbbbbbbb', title: 'B', artist: '', thumbnailUrl: '');
+      h.followQueue([a, b]);
+      expect(h.songQueue, [phone(1), a, b]);
+    });
+
+    test('a request that is let in plays next', () async {
+      h.setPlayMode(PlayMode.shuffle);
+      await h.playSong(phone(1), queue: six, index: 0);
+      await settle();
+      h.insertNext(phone(9));
+      h.append(phone(8));
+      expect(order()[1], 'local_9');
+      expect(order().last, 'local_8');
+      h.setPlayMode(PlayMode.repeatAll);
+      expect(h.songQueue.toSet(), {...six, phone(8), phone(9)});
+    });
+  });
+
+  test(
+      "following the star: the queue is theirs (never another phone's "
       'files), the current song stays', () async {
-    const a = Song(
-        videoId: 'aaaaaaaaaaa', title: 'A', artist: '', thumbnailUrl: '');
-    const b = Song(
-        videoId: 'bbbbbbbbbbb', title: 'B', artist: '', thumbnailUrl: '');
+    const a =
+        Song(videoId: 'aaaaaaaaaaa', title: 'A', artist: '', thumbnailUrl: '');
+    const b =
+        Song(videoId: 'bbbbbbbbbbb', title: 'B', artist: '', thumbnailUrl: '');
     await h.playSong(phone(1), queue: [phone(1), phone(2)], index: 0);
     await settle();
     h.followQueue([a, phone(7), b]);
@@ -224,7 +350,8 @@ void main() {
     expect(states, isNotEmpty);
   });
 
-  test('next pressed quickly while songs load slowly: the last one plays, '
+  test(
+      'next pressed quickly while songs load slowly: the last one plays, '
       'nothing gets stuck loading', () async {
     platform.loadTime = const Duration(milliseconds: 40);
     final q = [for (var j = 1; j <= 6; j++) phone(j)];
@@ -242,7 +369,8 @@ void main() {
     expect(h.playbackState.value.playing, isTrue);
   });
 
-  test("battery: the song's place stops ticking for the screen while Noor "
+  test(
+      "battery: the song's place stops ticking for the screen while Noor "
       'is hidden, and picks up again when it comes back', () async {
     await h.playSong(phone(1), queue: [phone(1)], index: 0);
     await settle();

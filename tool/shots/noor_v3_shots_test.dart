@@ -15,7 +15,14 @@ import 'package:noor/models/song.dart';
 import 'package:noor/providers/daily_provider.dart';
 import 'package:noor/providers/now_playing_provider.dart';
 import 'package:noor/providers/player_provider.dart';
+import 'package:noor/providers/library_provider.dart';
 import 'package:noor/providers/queue_rules.dart';
+import 'package:noor/providers/singer_provider.dart';
+import 'package:noor/services/song_details.dart';
+import 'package:noor/services/ytmusic_service.dart';
+import 'package:noor/widgets/noor3/playlist_sheets.dart';
+import 'package:noor/widgets/noor3/song_details_sheet.dart';
+import 'package:noor/widgets/noor3/song_row.dart';
 import 'package:noor/providers/room_provider.dart';
 import 'package:noor/services/rooms/room.dart';
 import 'package:noor/screens/noor_dock.dart';
@@ -112,6 +119,57 @@ void main() {
       'the player: a room',
       (t) => _frame(t, 'player-room', 1,
           room: _room(['Aisha', 'Krishan', 'Rohan']), me: 'krishan'));
+  testWidgets(
+      'the queue: a song swiped',
+      (t) => _frame(t, 'queue-swiped', 2, then: () async {
+            await t.timedDrag(find.text(_songs[2].title), const Offset(-170, 0),
+                const Duration(milliseconds: 400));
+          }));
+  testWidgets(
+      'song details',
+      (t) => _frame(t, 'details', 1, then: () async {
+            showSongDetails(t.element(find.byType(NoorDock)), _songs[0]);
+          }));
+  testWidgets(
+      'add to a playlist',
+      (t) => _frame(t, 'add-to-playlist', 2, then: () async {
+            await _somePlaylists(t);
+            t.widget<NoorSongRow>(find.byType(NoorSongRow).first);
+            await t.timedDrag(find.text(_songs[2].title), const Offset(-170, 0),
+                const Duration(milliseconds: 400));
+            await t.pump(const Duration(milliseconds: 500));
+            await t.tap(find.text('Playlist'));
+          }));
+  testWidgets(
+      'new playlist',
+      (t) => _frame(t, 'new-playlist', 0,
+          then: () async => showNewPlaylist(t.element(find.byType(NoorDock)),
+              song: _songs[2])));
+  testWidgets(
+      'sheets: a song swiped',
+      (t) => _frame(t, 'queue-swiped', 2, then: () async {
+            await t.timedDrag(find.text(_songs[2].title), const Offset(-170, 0),
+                const Duration(milliseconds: 400));
+          }));
+  testWidgets(
+      'sheets: details',
+      (t) => _frame(t, 'details', 1, then: () async {
+            showSongDetails(t.element(find.byType(NoorDock)), _songs[0]);
+          }));
+  testWidgets(
+      'sheets: add to a playlist',
+      (t) => _frame(t, 'add-to-playlist', 2, then: () async {
+            await _somePlaylists(t);
+            await t.timedDrag(find.text(_songs[2].title), const Offset(-170, 0),
+                const Duration(milliseconds: 400));
+            await t.pump(const Duration(milliseconds: 500));
+            await t.tap(find.text('Playlist'));
+          }));
+  testWidgets(
+      'sheets: new playlist',
+      (t) => _frame(t, 'new-playlist', 0,
+          then: () async => showNewPlaylist(t.element(find.byType(NoorDock)),
+              song: _songs[2])));
   testWidgets('the frame: choosing a play mode',
       (t) => _frame(t, 'frame-mode', 1, choosing: NoorPlayMode.shuffle));
   testWidgets('Home', (t) => _home(t, 'home', _taste));
@@ -260,6 +318,35 @@ RoomSnapshot _room(List<String> names) => RoomSnapshot(
     queue: _songs.sublist(1),
     notes: const {});
 
+Future<void> _somePlaylists(WidgetTester t) async {
+  final lists = ProviderScope.containerOf(t.element(find.byType(NoorDock)))
+      .read(playlistProvider.notifier);
+  await lists.loaded;
+  for (final (name, song) in [
+    ('Bollywood', _k),
+    ('English', _e),
+    ('Road Trip', _r),
+    ('Late Night', ('tumhiho', 'Tum Hi Ho', 'Arijit Singh'))
+  ]) {
+    final p = await lists.create(name);
+    await lists.addSong(p.id, _song(song.$1, song.$2, song.$3));
+  }
+}
+
+class _Details implements SongDetailsSource {
+  @override
+  Future<SongDetails?> fetch(String videoId) async => SongDetails(
+      videoId: videoId,
+      channel: 'Sony',
+      views: 500000000,
+      likes: 5000000,
+      published: DateTime(2022, 7, 17),
+      duration: const Duration(minutes: 4, seconds: 28),
+      albumName: 'Kesariya, single',
+      artistName: 'Arijit Singh',
+      description: 'Label: Sony Music India');
+}
+
 /// The frame over an empty page.
 Future<void> _frame(WidgetTester t, String name, int place,
     {NebulaPlayerStatus status = NebulaPlayerStatus.playing,
@@ -267,6 +354,7 @@ Future<void> _frame(WidgetTester t, String name, int place,
     NoorPlayMode? choosing,
     RoomSnapshot? room,
     String me = '',
+    Future<void> Function()? then,
     Size size = const Size(393, 852),
     double text = 1}) async {
   SharedPreferences.setMockInitialValues({'noor_hint_slide_cover': true});
@@ -286,6 +374,12 @@ Future<void> _frame(WidgetTester t, String name, int place,
       overrides: [
         playerProvider.overrideWith((ref) => _Player(
             NebulaPlayerState(song: song ?? _songs[0], status: status))),
+        songDetailsSourceProvider.overrideWithValue(_Details()),
+        albumNamedProvider.overrideWith((ref, key) async => null),
+        singersNamedProvider.overrideWith((ref, names) async => const [
+              ArtistRef(
+                  id: 'a', name: 'Arijit Singh', photoUrl: 'im/a-arijit.jpg')
+            ]),
         if (room != null)
           roomProvider.overrideWith((ref) => _Room(ref, room, me)),
         songPlaceProvider.overrideWithValue(const PlaybackProgress(
@@ -298,6 +392,7 @@ Future<void> _frame(WidgetTester t, String name, int place,
     NoorStageScope.of(t.element(dock))!.moveTo(place);
     await t.pump();
     await t.pump(const Duration(milliseconds: 600));
+    await then?.call();
     if (choosing == null) return;
     final button = t.getTopLeft(dock) + Offset(size.width / 2, 85);
     Future<void> tap() async {

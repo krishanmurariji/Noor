@@ -245,6 +245,17 @@ class PlayerNotifier extends StateNotifier<NebulaPlayerState> {
     _syncQueue();
   }
 
+  /// What the listener put in the queue (videoIds). Say it before
+  /// [setQueueOrder] brings the list with those songs in it.
+  Future<void> setQueued(Iterable<String> ids) async => _handler.setQueued(ids);
+
+  /// What plays after the song now is [songs], in this order: only the queue
+  /// changes, not the list it comes from.
+  Future<void> setUpcoming(List<Song> songs) async {
+    _handler.setUpcoming(songs);
+    _syncQueue();
+  }
+
   /// [newIndex] is the position after removal (the UI already adjusts it).
   Future<void> reorderQueue(int oldIndex, int newIndex) async {
     _handler.reorderQueue(oldIndex, newIndex);

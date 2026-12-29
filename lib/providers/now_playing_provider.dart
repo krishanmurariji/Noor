@@ -183,9 +183,14 @@ final upcomingProvider = Provider<List<Song>>((ref) {
         if (s.videoId != now) s
     ];
   }
-  final song = ref.watch(nowPlayingProvider.select((n) => n.song));
+  final (song, live) =
+      ref.watch(nowPlayingProvider.select((n) => (n.song, n.live)));
   if (song == null) return const [];
-  final list = ref.watch(playQueueProvider)(song);
+  // The player knows best: shuffled, it has decided what comes next.
+  final playing = ref.watch(playerProvider.select((p) => p.queue));
+  final list = live && playing.any((s) => s.videoId == song.videoId)
+      ? playing
+      : ref.watch(playQueueProvider)(song);
   final at = list.indexWhere((s) => s.videoId == song.videoId);
   return [...list.skip(at + 1), ...list.take(max(at, 0))];
 });
@@ -224,11 +229,17 @@ class PlayingActions {
       _player.skipNext(); // says who picks the songs
       return;
     }
-    if (by > 0 && _ref.read(playModeProvider) == NoorPlayMode.shuffle) {
-      final others = _ref.read(upcomingProvider);
-      if (others.isNotEmpty) {
-        return _start(others[Random().nextInt(others.length)]);
+    final state = _ref.read(playerProvider);
+    final list = state.queue;
+    final at = list.indexWhere((s) => s.videoId == song.videoId);
+    if (_ref.read(nowPlayingProvider).live && at >= 0 && list.length > 1) {
+      // Shuffled, the player remembers what came before.
+      if (by < 0 && _ref.read(playModeProvider) == NoorPlayMode.shuffle) {
+        _player.skipPrevious();
+      } else {
+        _player.playSong(list[(at + by) % list.length], queue: list);
       }
+      return;
     }
     _start(neighbourOf(song, by,
         playlists: _ref.read(playlistProvider),
@@ -241,5 +252,10 @@ class PlayingActions {
 
   /// A song tapped in the queue: it plays, and the queue goes on from there.
   /// In someone else's room it becomes a wish.
-  void playFromQueue(Song song) => _start(song);
+  void playFromQueue(Song song) {
+    final list = _ref.read(playerProvider).queue;
+    list.any((s) => s.videoId == song.videoId)
+        ? _player.playSong(song, queue: list)
+        : _start(song);
+  }
 }

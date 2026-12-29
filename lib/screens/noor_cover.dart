@@ -19,7 +19,7 @@ import '../theme/noor_look.dart';
 import '../theme/noor_shapes.dart';
 import '../widgets/noor3/noor_picture.dart';
 import '../widgets/noor_toast.dart';
-import '../widgets/song_info_sheet.dart';
+import '../widgets/noor3/song_details_sheet.dart';
 import 'noor_stage_scope.dart';
 
 /// The cover in the player with the ring around it: a wave while the song
@@ -154,7 +154,7 @@ class _NoorCoverState extends ConsumerState<NoorCover>
     _second?.cancel();
     _second = null;
     final song = ref.read(nowPlayingProvider).song;
-    if (song != null) showSongInfo(context, song);
+    if (song != null) showSongDetails(context, song);
   }
 
   // ── The picture ───────────────────────────────────────────────────────────

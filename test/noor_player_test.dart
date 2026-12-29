@@ -9,7 +9,7 @@ import 'package:noor/screens/noor_cover.dart';
 import 'package:noor/services/rooms/room.dart';
 import 'package:noor/theme/noor_shapes.dart';
 import 'package:noor/widgets/noor3/noor_picture.dart';
-import 'package:noor/widgets/song_info_sheet.dart';
+import 'package:noor/widgets/noor3/song_details_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/noor_frame.dart';
@@ -163,8 +163,7 @@ void main() {
     await start(t);
     await t.longPress(cover());
     await rest(t);
-    expect(find.byType(SongInfoSheet), findsOneWidget);
-    await t.pumpWidget(const SizedBox());
+    expect(find.byType(SongDetailsSheet), findsOneWidget);
   });
 
   group('the dot on the ring', () {
