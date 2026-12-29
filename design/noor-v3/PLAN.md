@@ -212,8 +212,7 @@ README what is stored and how to delete it.
 * Emulator run 161 failed: search, play and offline passed, but the rooms test
   never started. The app of the test before it was still installed, because
   `flutter drive` tried to remove `com.noor.music`. The workflow now removes
-  `com.noor.music.dev` itself. That this was the whole cause is only proven
-  when the next emulator run passes.
+  `com.noor.music.dev` itself, and run 162 passed with all three tests.
 * The owner wants the design files kept on this branch for now and deleted later
   (ask before step 12 merges into `master`).
 * `flutter run` and `flutter run --profile` install "Noor dev"
