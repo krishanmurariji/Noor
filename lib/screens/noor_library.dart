@@ -70,6 +70,10 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
     ref.read(libraryTabProvider.notifier).state = tab;
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() => _editing = false);
+    // Access to the phone's music may have been given meanwhile.
+    if (tab == NoorTab.local) {
+      ref.read(localMusicProvider.notifier).checkAgain();
+    }
   }
 
   void _swipeEnd() {

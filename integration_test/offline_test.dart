@@ -6,13 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:noor/main.dart' as app;
 import 'package:noor/screens/noor_home.dart';
+import 'package:noor/screens/noor_library.dart';
 
 import 'helpers.dart';
 
 void main() {
   final b = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('airplane mode: offline pill, offline search, My Music',
+  testWidgets('airplane mode: offline pill, offline search, Local songs',
       (t) async {
     app.main();
     await skipWelcome(t);
@@ -30,56 +31,43 @@ void main() {
     await shot(b, t, '05_offline_home');
     report('offline: message shown');
 
-    // My Music with the permission granted: no permission button.
-    // It is in Library, until the new Library is there.
+    // Local songs with the permission granted: no permission button.
     await t.tap(find.text('Library').first);
     await idle(t, const Duration(seconds: 1));
-    // The slider is My History, My Favorites, My Music; it opens on
-    // whichever card first has songs, which can be History or Music
-    // depending on when the phone's music finishes loading. Step right
-    // (tap the card beside the open one) until My Music is on screen.
-    for (var i = 0;
-        i < 3 && find.byIcon(Icons.download_done_rounded).evaluate().isEmpty;
-        i++) {
-      final fav = find.byIcon(Icons.favorite_rounded);
-      if (fav.evaluate().isEmpty) break;
-      await t.tap(fav.first);
-      await idle(t, const Duration(seconds: 2));
-    }
-    final music = find.byIcon(Icons.download_done_rounded);
-    expect(await waitFor(t, music, timeout: const Duration(seconds: 5)), isTrue,
-        reason: 'Could not reach the My Music card');
-    await t.tap(music.first);
+    await swipeToLocalSongs(t);
     // The workflow grants the permission right after install; the app
-    // checks again when My Music opens. Give it a few seconds.
-    Finder asks() => find.text('Allow access');
-    Finder pill() => find.text('Show music from this phone');
+    // checks again when the list opens. Give it a few seconds.
+    final asks = find.text('Play the music on this phone');
     final end = DateTime.now().add(const Duration(seconds: 15));
-    var tries = 0;
-    while (DateTime.now().isBefore(end) &&
-        (asks().evaluate().isNotEmpty || pill().evaluate().isNotEmpty)) {
-      await idle(t, const Duration(milliseconds: 500));
-      // Opening My Music again makes the app check the permission again.
-      if (++tries % 4 == 0 && music.evaluate().isNotEmpty) {
-        await t.tap(music.first, warnIfMissed: false);
-      }
+    while (DateTime.now().isBefore(end) && asks.evaluate().isNotEmpty) {
+      await idle(t, const Duration(seconds: 1));
+      if (asks.evaluate().isEmpty) break;
+      // Opening the list again makes the app check the permission again.
+      await t.drag(find.byType(NoorLibrary), const Offset(200, 0));
+      await idle(t, const Duration(milliseconds: 600));
+      await t.drag(find.byType(NoorLibrary), const Offset(-200, 0));
+      await idle(t, const Duration(milliseconds: 600));
     }
-    await shot(b, t, '06_my_music');
-    expect(asks(), findsNothing,
-        reason: 'Permission was granted but My Music still asks for it');
-    expect(pill(), findsNothing,
-        reason: 'Permission was granted but My Music still offers access');
-    report('my music: permission respected');
+    await shot(b, t, '06_local_songs');
+    expect(asks, findsNothing,
+        reason: 'Permission was granted but Local songs still asks for it');
+    // An empty screen, or another list, must not pass for this one.
+    expect(
+        find.textContaining('on this phone').evaluate().isNotEmpty ||
+            find.text('Nothing here yet').evaluate().isNotEmpty,
+        isTrue,
+        reason: 'The Library did not show Local songs');
+    report('local songs: permission respected');
     // A short tone is placed in the phone's Music folder by the workflow.
     final tone = find.text('Noor Test Tone');
     if (await waitFor(t, tone, timeout: const Duration(seconds: 10))) {
-      report('my music: phone song listed');
+      report('local songs: phone song listed');
       await t.tap(tone.first);
       await idle(t, const Duration(seconds: 3));
       await shot(b, t, '06b_phone_song_playing');
-      report('my music: phone song tapped offline');
+      report('local songs: phone song tapped offline');
     } else {
-      report('my music: phone song NOT listed');
+      report('local songs: phone song NOT listed');
     }
 
     await tapBlackButton(t);
@@ -87,7 +75,7 @@ void main() {
     await t.enterText(find.byType(TextField).first, 'rain');
     await t.testTextInput.receiveAction(TextInputAction.search);
     expect(
-        await waitFor(t, find.textContaining("You're offline"),
+        await waitFor(t, find.text('No match for “rain” on this phone'),
             timeout: const Duration(seconds: 15)),
         isTrue,
         reason: 'Offline search did not say so');

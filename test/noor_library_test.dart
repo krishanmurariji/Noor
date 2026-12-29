@@ -35,9 +35,11 @@ class FakeLocal extends LocalMusicNotifier {
   FakeLocal(LocalMusicState s) : super(autoLoad: false) {
     state = s;
   }
-  int asked = 0;
+  int asked = 0, checked = 0;
   @override
   Future<void> requestAccess() async => asked++;
+  @override
+  Future<void> checkAgain() async => checked++;
 }
 
 late FakeLocal local;
@@ -128,6 +130,15 @@ void main() {
       await start(t, tab: NoorTab.local);
       await t.tap(find.text('Allow access'));
       expect(local.asked, 1);
+    });
+    testWidgets('opening the list looks again whether access was given',
+        (t) async {
+      await start(t, tab: NoorTab.liked);
+      expect(local.checked, 0);
+      await t.drag(find.byType(NoorLibrary), const Offset(-200, 0));
+      await rest(t);
+      expect(open(t), NoorTab.local);
+      expect(local.checked, 1);
     });
     testWidgets('blocked: it opens the settings', (t) async {
       await start(t,

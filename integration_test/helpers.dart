@@ -1,7 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:noor/screens/noor_cover.dart';
 import 'package:noor/screens/noor_dock.dart';
+import 'package:noor/screens/noor_library.dart';
+import 'package:noor/theme/noor_icons.dart';
 
 /// Pumps real frames until [finder] finds something or [timeout] passes.
 /// Returns whether it was found. Never uses pumpAndSettle: the app has
@@ -46,6 +49,32 @@ void report(String line) => debugPrint('NOOR-E2E: $line');
 Future<void> tapBlackButton(WidgetTester t) async {
   final dock = t.getRect(find.byType(NoorDock));
   await t.tapAt(Offset(dock.center.dx, dock.top + 85));
+}
+
+/// The arrows that put a suggestion in the search box, one for each.
+final suggestionArrows =
+    find.byWidgetPredicate((w) => w is NoorIcon && w.glyph == NoorGlyph.insert);
+
+/// Swipes the Library to its last list, the songs on this phone.
+Future<void> swipeToLocalSongs(WidgetTester t) async {
+  for (var i = 1; i < NoorTab.values.length; i++) {
+    await t.drag(find.byType(NoorLibrary), const Offset(-200, 0));
+    await idle(t, const Duration(milliseconds: 600));
+  }
+}
+
+/// Opens the player with a tap on the song card above the bar.
+Future<void> openPlayer(WidgetTester t) async {
+  final dock = t.getRect(find.byType(NoorDock));
+  await t.tapAt(Offset(dock.center.dx, dock.top + 25));
+  await idle(t, const Duration(seconds: 1));
+}
+
+/// Holds the cover in the player: the details of the song open.
+Future<void> holdCover(WidgetTester t) async {
+  final finger = await t.startGesture(t.getCenter(find.byType(NoorCover)));
+  await idle(t, const Duration(seconds: 1));
+  await finger.up();
 }
 
 /// A phone without songs starts with the Welcome: on to Home.
