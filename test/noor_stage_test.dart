@@ -317,6 +317,10 @@ void main() {
       for (final from in [1, 2]) {
         stage(t).moveTo(from);
         await rest(t);
+        // The button ignores the second half of a double tap, by the real
+        // clock, and a fast computer is here again before that is over.
+        await t.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 360)));
         await tapButton(t);
         await rest(t);
         expect(find.text('page search'), findsOneWidget);
