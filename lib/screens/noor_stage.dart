@@ -19,9 +19,9 @@ import 'noor_library.dart';
 import 'noor_player_sheet.dart';
 import 'noor_queue_sheet.dart';
 import 'noor_search.dart';
+import 'noor_settings.dart';
 import 'noor_singers.dart';
 import 'noor_stage_scope.dart';
-import 'settings_screen.dart';
 
 /// The home of the app. From back to front: the pages, a veil, the player,
 /// the queue, the dock and one small sheet. (Messages lie above all of it,
@@ -254,9 +254,8 @@ class _NoorStageState extends ConsumerState<NoorStage>
       settings: page.route,
       builder: (_) => widget.pageFor?.call(page) ?? _pageOf(page));
 
-  /// The pages. Settings is still today's.
   static Widget _pageOf(NoorPage page) => switch (page) {
-        NoorPage.settings => const SettingsScreen(),
+        NoorPage.settings => const NoorSettings(),
         NoorPage.search => const NoorSearch(),
         NoorPage.library => const NoorLibrary(),
         NoorPage.singers => const NoorSingers(),

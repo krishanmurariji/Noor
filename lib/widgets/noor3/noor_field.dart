@@ -22,6 +22,7 @@ class NoorField extends StatelessWidget {
     this.before,
     this.after,
     this.correct = true,
+    this.lines = 1,
   });
 
   /// What it is for, for TalkBack.
@@ -34,6 +35,9 @@ class NoorField extends StatelessWidget {
   /// At most this many letters.
   final int? most;
   final bool autofocus, correct;
+
+  /// It grows up to this many lines.
+  final int lines;
   final TextInputType? keyboard;
   final TextInputAction action;
   final TextCapitalization capitals;
@@ -64,6 +68,8 @@ class NoorField extends StatelessWidget {
                 label: label,
                 child: TextField(
                   controller: controller,
+                  minLines: 1,
+                  maxLines: lines,
                   focusNode: focus,
                   autofocus: autofocus,
                   autocorrect: correct,

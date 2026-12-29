@@ -220,3 +220,9 @@ Future<void> realLetters() async {
   }
   await l.load();
 }
+
+/// The back button of the phone.
+Future<void> back(WidgetTester t) async {
+  await t.binding.handlePopRoute();
+  await rest(t);
+}

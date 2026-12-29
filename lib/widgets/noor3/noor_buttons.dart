@@ -140,12 +140,14 @@ class NoorChip extends StatelessWidget {
   const NoorChip(
     this.text, {
     super.key,
-    required this.chosen,
+    this.chosen,
     required this.onTap,
   });
 
   final String text;
-  final bool chosen;
+
+  /// Null: it does something, and is not one of a few to choose from.
+  final bool? chosen;
   final VoidCallback? onTap;
 
   @override
@@ -157,7 +159,7 @@ class NoorChip extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minHeight: 44, minWidth: _finger),
           padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 4),
-          decoration: _box(chosen, 22, NoorLook.line),
+          decoration: _box(chosen ?? false, 22, NoorLook.line),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
@@ -166,7 +168,7 @@ class NoorChip extends StatelessWidget {
                 child: Text(text,
                     textAlign: TextAlign.center,
                     style: NoorLook.chip
-                        .copyWith(color: _on(chosen, onTap != null))),
+                        .copyWith(color: _on(chosen ?? false, onTap != null))),
               ),
             ],
           ),

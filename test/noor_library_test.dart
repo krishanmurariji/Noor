@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -359,32 +360,41 @@ void main() {
     expect(find.text('Swipe any song left to add it here.'), findsOneWidget);
   });
 
-  testWidgets('5,000 liked songs open and scroll without building them all',
-      (t) async {
-    final many = [
-      for (var i = 0; i < 5000; i++)
-        Song(
-            videoId: 'v${i.toString().padLeft(10, '0')}',
-            title: 'Song number $i',
-            artist: 'Artist ${i % 97}',
-            thumbnailUrl: '')
-    ];
-    await start(t, prefs: {'nebula_liked': saved(many)});
-    final w = Stopwatch()..start();
-    await t.tapAt(const Offset(275, 138)); // its thin line
-    await t.pump();
-    final opened = w.elapsedMilliseconds;
-    expect(find.text('5000 songs'), findsOneWidget);
-    expect(find.byType(NoorSongRow).evaluate().length, lessThan(30));
-    w.reset();
-    for (var i = 0; i < 30; i++) {
-      await t.drag(find.byType(CustomScrollView).last, const Offset(0, -600));
+  testWidgets('5,000 liked songs open and scroll as fast as 300', (t) async {
+    // How long opening and scrolling take. Compared with a short list, so a
+    // busy computer slows both and only a list that is really slower fails.
+    Future<int> time(int n) async {
+      await t.pumpWidget(const SizedBox());
+      await start(t, prefs: {
+        'nebula_liked': saved([
+          for (var i = 0; i < n; i++)
+            Song(
+                videoId: 'v${i.toString().padLeft(10, '0')}',
+                title: 'Song number $i',
+                artist: 'Artist ${i % 97}',
+                thumbnailUrl: '')
+        ])
+      });
+      final w = Stopwatch()..start();
+      await t.tapAt(const Offset(275, 138)); // its thin line
       await t.pump();
+      expect(find.text('$n songs'), findsOneWidget);
+      expect(find.byType(NoorSongRow).evaluate().length, lessThan(30));
+      for (var i = 0; i < 20; i++) {
+        await t.drag(find.byType(CustomScrollView).last, const Offset(0, -600));
+        await t.pump();
+      }
+      expect(find.byType(NoorSongRow).evaluate().length, lessThan(30));
+      return w.elapsedMilliseconds;
     }
-    expect(opened, lessThan(1500), reason: 'took ${opened}ms');
-    expect(w.elapsedMilliseconds, lessThan(6000),
-        reason: 'took ${w.elapsedMilliseconds}ms');
-    expect(find.byType(NoorSongRow).evaluate().length, lessThan(30));
+
+    await time(300); // the first one also warms up
+    var short = await time(300), long = await time(5000);
+    for (var again = 0; again < 2 && long > short * 1.6; again++) {
+      short = math.max(short, await time(300));
+      long = math.min(long, await time(5000));
+    }
+    expect(long, lessThan(short * 1.6 + 100), reason: '$long, $short ms');
   });
 
   for (final size in const [Size(280, 653), Size(800, 1280)]) {

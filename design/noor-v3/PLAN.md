@@ -20,7 +20,7 @@ hidden. The old screens and their tests are deleted only in step 12.
 - [x] **6. Library**
 - [x] **7. Singers**
 - [x] **8. Search**
-- [ ] **9. Settings**
+- [x] **9. Settings**
 - [ ] **10. Listen together**
 - [ ] **11. Welcome, empty, offline, earbuds**
 - [ ] **12. Tidy up and release**
@@ -368,3 +368,17 @@ security test passes.
   a finger. The chip "Singers" always has them.
 * "All" shows five songs, then a button for all of them.
 * Not tried on a phone yet: the speech window, and the keyboard over the bar.
+
+**Step 9 (29 December 2026).** `lib/screens/noor_settings.dart`,
+`noor_equalizer.dart`, `noor_log.dart`. Every row of the old Settings is there,
+plus "Suggest from what I play".
+* The old page takes up to eight fallback servers, so the new one does too: one
+  address on each line, not only one as in the prototype.
+* The log has "Check the network", "Test a song" and "Clear" under its title.
+  A problem is bold instead of red.
+* The box to log in stays away until step 13.
+* The song quality and "Resume on launch" still live in `settings_screen.dart`;
+  move them in step 12 before that file goes.
+* "5,000 liked songs" now compares with a list of 300 instead of the clock: it
+  failed on a busy computer although both lists are equally fast.
+* Open: a row "Licences" (the font Inter asks for its licence to come along).

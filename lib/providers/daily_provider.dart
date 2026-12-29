@@ -19,7 +19,7 @@ import 'singer_provider.dart';
 const _kDaily = 'noor_daily';
 const _kSuggest = 'noor_suggest';
 
-/// "Suggest from what I play": on, until the new Settings can turn it off.
+/// "Suggest from what I play": on, until Settings turns it off.
 final suggestProvider =
     StateNotifierProvider<SuggestNotifier, bool>((ref) => SuggestNotifier());
 
@@ -469,8 +469,7 @@ final homeViewProvider = Provider<HomeView>((ref) {
   }
   final today = ref.watch(dailyProvider);
   if (!today.ready) return HomeView.waiting;
-  final suggests = ref.watch(suggestProvider);
-  if (!suggests) {
+  if (!ref.watch(suggestProvider)) {
     final now = ref.read(clockProvider)();
     final morning = DateTime(now.year, now.month, now.day);
     // Without today's listens, so the covers do not change places all day.
@@ -484,8 +483,12 @@ final homeViewProvider = Provider<HomeView>((ref) {
           why: 'Suggestions are off in Settings',
           songs: songs.take(kDailySongs).toList());
     }
+    return const HomeView(
+        message: '**Suggestions** are off',
+        why: 'Songs you like will show here. Settings can switch suggestions '
+            'on again.');
   }
-  final m = suggests ? today.message : null;
+  final m = today.message;
   return m == null
       ? const HomeView(
           message: '**Nothing** played yet',

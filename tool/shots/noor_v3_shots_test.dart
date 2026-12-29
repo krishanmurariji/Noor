@@ -32,6 +32,9 @@ import 'package:noor/providers/search_provider.dart';
 import 'package:noor/providers/search_suggestions_provider.dart';
 import 'package:noor/screens/noor_search.dart';
 import 'package:noor/screens/noor_singers.dart';
+import 'package:noor/services/app_log.dart';
+import 'package:noor/services/equalizer_settings.dart';
+import 'package:noor/services/updater.dart';
 import 'package:noor/screens/noor_stage.dart';
 import 'package:noor/screens/noor_stage_scope.dart';
 import 'package:noor/theme/noor_artwork.dart';
@@ -224,6 +227,34 @@ void main() {
       'search: small',
       (t) => _search(t, 'search-small',
           type: 'arijit', ask: true, size: const Size(280, 653), text: 1.35));
+  testWidgets('settings: top', (t) => _settings(t, 'settings'));
+  testWidgets(
+      'settings: bottom',
+      (t) => _settings(t, 'settings-low',
+          then: () => t.drag(find.byType(ListView), const Offset(0, -900))));
+  for (final (row, name) in const [
+    ('Equalizer', 'equalizer'),
+    ('Gestures', 'gestures'),
+    ('Voice control', 'voice'),
+    ('Clear listening history', 'clear'),
+    ('Fallback sources', 'servers'),
+    ('Playback log', 'log'),
+    ('Made by Krishan Murari', 'maker'),
+  ]) {
+    testWidgets(
+        'settings: $row',
+        (t) => _settings(t, name, then: () async {
+              await t.scrollUntilVisible(find.text(row), 150,
+                  scrollable: find.byType(Scrollable).last);
+              await t.ensureVisible(find.text(row));
+              await t.pump();
+              await t.tap(find.text(row));
+            }));
+  }
+  testWidgets(
+      'settings: small',
+      (t) => _settings(t, 'settings-small',
+          size: const Size(280, 653), text: 1.35));
   testWidgets(
       'sheets: a song swiped',
       (t) => _frame(t, 'queue-swiped', 2, then: () async {
@@ -580,6 +611,43 @@ Future<void> _search(WidgetTester t, String name,
     }
     await then?.call();
   });
+}
+
+class _Updates extends Updater {
+  _Updates() : super(null, currentBuild: 251) {
+    state = const UpdateState(phase: UpdatePhase.upToDate);
+  }
+}
+
+Future<void> _settings(WidgetTester t, String name,
+    {Future<void> Function()? then,
+    Size size = const Size(393, 852),
+    double text = 1}) {
+  AppLog.instance.clear();
+  final from = DateTime(2026, 9, 29, 16, 5, 20);
+  for (final (after, line) in const [
+    (0, '[N] Connection: online'),
+    (6, '[N] Tapped: Kesariya'),
+    (7, '[N] Finding the stream'),
+    (8, '[N] stream refused, trying the next one'),
+    (8, '[N] Stream ready, opus 160 kbps'),
+    (9, '[N] Playing'),
+    (10, '[N] Saved for offline: Kesariya'),
+  ]) {
+    AppLog.instance.add(line, now: from.add(Duration(seconds: after)));
+  }
+  return _frame(t, name, 0,
+      page: NoorPage.settings,
+      size: size,
+      text: text,
+      then: then,
+      prefs: {
+        kEqualizerKey: '{"on":true,"preset":"Bass Boost","custom":[]}'
+      },
+      more: [
+        updaterProvider.overrideWith((ref) => _Updates()),
+        systemEqualizerProvider.overrideWith((ref) async => false),
+      ]);
 }
 
 /// The frame over an empty page.
