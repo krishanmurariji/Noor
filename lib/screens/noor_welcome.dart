@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../providers/account_provider.dart';
 import '../providers/connection_provider.dart';
 import '../providers/daily_provider.dart';
 import '../providers/player_provider.dart';
@@ -14,6 +15,7 @@ import '../services/ytmusic_service.dart';
 import '../theme/noor_icons.dart';
 import '../theme/noor_look.dart';
 import '../theme/noor_shapes.dart';
+import '../widgets/noor3/google_button.dart';
 import '../widgets/noor3/noor_buttons.dart';
 import '../widgets/noor3/noor_heading.dart';
 import '../widgets/noor3/noor_picture.dart';
@@ -55,11 +57,14 @@ class NoorWelcomeGate extends ConsumerWidget {
   }
 }
 
-/// Welcome, singers, languages, ready.
+/// The screens of the Welcome, in their order.
+enum _At { hello, account, singers, languages, ready }
+
+/// Welcome, Google account, singers, languages, ready.
 ///
-/// The screen for a Google account comes between the first two once there are
-/// accounts (step 13 of design/noor-v3/PLAN.md). Until then nothing here
-/// speaks of one.
+/// A build that cannot sign anybody in leaves the account out and does not
+/// speak of one. Signing in brings a library back? Then there is nothing left
+/// to ask, and the app opens.
 ///
 /// From Settings ([again]) it starts with the singers, knows what was picked
 /// before, and closes at the end.
@@ -73,8 +78,25 @@ class NoorWelcome extends ConsumerStatefulWidget {
 
 class _NoorWelcomeState extends ConsumerState<NoorWelcome>
     with _FindsMore<NoorWelcome> {
-  late final int _first = widget.again ? 1 : 0;
-  late int _step = _first;
+  late final _At _first = widget.again ? _At.singers : _At.hello;
+  late _At _step = _first;
+
+  /// Whether there is an account screen; it does not change on the way.
+  late final bool _accounts = !widget.again && ref.read(accountsProvider);
+
+  _At get _before => switch (_step) {
+        _At.ready => _At.languages,
+        _At.languages => _At.singers,
+        _At.singers when _accounts => _At.account,
+        _ => _At.hello,
+      };
+
+  void _signedIn(SignedIn how) {
+    if (!mounted) return;
+    how == SignedIn.withMusic
+        ? ref.read(welcomeProvider.notifier).done()
+        : _to(_At.singers);
+  }
 
   @override
   late final List<ArtistRef> picked = widget.again ? _keptBefore() : [];
@@ -90,10 +112,13 @@ class _NoorWelcomeState extends ConsumerState<NoorWelcome>
     }
   }
 
+  /// The last screen has no step of its own.
+  int get _steps => _accounts ? 4 : 3;
+
   /// What the first songs were last made from.
   String? _madeFrom;
 
-  void _to(int step) {
+  void _to(_At step) {
     HapticFeedback.selectionClick();
     setState(() => _step = step);
   }
@@ -125,14 +150,14 @@ class _NoorWelcomeState extends ConsumerState<NoorWelcome>
         unawaited(ref.read(dailyProvider.notifier).clear());
       }
     }
-    _to(3);
+    _to(_At.ready);
   }
 
   /// "Skip" keeps what the screens before this one were told.
   Future<void> _skip() async {
     HapticFeedback.selectionClick();
     final welcome = ref.read(welcomeProvider.notifier);
-    if (_step > 1) await _keepSingers();
+    if (_step.index > _At.singers.index) await _keepSingers();
     await welcome.done();
   }
 
@@ -140,7 +165,7 @@ class _NoorWelcomeState extends ConsumerState<NoorWelcome>
   Widget build(BuildContext context) => PopScope(
         canPop: _step == _first,
         onPopInvokedWithResult: (gone, _) {
-          if (!gone) _to(_step - 1);
+          if (!gone) _to(_before);
         },
         child: AnimatedSwitcher(
           duration: MediaQuery.disableAnimationsOf(context)
@@ -149,12 +174,34 @@ class _NoorWelcomeState extends ConsumerState<NoorWelcome>
           child: KeyedSubtree(
             key: ValueKey(_step),
             child: switch (_step) {
-              0 => _Hello(onStart: () => _to(1), onSkip: _skip),
-              1 => _Page(
-                  title: 'Your singers',
+              _At.hello => _Hello(
+                  accounts: _accounts,
+                  onStart: () => _to(_accounts ? _At.account : _At.singers),
+                  onSkip: _skip),
+              _At.account => _Page(
+                  title: 'Your account',
                   step: 0,
+                  steps: _steps,
+                  heading: '**Keep** everything,\non **every phone**',
+                  onBack: () => _to(_At.hello),
+                  onSkip: _skip,
+                  body: const _Kept(),
+                  footer: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        NoorGoogleButton(onDone: _signedIn),
+                        const SizedBox(height: 12),
+                        NoorPill('Use Noor without an account',
+                            onTap: () => _to(_At.singers)),
+                      ]),
+                ),
+              _At.singers => _Page(
+                  title: 'Your singers',
+                  step: _steps - 3,
+                  steps: _steps,
                   heading: '**Choose** your favorite **singers**',
-                  onBack: widget.again ? _close : () => _to(0),
+                  onBack: widget.again ? _close : () => _to(_before),
                   onSkip: widget.again ? null : _skip,
                   body: singersToPick(),
                   footer: _Footer(
@@ -164,13 +211,14 @@ class _NoorWelcomeState extends ConsumerState<NoorWelcome>
                           : 'Each one brings more like them',
                       onTap: picked.isEmpty && !widget.again
                           ? null
-                          : () => _to(2)),
+                          : () => _to(_At.languages)),
                 ),
-              2 => _Page(
+              _At.languages => _Page(
                   title: 'Your music',
-                  step: 1,
+                  step: _steps - 2,
+                  steps: _steps,
                   heading: '**What** do you\n**listen** to?',
-                  onBack: () => _to(1),
+                  onBack: () => _to(_At.singers),
                   onSkip: widget.again ? null : _skip,
                   body: _Languages(picked: _languages, onTap: _toggle),
                   footer: _Footer(
@@ -178,10 +226,10 @@ class _NoorWelcomeState extends ConsumerState<NoorWelcome>
                       line: 'Any or none',
                       onTap: _ready),
                 ),
-              _ => _Ready(
+              _At.ready => _Ready(
                   singers: picked,
                   languages: _languages,
-                  onBack: () => _to(2),
+                  onBack: () => _to(_At.languages),
                   onStart: () {
                     HapticFeedback.mediumImpact();
                     _close();
@@ -292,7 +340,9 @@ mixin _FindsMore<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 // ── The first screen ────────────────────────────────────────────────────────
 
 class _Hello extends StatelessWidget {
-  const _Hello({required this.onStart, required this.onSkip});
+  const _Hello(
+      {required this.onStart, required this.onSkip, required this.accounts});
+  final bool accounts;
   final VoidCallback onStart, onSkip;
 
   static Widget _at(double x, double y, double s, Widget Function(double) of,
@@ -350,31 +400,63 @@ class _Hello extends StatelessWidget {
       ]);
     });
     final words = Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, math.max(52, inset.bottom)),
+      padding: EdgeInsets.fromLTRB(
+          16, 0, 16, math.max(accounts ? 16 : 52, inset.bottom)),
       child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 4),
-              child: NoorHeading('**Every** song you\nlove, in **one place**',
-                  style: NoorLook.message),
-            ),
-            const SizedBox(height: 10),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Text(
-                  'Search it, play it, keep it. Songs you play stay on '
-                  'this phone, for when there is no internet.',
-                  style: NoorLook.small
-                      .copyWith(fontSize: 13.5, height: 19 / 13.5)),
+            // With very large text the words scroll, the buttons stay.
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const NoorHeading(
+                          '**Every** song you\nlove, in **one place**',
+                          style: NoorLook.message),
+                      const SizedBox(height: 10),
+                      Text(
+                          'Search it, play it, keep it. Songs you play stay on '
+                          'this phone, for when there is no internet.',
+                          style: NoorLook.small
+                              .copyWith(fontSize: 13.5, height: 19 / 13.5)),
+                    ]),
+              ),
             ),
             const SizedBox(height: 26),
-            NoorPill('Get started', filled: true, onTap: onStart),
+            NoorPill(accounts ? 'Sign up' : 'Get started',
+                filled: true, onTap: onStart),
+            if (accounts)
+              NoorTap(
+                onTap: onStart,
+                radius: 24,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  alignment: Alignment.center,
+                  child: Text.rich(
+                      TextSpan(children: [
+                        const TextSpan(text: 'Already have an account? '),
+                        TextSpan(
+                            text: 'Log in',
+                            style: TextStyle(fontWeight: NoorLook.strong)),
+                      ]),
+                      textAlign: TextAlign.center,
+                      style: NoorLook.small.copyWith(color: NoorLook.ink)),
+                ),
+              ),
           ]),
     );
     return Stack(children: [
-      Column(children: [Expanded(child: pictures), words]),
+      LayoutBuilder(
+          builder: (context, box) => Column(children: [
+                Expanded(child: pictures),
+                ConstrainedBox(
+                    constraints: BoxConstraints(
+                        maxHeight: math.max(0, box.maxHeight - under)),
+                    child: words),
+              ])),
       Positioned(
         top: 0,
         left: 0,
@@ -398,6 +480,77 @@ class _Hello extends StatelessWidget {
   }
 }
 
+// ── The account ─────────────────────────────────────────────────────────────
+
+/// The picture of the account screen, and what an account keeps.
+class _Kept extends StatelessWidget {
+  const _Kept();
+
+  static Widget _at(double x, double y, double size, NoorShape shape,
+          NoorGlyph icon, double k,
+          {String singer = '', bool main = false}) =>
+      Positioned(
+        left: (x - size / 2) * k,
+        top: (y - size / 2) * k,
+        child: NoorPicture(
+            shape: shape,
+            size: size * k,
+            icon: icon,
+            iconSize: main ? 44 * k : null,
+            fill: main ? NoorLook.ink : NoorLook.raised,
+            url: singer.isEmpty
+                ? ''
+                : sizedImage(
+                    kWelcomeSingers
+                        .firstWhere((s) => s.name == singer)
+                        .photoUrl,
+                    400)),
+      );
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: LayoutBuilder(builder: (context, box) {
+          final k = math.min(box.maxWidth / 393, 1.3);
+          return Column(children: [
+            SizedBox(
+              width: 393 * k,
+              height: 290 * k,
+              child: ExcludeSemantics(
+                child: Stack(children: [
+                  Positioned(
+                    left: (196.5 - 140) * k,
+                    top: 5 * k,
+                    child: CustomPaint(
+                        size: Size.square(280 * k),
+                        painter: const NoorRingPainter(
+                            shape: NoorShape.star, line: NoorLook.line)),
+                  ),
+                  _at(196.5, 145, 200, NoorShape.wave, NoorGlyph.heart, k,
+                      main: true),
+                  _at(66, 80, 72, NoorShape.round, NoorGlyph.album, k),
+                  _at(332, 76, 80, NoorShape.wave, NoorGlyph.person, k,
+                      singer: 'Shreya Ghoshal'),
+                  _at(72, 230, 76, NoorShape.wave, NoorGlyph.person, k,
+                      singer: 'Arijit Singh'),
+                  _at(326, 228, 70, NoorShape.star, NoorGlyph.playlist, k),
+                ]),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(32, 16, 32, 0),
+              child: Text(
+                  'Your liked songs, playlists, albums and singers are kept '
+                  'with your account.',
+                  textAlign: TextAlign.center,
+                  style: NoorLook.small
+                      .copyWith(fontSize: 14.5, height: 21 / 14.5)),
+            ),
+          ]);
+        }),
+      );
+}
+
 // ── The frame of the others ─────────────────────────────────────────────────
 
 class _Page extends StatelessWidget {
@@ -409,12 +562,14 @@ class _Page extends StatelessWidget {
     required this.footer,
     this.onSkip,
     this.step,
+    this.steps = 3,
   });
 
   final String title, heading;
 
-  /// Which of the three this is; null outside of the Welcome.
+  /// Which of the [steps] this is; null outside of the Welcome.
   final int? step;
+  final int steps;
   final VoidCallback onBack;
   final VoidCallback? onSkip;
   final Widget body, footer;
@@ -437,9 +592,9 @@ class _Page extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 26),
             child: Semantics(
-              label: 'Step ${step + 1} of 3',
+              label: 'Step ${step + 1} of $steps',
               child: Row(children: [
-                for (var i = 0; i < 3; i++) ...[
+                for (var i = 0; i < steps; i++) ...[
                   if (i > 0) const SizedBox(width: 6.5),
                   Expanded(
                     child: Container(

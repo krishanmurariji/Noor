@@ -22,6 +22,7 @@ dependencies:
   font_awesome_flutter: ^11.0.0
   flutter_volume_controller: ^1.3.4 # <-- Fixed version!
   permission_handler: ^12.0.1
+  google_sign_in: ^7.2.0 # the account window; the library goes over REST
   # Pinned: 4.10+ needs a newer Android Gradle/Kotlin than this project uses.
   webview_flutter: 4.9.0
 

@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'models/song.dart';
+import 'providers/account_provider.dart';
 import 'providers/last_played_provider.dart';
 import 'providers/library_provider.dart';
 import 'providers/listening_provider.dart';
@@ -128,6 +129,8 @@ class NebulaApp extends ConsumerWidget {
         ref.read(playingListProvider.notifier).state = null;
       }
     });
+    // Signed in with Google: the library follows its changes.
+    ref.listen(accountProvider, (_, __) {});
     // What was really listened to, for the message on Home.
     ref.watch(listenCounterProvider);
     // The queue follows the song's own list: when the playing song joins or

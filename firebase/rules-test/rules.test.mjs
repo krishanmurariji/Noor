@@ -206,3 +206,54 @@ test('the shared queue: twenty songs at most, never a phone file', async () => {
     .set([{ ...song('a'), localUri: 'content://media/1' }]));
   await assertFails(as('rohan').ref(`${R}/queue`).set([song('a')]));
 });
+
+// ── The library of an account ───────────────────────────────────────────────
+
+const google = (uid) =>
+  env.authenticatedContext(uid, { firebase: { sign_in_provider: 'google.com' } })
+    .database();
+const library = (rev, was = '', more = {}) => ({
+  v: 1, rev, was, at: { '.sv': 'timestamp' },
+  liked: '[]', playlists: '[]', singers: '[]', albums: '[]', ...more,
+});
+
+test('a library: only its owner, signed in with Google', async () => {
+  const L = 'users/meera/library';
+  await assertSucceeds(google('meera').ref(L).set(library('a')));
+  await assertSucceeds(google('meera').ref(L).get());
+  await assertSucceeds(google('meera').ref(`${L}/rev`).get());
+  for (const other of [google('zaid'), nobody(), as('meera')]) {
+    await assertFails(other.ref(L).get());
+    await assertFails(other.ref('users/meera').get());
+    await assertFails(other.ref(L).set(library('b', 'a')));
+    await assertFails(other.ref('users/meera').remove());
+  }
+  await assertFails(google('meera').ref('users').get());
+});
+
+test('a library: nobody writes over what another phone just wrote', async () => {
+  const r = google('meera').ref('users/meera/library');
+  await assertSucceeds(r.set(library('a')));
+  await assertFails(r.set(library('b')));
+  await assertFails(r.set(library('b', 'x')));
+  await assertSucceeds(r.set(library('b', 'a')));
+  await assertFails(r.set(library('c', 'a')));
+});
+
+test('a library: only its own fields, of a sane size', async () => {
+  const r = google('meera').ref('users/meera/library');
+  await assertFails(r.set(library('a', '', { extra: 'x' })));
+  await assertFails(r.set(library('a', '', { liked: ['x'] })));
+  await assertFails(r.set(library('a', '', { singers: 'x'.repeat(1000001) })));
+  await assertFails(r.set(library('a', '', { at: 5 })));
+  const { liked, ...without } = library('a');
+  await assertFails(r.set(without));
+  await assertFails(google('meera').ref('users/meera/photos').set('x'));
+  await assertFails(google('meera').ref('users/meera').set('x'));
+});
+
+test('a library: its owner can delete it', async () => {
+  await assertSucceeds(google('meera').ref('users/meera/library').set(library('a')));
+  await assertSucceeds(google('meera').ref('users/meera').remove());
+  await assertSucceeds(google('meera').ref('users/meera/library').set(library('b')));
+});

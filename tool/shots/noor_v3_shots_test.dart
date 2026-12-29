@@ -55,6 +55,7 @@ import 'package:noor/widgets/noor3/noor_switch.dart';
 import 'package:noor/widgets/noor3/noor_top.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../test/support/fake_account.dart';
 import '../../test/support/noor_frame.dart' as frame;
 import 'stand_in_art.dart';
 
@@ -327,6 +328,42 @@ void main() {
       (t) => _search(t, 'search-small',
           type: 'arijit', ask: true, size: const Size(280, 653), text: 1.35));
   testWidgets('settings: top', (t) => _settings(t, 'settings'));
+  testWidgets(
+      'account: signed out',
+      (t) => _settings(t, 'account-out',
+          more: accountOverrides(FakeFirebase(), FakeGoogle())));
+  for (final (name, taps) in const [
+    ('account-in', <String>[]),
+    ('account', ['Meera Shah']),
+    ('account-sign-out', ['Meera Shah', 'Sign out']),
+    ('account-delete', ['Meera Shah', 'Delete my account']),
+  ]) {
+    testWidgets(
+        'account: $name',
+        (t) => _settings(t, name,
+                more: accountOverrides(FakeFirebase(), FakeGoogle()),
+                then: () async {
+              for (final row in ['Continue with Google', ...taps]) {
+                await t.tap(find.text(row).last);
+                for (var i = 0; i < 60; i++) {
+                  await t.pump(const Duration(milliseconds: 60));
+                }
+              }
+            }));
+  }
+  testWidgets(
+      'account: welcome',
+      (t) => _welcome(t, 'welcome-in', 0,
+          more: accountOverrides(FakeFirebase(), FakeGoogle())));
+  testWidgets(
+      'account: welcome 2',
+      (t) => _welcome(t, 'welcome-account', 0,
+              more: accountOverrides(FakeFirebase(), FakeGoogle()),
+              then: () async {
+            await t.tap(find.text('Sign up'));
+            await t.pump(const Duration(milliseconds: 400));
+            await t.pump(const Duration(milliseconds: 400));
+          }));
   testWidgets(
       'settings: bottom',
       (t) => _settings(t, 'settings-low',
@@ -791,6 +828,7 @@ class _Updates extends Updater {
 
 Future<void> _settings(WidgetTester t, String name,
     {Future<void> Function()? then,
+    List<Override> more = const [],
     Size size = const Size(393, 852),
     double text = 1}) {
   AppLog.instance.clear();
@@ -817,6 +855,7 @@ Future<void> _settings(WidgetTester t, String name,
       more: [
         updaterProvider.overrideWith((ref) => _Updates()),
         systemEqualizerProvider.overrideWith((ref) async => false),
+        ...more,
       ]);
 }
 
@@ -860,6 +899,7 @@ Future<void> _roomPage(WidgetTester t, String name, List<String> names,
 /// The Welcome, [step] screens on, with what the design has picked.
 Future<void> _welcome(WidgetTester t, String name, int step,
     {Future<void> Function()? then,
+    List<Override> more = const [],
     Size size = const Size(393, 852),
     double text = 1}) async {
   SharedPreferences.setMockInitialValues({});
@@ -882,6 +922,7 @@ Future<void> _welcome(WidgetTester t, String name, int step,
         connectionProvider.overrideWith((ref) => _Online()),
         singerPageProvider.overrideWith(
             (ref, id) async => ArtistPage(id: id, name: '', similar: _eleven)),
+        ...more,
       ], before: () async {
     Future<void> tap(String text) async {
       await t.pump(const Duration(milliseconds: 400));

@@ -464,8 +464,8 @@ top. `kEqPresets`, `kEqCustom` ("Your own").
 * **Welcome** (`screens/1-sign-up-*.jpg`, final, do not redesign): Welcome →
   Google account → choose singers → choose languages → ready. Shown once, on
   a phone with no saved library. People who already use Noor never see it.
-  Until Google works (step 13) the account screen is skipped and "Already
-  have an account? Log in" is hidden. Picked singers go to
+  In a build that cannot sign in, the account screen is skipped and "Already
+  have an account? Log in" is hidden (section 21). Picked singers go to
   `savedSingersProvider`, languages to `noor_languages` (used for the first
   songs). "Skip" works on every screen.
 * Offline and back online: one message each, as now.
@@ -633,7 +633,7 @@ Follow these. If the owner says otherwise, change the table first.
 | What plays after a song tapped in a list | as today: its own playlist first, then Liked songs (section 14). The prototype goes on in the list that was tapped; ask the owner in step 5 which one they like better |
 | No previous and next buttons | slide the cover or the song card |
 | Dark mode | not now |
-| Google account | last (step 13), it needs settings in the Firebase console |
+| Google account | built, section 21 |
 | App icon and launch picture | step 12: background `page`; the icon itself stays until the owner has a new one |
 
 ## 18. Changed by the owner after the first phone test
@@ -735,3 +735,25 @@ After test build 281. This counts before section 19.
   Behind the top, up to the end of the cards, stands the same picture, soft and
   pale, and changes with the card. Holding a card makes all narrow, to move it
   or drag it to the top to delete it, with Undo, as before.
+
+## 21. The Google account
+
+Built 30 December 2026. The owner chose: sign in, and songs, playlists, albums
+and singers return on a new phone.
+
+* **Always an offer.** Noor works the same without it.
+* **Kept:** liked songs, playlists, singers, albums. **Not kept:** history,
+  saved audio, files of the phone, settings, languages. So the account page has
+  no switches, and says "Stays on this phone" for the history.
+* **It adds.** The first time, both sides are put together; the same playlist
+  name is one playlist. After that a change on one phone, also a removal, goes
+  to the others. A list that suddenly is empty or broken comes back.
+* **When:** 10 seconds after a change, at the start, on coming back after 15
+  minutes, and when there is internet again. Nothing asks in between.
+* **Settings:** the first box. Signed out "**Log in** to keep your music on
+  every phone"; signed in the shape with photo or first letter, the name, and
+  how it stands.
+* **Your account:** what is kept, Delete my account, Sign out. Both ask first,
+  and both leave the music on the phone.
+* **Welcome:** four bars. When the account brings music, the app opens at once;
+  a new account goes on to the singers.

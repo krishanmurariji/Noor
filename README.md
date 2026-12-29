@@ -85,6 +85,22 @@ Every swipe that has a button or tap doing the same can be switched off in **Set
 
 <img src="docs/readme/divider.svg" width="100%" alt="">
 
+## 🔐 An account, if you want one
+
+Noor works without an account. If you sign in with Google (in the Welcome, or at the top of Settings), your library is also kept in your account, so it is there on your next phone.
+
+| | |
+| --- | --- |
+| **Kept in your account** | Liked songs, playlists, saved singers and albums: names, ids and picture addresses |
+| **Only on your phone** | The listening history, saved audio, music files of the phone, settings |
+| **Kept by the sign-in itself** | Your name, photo and email address, in Firebase Authentication (Google). Noor shows the name and photo and does nothing with the address |
+
+The library is stored in the Firebase database that also holds the rooms, and its rules let only you read or change it. Signing in adds to what is on the phone; it never replaces it. What you remove on one phone is removed on the others.
+
+**To delete it:** Settings → your name → **Delete my account**. That deletes the library in the account and the account itself. The music on your phones stays. **Sign out** leaves both as they are.
+
+<img src="docs/readme/divider.svg" width="100%" alt="">
+
 ## 🧠 How it works
 
 The interface reads and changes state through **Riverpod** providers. One **audio handler** (built on `audio_service` and `just_audio`) owns playback, so the notification, lock screen and headphone buttons always agree with the app.

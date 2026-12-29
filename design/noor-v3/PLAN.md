@@ -24,7 +24,7 @@ hidden. The old screens and their tests are deleted only in step 12.
 - [x] **10. Listen together**
 - [x] **11. Welcome, empty, offline, earbuds**
 - [ ] **12. Tidy up and release**
-- [ ] **13. Google account**
+- [x] **13. Google account** (built; the new database rules must be published)
 
 ---
 
@@ -460,3 +460,20 @@ says of them. `singersWithPageProvider` leaves out who has no page. The owner's
 idea of large cards in the Library is built too (`card_slider.dart`).
 `NoorSoftArtwork` is a tiny picture drawn large, not a blur: a real blur would
 be worked out again with every picture of the moving ring.
+
+**Google account (30 December 2026).** SPEC 21, built before step 12.
+* `account.dart` is Google and Firebase over REST, `account_provider.dart` who
+  is signed in and when to compare, `library_merge.dart` the merging (no
+  widgets, no network, tested with 400 made-up histories of two phones).
+* `LibraryMark` is what phone and account had in common the last time. Without
+  it nothing is ever removed. New names in `SharedPreferences`: `noor_account`,
+  `noor_account_mark`, `noor_account_rev`.
+* Each list is one JSON text in the database. A write names the version it
+  replaces (`was`), and the rules refuse it when another phone was faster.
+* A library that is gone from the account signs the phone out and is not sent
+  again: it was deleted on another phone.
+* **The owner must publish `firebase/database.rules.json`** before a build with
+  this goes out, else signing in says "Your account could not be reached".
+* Google's package brings two permissions (fingerprint). The manifest takes
+  them out again.
+* Not tried yet: signing in on a real phone.

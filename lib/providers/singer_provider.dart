@@ -208,8 +208,10 @@ class SavedAlbumsNotifier extends StateNotifier<List<AlbumRef>> {
   Future<void> _load() async {
     final p = await SharedPreferences.getInstance();
     final raw = p.getString(_kSavedAlbums);
-    final list = decodeList<AlbumRef>(raw, AlbumRef.fromMap,
-        onCorrupt: (_) => p.setString('${_kSavedAlbums}_corrupt_backup', raw!));
+    final list = decodeList<AlbumRef>(raw, AlbumRef.fromMap, onCorrupt: (_) {
+      unreadable = true;
+      p.setString('${_kSavedAlbums}_corrupt_backup', raw!);
+    });
     if (!mounted) return;
     final seen = <String>{for (final a in state) a.id};
     state = [...state, ...list.where((a) => seen.add(a.id))];
@@ -221,6 +223,21 @@ class SavedAlbumsNotifier extends StateNotifier<List<AlbumRef>> {
     state = isSaved(album.id)
         ? state.where((a) => a.id != album.id).toList()
         : [album, ...state];
+    await _save();
+  }
+
+  /// The saved list was there but could not be read: what is missing here was
+  /// not removed by anybody.
+  bool unreadable = false;
+
+  /// What phone and account have together (signed in with Google).
+  Future<void> replace(List<AlbumRef> albums) async {
+    state = albums;
+    await _save();
+    unreadable = false;
+  }
+
+  Future<void> _save() async {
     final p = await SharedPreferences.getInstance();
     await p.setString(
         _kSavedAlbums, jsonEncode(state.map((a) => a.toMap()).toList()));
@@ -244,9 +261,10 @@ class SavedSingersNotifier extends StateNotifier<List<ArtistRef>> {
   Future<void> _load() async {
     final p = await SharedPreferences.getInstance();
     final raw = p.getString(_kSavedSingers);
-    final list = decodeList<ArtistRef>(raw, ArtistRef.fromMap,
-        onCorrupt: (_) =>
-            p.setString('${_kSavedSingers}_corrupt_backup', raw!));
+    final list = decodeList<ArtistRef>(raw, ArtistRef.fromMap, onCorrupt: (_) {
+      unreadable = true;
+      p.setString('${_kSavedSingers}_corrupt_backup', raw!);
+    });
     if (!mounted) return;
     final seen = <String>{for (final a in state) a.id};
     state = [...state, ...list.where((a) => seen.add(a.id))];
@@ -257,6 +275,16 @@ class SavedSingersNotifier extends StateNotifier<List<ArtistRef>> {
   Future<void> toggle(ArtistRef singer) => _keep(isSaved(singer.id)
       ? state.where((a) => a.id != singer.id).toList()
       : [singer, ...state]);
+
+  /// The saved list was there but could not be read: what is missing here was
+  /// not removed by anybody.
+  bool unreadable = false;
+
+  /// What phone and account have together (signed in with Google).
+  Future<void> replace(List<ArtistRef> singers) async {
+    await _keep(singers);
+    unreadable = false;
+  }
 
   /// Puts a removed singer back where they were (Undo).
   Future<void> restore(ArtistRef singer, int index) async {

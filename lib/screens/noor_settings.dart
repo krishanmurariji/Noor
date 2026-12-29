@@ -26,6 +26,7 @@ import '../widgets/noor3/noor_switch.dart';
 import '../widgets/noor3/noor_tap.dart';
 import '../widgets/noor3/noor_top.dart';
 import '../widgets/noor_toast.dart';
+import 'noor_account.dart';
 import 'noor_equalizer.dart';
 import 'noor_log.dart';
 import 'noor_stage_scope.dart';
@@ -258,6 +259,7 @@ class NoorSettings extends ConsumerWidget {
     final auto = ref.watch(updaterProvider.select((u) => u.auto));
 
     return SettingsPage(title: 'Settings', children: [
+      const NoorAccountBox(),
       const SettingsPart('**You**'),
       SettingsRow(
         icon: NoorGlyph.singers,

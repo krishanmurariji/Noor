@@ -101,11 +101,24 @@ class LikedNotifier extends StateNotifier<List<Song>> {
   /// Completes when the saved list has been read from the device.
   late final Future<void> loaded;
 
+  /// The saved list was there but could not be read: what is missing here was
+  /// not removed by anybody.
+  bool unreadable = false;
+
+  /// What phone and account have together (signed in with Google).
+  Future<void> replace(List<Song> songs) async {
+    state = songs;
+    await _save();
+    unreadable = false;
+  }
+
   Future<void> _load() async {
     final p = await SharedPreferences.getInstance();
     final raw = p.getString(_kLiked);
-    final loaded = decodeList<Song>(raw, _parseSong,
-        onCorrupt: (_) => _backupCorrupt(p, _kLiked, raw));
+    final loaded = decodeList<Song>(raw, _parseSong, onCorrupt: (_) {
+      unreadable = true;
+      _backupCorrupt(p, _kLiked, raw);
+    });
     if (!mounted) return;
     // Merge: keep anything the user liked while this was still loading.
     // Merge: keep anything the user liked while this was still loading
@@ -210,12 +223,26 @@ class PlaylistNotifier extends StateNotifier<List<Playlist>> {
   /// True once the saved playlists have been read.
   bool isLoaded = false;
 
+  /// The saved list was there but could not be read: what is missing here was
+  /// not removed by anybody.
+  bool unreadable = false;
+
+  /// What phone and account have together (signed in with Google).
+  Future<void> replace(List<Playlist> playlists) async {
+    state = playlists;
+    await _save();
+    unreadable = false;
+  }
+
   Future<void> _load() async {
     final p = await SharedPreferences.getInstance();
     final raw = p.getString(_kPlaylists);
     final loaded = decodeList<Playlist>(
         raw, (m) => Playlist.fromMap(m).id.isEmpty ? null : Playlist.fromMap(m),
-        onCorrupt: (_) => _backupCorrupt(p, _kPlaylists, raw));
+        onCorrupt: (_) {
+      unreadable = true;
+      _backupCorrupt(p, _kPlaylists, raw);
+    });
     if (!mounted) return;
     state = [
       for (final l in [

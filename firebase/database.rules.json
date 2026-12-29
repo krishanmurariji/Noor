@@ -1,5 +1,45 @@
 {
   "rules": {
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'google.com'",
+        ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider === 'google.com'",
+        ".validate": "newData.hasChildren(['library'])",
+        "library": {
+          ".validate": "newData.hasChildren(['v', 'rev', 'was', 'at', 'liked', 'playlists', 'singers', 'albums']) && (!data.exists() || newData.child('was').val() === data.child('rev').val())",
+          "v": {
+            ".validate": "newData.isNumber()"
+          },
+          "rev": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 32"
+          },
+          "was": {
+            ".validate": "newData.isString() && newData.val().length <= 32"
+          },
+          "at": {
+            ".validate": "newData.val() === now"
+          },
+          "liked": {
+            ".validate": "newData.isString() && newData.val().length <= 4000000"
+          },
+          "playlists": {
+            ".validate": "newData.isString() && newData.val().length <= 4000000"
+          },
+          "singers": {
+            ".validate": "newData.isString() && newData.val().length <= 1000000"
+          },
+          "albums": {
+            ".validate": "newData.isString() && newData.val().length <= 1000000"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
     "rooms": {
       "$code": {
         ".read": "auth != null && data.child('members').child(auth.uid).exists()",
