@@ -28,6 +28,7 @@ import 'package:noor/providers/room_provider.dart';
 import 'package:noor/services/rooms/room.dart';
 import 'package:noor/screens/noor_dock.dart';
 import 'package:noor/screens/noor_library.dart';
+import 'package:noor/screens/noor_singers.dart';
 import 'package:noor/screens/noor_stage.dart';
 import 'package:noor/screens/noor_stage_scope.dart';
 import 'package:noor/theme/noor_artwork.dart';
@@ -171,6 +172,32 @@ void main() {
       'library: playlist',
       (t) => _library(t, 'playlist', NoorTab.playlists,
           then: () => t.tap(find.text('Road Trip'))));
+  testWidgets('singers: kept', (t) => _singers(t, 'singers'));
+  testWidgets(
+      'singers: small',
+      (t) =>
+          _singers(t, 'singers-small', size: const Size(280, 653), text: 1.35));
+  testWidgets(
+      'singers: one',
+      (t) =>
+          _singers(t, 'singer', then: () => t.tap(find.text('Karan Aujla'))));
+  testWidgets(
+      'singers: one, lower',
+      (t) => _singers(t, 'singer-low', then: () async {
+            await t.tap(find.text('Karan Aujla'));
+            await t.pump();
+            await t.pump(const Duration(milliseconds: 600));
+            await t.drag(
+                find.byType(CustomScrollView).last, const Offset(0, -760));
+          }));
+  testWidgets(
+      'singers: all songs',
+      (t) => _singers(t, 'singer-songs', then: () async {
+            await t.tap(find.text('Karan Aujla'));
+            await t.pump();
+            await t.pump(const Duration(milliseconds: 600));
+            await t.tap(find.text('See all'));
+          }));
   testWidgets(
       'sheets: a song swiped',
       (t) => _frame(t, 'queue-swiped', 2, then: () async {
@@ -433,6 +460,49 @@ Future<void> _library(WidgetTester t, String name, NoorTab tab,
               album: a,
               tracks: [for (final (id, n, by) in _nine) _song(id, n, by)])),
         ]);
+
+final _eleven = [
+  for (final (i, (name, photo)) in [
+    ('Arijit Singh', 'a-arijit-singh'),
+    ('Shreya Ghoshal', 'a-shreya-ghoshal'),
+    ('Karan Aujla', 'a-karan-aujla'),
+    ('Diljit Dosanjh', 'a-diljit-dosanjh'),
+    ('AP Dhillon', 'a-ap-dhillon'),
+    ('Atif Aslam', 'a-atif-aslam'),
+    ('Shubh', 'a-shubh'),
+    ('Ed Sheeran', 'a-ed-sheeran'),
+    ('Jubin Nautiyal', 'a-jubin-nautiyal'),
+    ('Guru Randhawa', 'a-guru-randhawa'),
+    ('Vishal Mishra', 'a-vishal-mishra'),
+  ].indexed)
+    ArtistRef(id: 'UC$i', name: name, photoUrl: 'im/$photo.jpg')
+];
+
+Future<void> _singers(WidgetTester t, String name,
+    {Future<void> Function()? then,
+    Size size = const Size(393, 852),
+    double text = 1}) {
+  final songs = [for (final (id, n, by) in _nine) _song(id, n, by)];
+  return _frame(t, name, 0,
+      page: NoorPage.singers,
+      then: then,
+      size: size,
+      text: text,
+      more: [
+        keptSingersProvider
+            .overrideWith((ref) => (singers: _eleven, played: true)),
+        singerPageProvider.overrideWith((ref, id) async => ArtistPage(
+            id: id,
+            name: 'Arijit Singh',
+            photoUrl: 'im/a-arijit-singh-560.jpg',
+            topSongs: songs,
+            albums: _albums.take(2).toList(),
+            singles: _albums.skip(2).take(2).toList(),
+            similar: _eleven.skip(1).toList())),
+        albumPageProvider
+            .overrideWith((ref, a) async => AlbumPage(album: a, tracks: songs)),
+      ]);
+}
 
 /// The frame over an empty page.
 Future<void> _frame(WidgetTester t, String name, int place,

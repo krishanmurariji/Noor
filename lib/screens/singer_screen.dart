@@ -20,6 +20,7 @@ import '../widgets/album_sleeve.dart';
 import '../widgets/song_row.dart';
 import 'mini_player.dart';
 import 'noor_library.dart' show openAlbumPage;
+import 'noor_singers.dart' show openSingerPage;
 import 'noor_stage_scope.dart';
 import 'search_screen.dart';
 
@@ -44,6 +45,9 @@ _From _ofSinger(String id, String name) => (id: id, title: name);
 /// Opens a singer's page. With only a [name] (the player's artist line), the
 /// page finds the singer first.
 void openSinger(BuildContext context, {ArtistRef? artist, String? name}) {
+  if (NoorStageScope.showing != null) {
+    return openSingerPage(context, artist: artist, name: name);
+  }
   HapticFeedback.selectionClick();
   NoorStageScope.pages(context).push(MaterialPageRoute(
       settings: NoorPage.singer.route,

@@ -1,0 +1,632 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../models/song.dart';
+import '../providers/listening_provider.dart';
+import '../providers/queue_rules.dart';
+import '../providers/singer_provider.dart';
+import '../providers/song_actions_provider.dart';
+import '../services/ytmusic_service.dart';
+import '../theme/noor_icons.dart';
+import '../theme/noor_look.dart';
+import '../theme/noor_shapes.dart';
+import '../widgets/noor3/list_parts.dart';
+import '../widgets/noor3/noor_buttons.dart';
+import '../widgets/noor3/noor_empty.dart';
+import '../widgets/noor3/noor_heading.dart';
+import '../widgets/noor3/noor_picture.dart';
+import '../widgets/noor3/noor_strip.dart';
+import '../widgets/noor3/noor_tap.dart';
+import '../widgets/noor3/noor_top.dart';
+import '../widgets/noor3/song_row.dart';
+import '../widgets/noor_toast.dart';
+import 'noor_library.dart' show openAlbumPage;
+import 'noor_search.dart' show openSearchFor;
+import 'noor_stage_scope.dart';
+
+/// The singers that are kept, the one played most first; the others stay in
+/// the order they were kept.
+final keptSingersProvider =
+    Provider.autoDispose<({List<ArtistRef> singers, bool played})>((ref) {
+  final kept = ref.watch(savedSingersProvider);
+  final plays = <String, int>{};
+  for (final l in ref.watch(listeningProvider).listens) {
+    for (final name in splitNames([l.song.artist])) {
+      plays.update(name.toLowerCase(), (n) => n + 1, ifAbsent: () => 1);
+    }
+  }
+  int of(ArtistRef a) => plays[a.name.toLowerCase()] ?? 0;
+  ArtistRef? most;
+  for (final a in kept) {
+    if (of(a) > (most == null ? 0 : of(most))) most = a;
+  }
+  return (
+    singers: [
+      if (most != null) most,
+      ...kept.where((a) => a.id != most?.id),
+    ],
+    played: most != null
+  );
+});
+
+/// The singers you keep, scattered around the one you play most.
+class NoorSingers extends ConsumerStatefulWidget {
+  const NoorSingers({super.key});
+
+  @override
+  ConsumerState<NoorSingers> createState() => _NoorSingersState();
+}
+
+class _NoorSingersState extends ConsumerState<NoorSingers> {
+  bool _editing = false;
+
+  void _remove(ArtistRef singer) {
+    HapticFeedback.mediumImpact();
+    final kept = ref.read(savedSingersProvider.notifier);
+    final at =
+        ref.read(savedSingersProvider).indexWhere((a) => a.id == singer.id);
+    kept.toggle(singer);
+    NoorToast.show(context, 'Removed',
+        action: 'Undo', onAction: () => kept.restore(singer, at));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (:singers, :played) = ref.watch(keptSingersProvider);
+    final editing = _editing && singers.isNotEmpty;
+    return Material(
+      color: NoorLook.page,
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            NoorTopRow(
+              action: singers.isEmpty
+                  ? null
+                  : NoorCircleButton(
+                      icon: editing ? NoorGlyph.check : NoorGlyph.edit,
+                      iconSize: 19,
+                      filled: editing,
+                      label: editing ? 'Done' : 'Edit',
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _editing = !editing);
+                      },
+                    ),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 18, 20, 0),
+              child:
+                  NoorHeading('**Singers** you keep', style: NoorLook.message),
+            ),
+            if (singers.isEmpty)
+              const NoorEmpty(
+                  shape: NoorShape.wave,
+                  icon: NoorGlyph.singers,
+                  title: 'No singers yet',
+                  line: 'Open a singer from any song and tap the heart.')
+            else ...[
+              _Scatter(
+                singers: singers,
+                onTap:
+                    editing ? null : (a) => openSingerPage(context, artist: a),
+                onRemove: editing ? _remove : null,
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Text(
+                      [
+                            singers.length == 1
+                                ? '1 singer'
+                                : '${singers.length} singers',
+                            if (played && singers.length > 1)
+                              'The biggest is who you play most',
+                          ].join('. ') +
+                          (played && singers.length > 1 ? '.' : ''),
+                      textAlign: TextAlign.center,
+                      style: NoorLook.small.copyWith(fontSize: 13.5)),
+                ),
+              ),
+            ],
+            SizedBox(height: noorPageEnd(context)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Where the first eleven stand on a screen of 393: middle and width.
+const _places = [
+  (196.5, 254.0, 150.0),
+  (196.5, 92.0, 104.0),
+  (62.0, 100.0, 96.0),
+  (331.0, 100.0, 96.0),
+  (56.0, 238.0, 84.0),
+  (337.0, 238.0, 84.0),
+  (66.0, 372.0, 90.0),
+  (327.0, 372.0, 90.0),
+  (196.5, 424.0, 92.0),
+  (74.0, 512.0, 100.0),
+  (319.0, 512.0, 100.0),
+];
+
+class _Scatter extends StatelessWidget {
+  const _Scatter({required this.singers, this.onTap, this.onRemove});
+  final List<ArtistRef> singers;
+  final void Function(ArtistRef)? onTap, onRemove;
+
+  static final _name = NoorLook.small.copyWith(color: NoorLook.ink);
+  static final _first = NoorLook.row.copyWith(fontSize: 15);
+
+  /// The first eleven have their place, then come three in a row.
+  static (double, double, double) _placeOf(int i) => i < _places.length
+      ? _places[i]
+      : (
+          70 + 126.5 * ((i - _places.length) % 3),
+          654 + 140.0 * ((i - _places.length) ~/ 3),
+          96
+        );
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        // On a tablet the group stays together, in the middle.
+        final k = math.min(box.maxWidth / 393, 1.5);
+        final left = (box.maxWidth - 393 * k) / 2;
+        final scaler = MediaQuery.textScalerOf(context);
+        final line = scaler.scale(_name.fontSize!) * _name.height! + 2;
+        // Large names need more room between the rows than the covers do.
+        final tall = math.max(1.0, 1 + (line - 19) / 95);
+        double y(int i) => _placeOf(i).$2 * k * tall;
+        var height = 0.0;
+        for (var i = 0; i < singers.length; i++) {
+          height = math.max(height, y(i) + _placeOf(i).$3 * k / 2 + line + 8);
+        }
+        final still = MediaQuery.disableAnimationsOf(context);
+        return SizedBox(
+          height: height + 24,
+          child: Stack(clipBehavior: Clip.none, children: [
+            for (final (i, a) in singers.indexed)
+              _placed(context, i, a, k, left, y(i), line, still),
+          ]),
+        );
+      });
+
+  Widget _placed(BuildContext context, int i, ArtistRef a, double k,
+      double left, double y, double line, bool still) {
+    final (px, _, pw) = _placeOf(i);
+    final x = left + px * k;
+    final size = pw * k;
+    final side = math.min(x - left, 393 * k - (x - left));
+    final room = math.min(i == 0 ? 170 * k : 118 * k, 2 * side - 6);
+    final wide = math.max(size, room);
+    final photo =
+        a.photoUrl.isEmpty ? '' : sizedImage(a.photoUrl, i == 0 ? 480 : 320);
+    return AnimatedPositioned(
+      key: ValueKey(a.id),
+      duration: still ? Duration.zero : NoorLook.sheet,
+      curve: NoorLook.ease,
+      left: x - wide / 2,
+      top: y - size / 2,
+      width: wide,
+      child: Stack(clipBehavior: Clip.none, children: [
+        NoorTap(
+          onTap: onTap == null ? null : () => onTap!(a),
+          radius: 24,
+          child: Column(children: [
+            NoorPicture(
+                shape: NoorShape.wave,
+                size: size,
+                gap: i == 0 ? 10 : null,
+                icon: NoorGlyph.person,
+                url: photo),
+            SizedBox(height: i == 0 ? 2 : 6),
+            SizedBox(
+              width: room,
+              child: Text(a.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: i == 0 ? _first : _name),
+            ),
+          ]),
+        ),
+        if (onRemove != null)
+          Positioned(
+            right: (wide - size) / 2 - 8,
+            top: -8,
+            child: NoorTap(
+              onTap: () => onRemove!(a),
+              label: 'Remove ${a.name}',
+              radius: 16,
+              around: const EdgeInsets.all(8),
+              child: Container(
+                width: 32,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                    shape: BoxShape.circle, color: NoorLook.ink),
+                child: const NoorIcon(NoorGlyph.close,
+                    size: 16, color: NoorLook.onInk),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+// ── One singer ──────────────────────────────────────────────────────────────
+
+/// Opens a singer's page. With only a [name] the page finds them first.
+void openSingerPage(BuildContext context, {ArtistRef? artist, String? name}) {
+  HapticFeedback.selectionClick();
+  NoorStageScope.pages(context).push(MaterialPageRoute(
+      settings: NoorPage.singer.route,
+      builder: (_) => NoorSingerPage(artist: artist, name: name)));
+}
+
+class NoorSingerPage extends ConsumerWidget {
+  const NoorSingerPage({super.key, this.artist, this.name})
+      : assert(artist != null || name != null);
+  final ArtistRef? artist;
+  final String? name;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final found = artist == null
+        ? ref.watch(singerByNameProvider(name!))
+        : AsyncData<ArtistRef?>(artist);
+    final singer = found.valueOrNull;
+    final page = singer == null
+        ? const AsyncLoading<ArtistPage>()
+        : ref.watch(singerPageProvider(singer.id));
+    final p = page.valueOrNull;
+    final wanted = singer?.name ?? name!;
+    void again() => singer == null
+        ? ref.invalidate(singerByNameProvider(name!))
+        : ref.invalidate(singerPageProvider(singer.id));
+    final search = NoorPill('Search $wanted',
+        icon: NoorGlyph.search, onTap: () => openSearchFor(context, wanted));
+
+    return Material(
+      color: NoorLook.page,
+      child: CustomScrollView(slivers: [
+        SliverToBoxAdapter(
+          child: NoorPageHeader(
+            title: 'Singer',
+            action: p == null ? null : _Keep(p),
+          ),
+        ),
+        if (p != null)
+          ..._page(context, ref, p)
+        else
+          SliverToBoxAdapter(
+            child: Column(children: [
+              const SizedBox(height: 6),
+              if (found.hasError || page.hasError) ...[
+                const NoorPicture(
+                    shape: NoorShape.wave,
+                    size: 200,
+                    gap: 18,
+                    icon: NoorGlyph.person,
+                    iconSize: 26),
+                NoorFailed('Could not reach YouTube Music.',
+                    onRetry: again, more: search),
+              ] else if (found.hasValue && singer == null) ...[
+                const NoorPicture(
+                    shape: NoorShape.wave,
+                    size: 200,
+                    gap: 18,
+                    icon: NoorGlyph.person,
+                    iconSize: 26),
+                NoorFailed('No singer page found for $wanted.', more: search),
+              ] else
+                NoorBreathing(
+                    shape: NoorShape.wave,
+                    size:
+                        math.min(232, MediaQuery.sizeOf(context).width * .59)),
+            ]),
+          ),
+        SliverToBoxAdapter(child: SizedBox(height: noorPageEnd(context))),
+      ]),
+    );
+  }
+
+  static String _count(int n, String what) =>
+      '$n${n >= 10 ? '+' : ''} $what${n == 1 ? '' : 's'}';
+
+  List<Widget> _page(BuildContext context, WidgetRef ref, ArtistPage p) {
+    final actions = ref.read(songActionsProvider);
+    final top = p.topSongs;
+    final list = PlayingList(id: p.id, title: p.name, songs: top);
+    Widget one(Widget child) => SliverToBoxAdapter(child: child);
+    Widget heading(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
+        child: NoorHeading(text));
+    Widget albums(List<AlbumRef> l) =>
+        NoorStrip(shape: NoorShape.round, items: [
+          for (final a in l)
+            NoorStripItem(
+                name: a.title,
+                url: a.coverUrl,
+                onTap: () => openAlbumPage(context, a)),
+        ]);
+    return [
+      one(NoorListHead(
+        shape: NoorShape.wave,
+        size: 268,
+        gap: 18,
+        icon: NoorGlyph.person,
+        url: p.photoUrl,
+        name: p.name,
+        line: [
+          if (p.albums.isNotEmpty) _count(p.albums.length, 'album'),
+          if (p.singles.isNotEmpty) _count(p.singles.length, 'single'),
+        ].join(', '),
+        play: 'Play all',
+        under: p.bio.isEmpty ? null : _Bio(p.bio),
+        onPlay: top.isEmpty ? null : () => actions.playList(list),
+        onShuffle:
+            top.isEmpty ? null : () => actions.playList(list, shuffle: true),
+      )),
+      if (top.isNotEmpty) ...[
+        one(Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 8, 4),
+          child: Row(children: [
+            const Expanded(child: NoorHeading('**Top** songs')),
+            if (top.length > 4 || p.songsListId.isNotEmpty)
+              NoorTap(
+                radius: 14,
+                label: 'See all songs',
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  Navigator.of(context).push(MaterialPageRoute(
+                      settings: NoorPage.songs.route,
+                      builder: (_) => NoorSingerSongs(p)));
+                },
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  alignment: Alignment.center,
+                  child: ExcludeSemantics(
+                      child: Text('See all',
+                          style: NoorLook.body.copyWith(fontSize: 14))),
+                ),
+              ),
+          ]),
+        )),
+        NoorSongSliver(
+          songs: top.take(4).toList(),
+          list: NoorSongList.other,
+          onTap: (song) => actions.playList(list, start: song),
+        ),
+      ],
+      if (p.albums.isNotEmpty) ...[
+        one(heading('**Albums**')),
+        one(albums(p.albums)),
+      ],
+      if (p.singles.isNotEmpty) ...[
+        one(heading('**Singles**')),
+        one(albums(p.singles)),
+      ],
+      if (p.similar.isNotEmpty) ...[
+        one(heading('**Fans** also like')),
+        one(NoorStrip(shape: NoorShape.wave, items: [
+          for (final a in p.similar)
+            NoorStripItem(
+                name: a.name,
+                url: a.photoUrl,
+                icon: NoorGlyph.person,
+                onTap: () => openSingerPage(context, artist: a)),
+        ])),
+      ],
+    ];
+  }
+}
+
+/// The heart that keeps a singer.
+class _Keep extends ConsumerWidget {
+  const _Keep(this.page);
+  final ArtistPage page;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final kept = ref.watch(
+        savedSingersProvider.select((l) => l.any((a) => a.id == page.id)));
+    return NoorCircleButton(
+      icon: NoorGlyph.heart,
+      iconSize: 19,
+      iconFilled: kept,
+      toggled: kept,
+      label: 'Keep in Singers',
+      onTap: () {
+        HapticFeedback.mediumImpact();
+        ref.read(savedSingersProvider.notifier).toggle(
+            ArtistRef(id: page.id, name: page.name, photoUrl: page.photoUrl));
+        NoorToast.show(
+            context, kept ? 'Removed from Singers' : 'Kept in Singers');
+      },
+    );
+  }
+}
+
+/// About the singer: three lines, then all of it.
+class _Bio extends StatefulWidget {
+  const _Bio(this.text);
+  final String text;
+
+  @override
+  State<_Bio> createState() => _BioState();
+}
+
+class _BioState extends State<_Bio> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(28, 12, 28, 0),
+        child: Column(children: [
+          Text(widget.text,
+              textAlign: TextAlign.center,
+              maxLines: _open ? null : 3,
+              overflow: _open ? null : TextOverflow.ellipsis,
+              style:
+                  NoorLook.body.copyWith(fontSize: 14, color: NoorLook.soft)),
+          NoorTap(
+            onTap: () => setState(() => _open = !_open),
+            radius: 14,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 72),
+              alignment: Alignment.center,
+              child: Text(_open ? 'Less' : 'More',
+                  style: NoorLook.row.copyWith(fontSize: 14)),
+            ),
+          ),
+        ]),
+      );
+}
+
+// ── All songs ───────────────────────────────────────────────────────────────
+
+/// Every song of a singer, a page at a time while you scroll. When YouTube's
+/// list ends, songs of their albums and singles that were not in it follow.
+class NoorSingerSongs extends ConsumerStatefulWidget {
+  const NoorSingerSongs(this.page, {super.key});
+  final ArtistPage page;
+
+  @override
+  ConsumerState<NoorSingerSongs> createState() => _NoorSingerSongsState();
+}
+
+class _NoorSingerSongsState extends ConsumerState<NoorSingerSongs> {
+  final _songs = <Song>[];
+  final _seen = <String>{};
+  String? _next;
+  late bool _listDone = widget.page.songsListId.isEmpty;
+  int _albumAt = 0;
+  bool _busy = false, _failed = false, _az = false;
+
+  /// What is shown, kept so scrolling does not sort again and again.
+  List<Song> _shown = const [];
+
+  late final List<AlbumRef> _albums = [
+    ...widget.page.albums,
+    ...widget.page.singles
+  ];
+  bool get _done => _listDone && _albumAt >= _albums.length;
+
+  @override
+  void initState() {
+    super.initState();
+    _add(widget.page.topSongs);
+    _more();
+  }
+
+  void _add(Iterable<Song> list) {
+    _songs.addAll(list.where((s) => _seen.add(s.videoId)));
+    _sort();
+  }
+
+  void _sort() => _shown = _az
+      ? ([..._songs]..sort(
+          (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase())))
+      : [..._songs];
+
+  Future<void> _more() async {
+    if (_busy || _done) return;
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
+    final yt = ref.read(ytMusicProvider);
+    try {
+      if (!_listDone) {
+        final p = await yt.songs(widget.page.songsListId, next: _next);
+        _add(p.songs);
+        _next = p.next;
+        _listDone = p.next == null || p.songs.isEmpty;
+      } else {
+        final a = await yt.album(_albums[_albumAt]);
+        _albumAt++;
+        _add(a.tracks);
+      }
+    } catch (_) {
+      _failed = true;
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  void _order(bool az) {
+    if (az == _az) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _az = az;
+      _sort();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list =
+        PlayingList(id: widget.page.id, title: widget.page.name, songs: _shown);
+    return Material(
+      color: NoorLook.page,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          // After a failure only "Try again" asks again.
+          if (n.metrics.axis == Axis.vertical &&
+              n.metrics.extentAfter < 700 &&
+              !_failed) {
+            _more();
+          }
+          return false;
+        },
+        child: CustomScrollView(slivers: [
+          SliverToBoxAdapter(child: NoorPageHeader(title: widget.page.name)),
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(20, 18, 20, 0),
+              child: NoorHeading('**All** songs', style: NoorLook.message),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+              child: Wrap(spacing: 8, runSpacing: 4, children: [
+                NoorChip('Most played',
+                    chosen: !_az, onTap: () => _order(false)),
+                NoorChip('A to Z', chosen: _az, onTap: () => _order(true)),
+              ]),
+            ),
+          ),
+          NoorSongSliver(
+            songs: _shown,
+            list: NoorSongList.other,
+            onTap: (song) =>
+                ref.read(songActionsProvider).playList(list, start: song),
+          ),
+          SliverToBoxAdapter(
+            child: _failed
+                ? NoorFailed('Could not load more songs.', onRetry: _more)
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                    child: Text(
+                        _done
+                            ? 'These are all ${_songs.length} songs.'
+                            : 'Loading more songs…',
+                        textAlign: TextAlign.center,
+                        style: NoorLook.small.copyWith(fontSize: 13.5)),
+                  ),
+          ),
+          SliverToBoxAdapter(child: SizedBox(height: noorPageEnd(context))),
+        ]),
+      ),
+    );
+  }
+}

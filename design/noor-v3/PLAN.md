@@ -18,7 +18,7 @@ hidden. The old screens and their tests are deleted only in step 12.
 - [x] **4. Player**
 - [x] **5. Queue, details, playlists**
 - [x] **6. Library**
-- [ ] **7. Singers**
+- [x] **7. Singers**
 - [ ] **8. Search**
 - [ ] **9. Settings**
 - [ ] **10. Listen together**
@@ -351,3 +351,11 @@ failure).
 * While editing only the × removes, not a tap anywhere on the picture.
 * The album page no longer names the singer (as in the design); the song
   details still lead there.
+
+**Step 7 (29 December 2026).** `lib/screens/noor_singers.dart`: singers you
+keep, one singer, all songs. Tested on the saved real answers of YouTube Music
+(`test/support/youtube_music.dart`).
+* Without any listens the middle one is the newest, and the line says only how
+  many there are.
+* "All songs" has no shuffle button any more (as in the design); Shuffle is on
+  the singer's page.

@@ -72,6 +72,14 @@ Future<ArtistRef?> findSinger(YtMusicService s, String name) async {
       : null;
 }
 
+/// A singer's page by name; null when YouTube Music has none of that name.
+final singerByNameProvider =
+    FutureProvider.autoDispose.family<ArtistRef?, String>((ref, name) async {
+  final a = await findSinger(ref.read(ytMusicProvider), name);
+  ref.keepAlive();
+  return a;
+});
+
 /// "A, B & C feat. D" → ["A", "B", "C", "D"] (trimmed, no repeats, names
 /// of a sensible length), at most [max].
 List<String> splitNames(Iterable<String> lines, {int max = 4}) {
@@ -234,10 +242,18 @@ class SavedSingersNotifier extends StateNotifier<List<ArtistRef>> {
 
   bool isSaved(String id) => state.any((a) => a.id == id);
 
-  Future<void> toggle(ArtistRef singer) async {
-    state = isSaved(singer.id)
-        ? state.where((a) => a.id != singer.id).toList()
-        : [singer, ...state];
+  Future<void> toggle(ArtistRef singer) => _keep(isSaved(singer.id)
+      ? state.where((a) => a.id != singer.id).toList()
+      : [singer, ...state]);
+
+  /// Puts a removed singer back where they were (Undo).
+  Future<void> restore(ArtistRef singer, int index) async {
+    if (isSaved(singer.id)) return;
+    await _keep([...state]..insert(index.clamp(0, state.length), singer));
+  }
+
+  Future<void> _keep(List<ArtistRef> singers) async {
+    state = singers;
     final p = await SharedPreferences.getInstance();
     await p.setString(
         _kSavedSingers, jsonEncode(state.map((a) => a.toMap()).toList()));

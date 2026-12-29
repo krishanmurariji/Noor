@@ -13,12 +13,13 @@ import '../providers/search_provider.dart';
 import '../theme/noor_look.dart';
 import '../widgets/noor3/noor_small_sheet.dart';
 import '../widgets/noor_toast.dart';
-import 'home_screen.dart';
+import 'home_screen.dart' show homeSearchRequestProvider;
 import 'noor_dock.dart';
 import 'noor_home.dart';
 import 'noor_library.dart';
 import 'noor_player_sheet.dart';
 import 'noor_queue_sheet.dart';
+import 'noor_singers.dart';
 import 'noor_stage_scope.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
@@ -260,8 +261,7 @@ class _NoorStageState extends ConsumerState<NoorStage>
         NoorPage.settings => const SettingsScreen(),
         NoorPage.search => const NoorOldPage(child: SearchPage()),
         NoorPage.library => const NoorLibrary(),
-        NoorPage.singers =>
-          const NoorOldPage(child: HomeScreen(tab: HomeTab.singers)),
+        NoorPage.singers => const NoorSingers(),
         _ => const NoorHome(),
       };
 
