@@ -95,7 +95,8 @@ class FakeRoom extends RoomNotifier {
 }
 
 class FakeNet extends ConnectionNotifier {
-  FakeNet(Connection c) : super(start: false) {
+  FakeNet(Connection c)
+      : super(start: false, check: () async => c == Connection.online) {
     state = c;
   }
 }

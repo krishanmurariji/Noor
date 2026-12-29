@@ -26,6 +26,10 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" android:host="github.com" />
         </intent>
+        <!-- The phone's own speech window, for searching by voice. -->
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
     </queries>
 
     <application

@@ -114,6 +114,7 @@ class NoorDock extends StatelessWidget {
             top: NoorLook.cardPeek + 1 - NoorLook.blackButton / 2,
             child: _CentreButton(
               player: place >= 1,
+              listens: page == NoorPage.search,
               choosing: choosing,
               onTap: onCentre,
               onTwice: onCentreTwice,
@@ -165,6 +166,7 @@ class _SideButton extends StatelessWidget {
 class _CentreButton extends ConsumerStatefulWidget {
   const _CentreButton({
     required this.player,
+    required this.listens,
     required this.choosing,
     required this.onTap,
     required this.onTwice,
@@ -173,6 +175,9 @@ class _CentreButton extends ConsumerStatefulWidget {
 
   /// It plays and pauses; on a page it searches.
   final bool player;
+
+  /// On the page Search it listens.
+  final bool listens;
   final NoorPlayMode? choosing;
   final VoidCallback onTap, onTwice, onHeld;
 
@@ -238,8 +243,9 @@ class _CentreButtonState extends ConsumerState<_CentreButton> {
       icon = NoorIcon(noorModeIcon(mode), size: 25, color: color);
       label = 'Play mode, ${mode.title}. Tap for the next one';
     } else if (!widget.player) {
-      icon = NoorIcon(NoorGlyph.search, size: 23, color: color);
-      label = 'Search';
+      icon = NoorIcon(widget.listens ? NoorGlyph.mic : NoorGlyph.search,
+          size: 23, color: color);
+      label = widget.listens ? 'Search by voice' : 'Search';
     } else if (loading) {
       icon = NoorSpinner(size: 26, color: color);
       label = 'Loading';

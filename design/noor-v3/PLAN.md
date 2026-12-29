@@ -19,7 +19,7 @@ hidden. The old screens and their tests are deleted only in step 12.
 - [x] **5. Queue, details, playlists**
 - [x] **6. Library**
 - [x] **7. Singers**
-- [ ] **8. Search**
+- [x] **8. Search**
 - [ ] **9. Settings**
 - [ ] **10. Listen together**
 - [ ] **11. Welcome, empty, offline, earbuds**
@@ -359,3 +359,12 @@ keep, one singer, all songs. Tested on the saved real answers of YouTube Music
   many there are.
 * "All songs" has no shuffle button any more (as in the design); Shuffle is on
   the singer's page.
+
+**Step 8 (29 December 2026).** `lib/screens/noor_search.dart` and
+`lib/services/speech.dart`. The phone's own speech window listens
+(`noor/speech` in `MainActivity.kt`), so there is no microphone permission; the
+security test passes.
+* A singer who is found late stays off the top, so the songs do not move under
+  a finger. The chip "Singers" always has them.
+* "All" shows five songs, then a button for all of them.
+* Not tried on a phone yet: the speech window, and the keyboard over the bar.

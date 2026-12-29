@@ -28,6 +28,9 @@ import 'package:noor/providers/room_provider.dart';
 import 'package:noor/services/rooms/room.dart';
 import 'package:noor/screens/noor_dock.dart';
 import 'package:noor/screens/noor_library.dart';
+import 'package:noor/providers/search_provider.dart';
+import 'package:noor/providers/search_suggestions_provider.dart';
+import 'package:noor/screens/noor_search.dart';
 import 'package:noor/screens/noor_singers.dart';
 import 'package:noor/screens/noor_stage.dart';
 import 'package:noor/screens/noor_stage_scope.dart';
@@ -198,6 +201,29 @@ void main() {
             await t.pump(const Duration(milliseconds: 600));
             await t.tap(find.text('See all'));
           }));
+  testWidgets('search: recent', (t) => _search(t, 'search'));
+  testWidgets(
+      'search: typing', (t) => _search(t, 'search-typing', type: 'ari'));
+  testWidgets('search: results',
+      (t) => _search(t, 'search-results', type: 'arijit', ask: true));
+  testWidgets(
+      'search: which songs',
+      (t) => _search(t, 'search-show',
+          type: 'arijit',
+          ask: true,
+          then: () => t.tap(find.text('Best match'))));
+  testWidgets(
+      'search: albums',
+      (t) => _search(t, 'search-albums',
+          type: 'arijit',
+          ask: true,
+          then: () => t.tap(find.text('Albums').first)));
+  testWidgets('search: no match',
+      (t) => _search(t, 'search-none', type: 'xqzw', ask: true));
+  testWidgets(
+      'search: small',
+      (t) => _search(t, 'search-small',
+          type: 'arijit', ask: true, size: const Size(280, 653), text: 1.35));
   testWidgets(
       'sheets: a song swiped',
       (t) => _frame(t, 'queue-swiped', 2, then: () async {
@@ -502,6 +528,58 @@ Future<void> _singers(WidgetTester t, String name,
         albumPageProvider
             .overrideWith((ref, a) async => AlbumPage(album: a, tracks: songs)),
       ]);
+}
+
+class _Found extends SearchNotifier {
+  _Found(super.ref);
+  @override
+  Future<void> search(String rawQuery) async => state = SearchState(
+      query: rawQuery,
+      status: SearchStatus.loaded,
+      results: rawQuery == 'xqzw'
+          ? const []
+          : [for (final (id, n, by) in _nine) _song(id, n, by)]);
+}
+
+Future<void> _search(WidgetTester t, String name,
+    {String? type,
+    bool ask = false,
+    Future<void> Function()? then,
+    Size size = const Size(393, 852),
+    double text = 1}) {
+  final none = type == 'xqzw';
+  return _frame(t, name, 0,
+      page: NoorPage.search,
+      size: size,
+      text: text,
+      prefs: {
+        SearchHistoryNotifier.key:
+            '["arijit singh", "tum hi ho", "lofi hindi", "road trip songs"]'
+      },
+      more: [
+        keptSingersProvider
+            .overrideWith((ref) => (singers: _eleven, played: true)),
+        searchProvider.overrideWith(_Found.new),
+        singerForQueryProvider
+            .overrideWith((ref, q) async => none ? null : _eleven.first),
+        singersFoundProvider.overrideWith((ref, q) async => _eleven),
+        albumsFoundProvider.overrideWith(
+            (ref, q) async => none ? const <AlbumRef>[] : _albums),
+        suggestionFetcherProvider.overrideWithValue((q) async => [
+              'arijit singh songs',
+              'arijit singh new song',
+              'arijit singh live',
+              'ari ari',
+              'ariana grande'
+            ]),
+      ], then: () async {
+    if (type != null) await t.enterText(find.byType(TextField), type);
+    if (ask) await t.testTextInput.receiveAction(TextInputAction.search);
+    for (var i = 0; i < 12; i++) {
+      await t.pump(const Duration(milliseconds: 60));
+    }
+    await then?.call();
+  });
 }
 
 /// The frame over an empty page.

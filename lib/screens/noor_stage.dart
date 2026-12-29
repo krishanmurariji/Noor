@@ -13,15 +13,14 @@ import '../providers/search_provider.dart';
 import '../theme/noor_look.dart';
 import '../widgets/noor3/noor_small_sheet.dart';
 import '../widgets/noor_toast.dart';
-import 'home_screen.dart' show homeSearchRequestProvider;
 import 'noor_dock.dart';
 import 'noor_home.dart';
 import 'noor_library.dart';
 import 'noor_player_sheet.dart';
 import 'noor_queue_sheet.dart';
+import 'noor_search.dart';
 import 'noor_singers.dart';
 import 'noor_stage_scope.dart';
-import 'search_screen.dart';
 import 'settings_screen.dart';
 
 /// The home of the app. From back to front: the pages, a veil, the player,
@@ -188,8 +187,7 @@ class _NoorStageState extends ConsumerState<NoorStage>
     if (_place < 1) {
       HapticFeedback.selectionClick();
       if (_page != NoorPage.search) return open(NoorPage.search);
-      // Until the voice search is there it brings back the keyboard.
-      ref.read(homeSearchRequestProvider.notifier).state++;
+      ref.read(voiceSearchRequestProvider.notifier).state++;
       return;
     }
     if (_choosing != null) {
@@ -256,10 +254,10 @@ class _NoorStageState extends ConsumerState<NoorStage>
       settings: page.route,
       builder: (_) => widget.pageFor?.call(page) ?? _pageOf(page));
 
-  /// The pages. The ones in [NoorOldPage], and Settings, are still today's.
+  /// The pages. Settings is still today's.
   static Widget _pageOf(NoorPage page) => switch (page) {
         NoorPage.settings => const SettingsScreen(),
-        NoorPage.search => const NoorOldPage(child: SearchPage()),
+        NoorPage.search => const NoorSearch(),
         NoorPage.library => const NoorLibrary(),
         NoorPage.singers => const NoorSingers(),
         _ => const NoorHome(),
