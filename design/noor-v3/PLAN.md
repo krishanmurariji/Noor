@@ -1,0 +1,227 @@
+# Building Noor version 3, step by step
+
+Each step leaves an app that works. Do one step per session, tick it here, and
+write under **Notes** what the next session has to know.
+
+Branch: everything happens on `claude/noor-v3`, made from `master`. Nothing
+goes to `master` before step 12 is done and the owner says so: a push to
+`master` updates everyone's phone.
+
+How it stays usable while it is half built: the new screens are new files. A
+screen that is not built yet opens the old one, with the old bottom card
+hidden. The old screens and their tests are deleted only in step 12.
+
+- [x] **0. Safety net**
+- [ ] **1. Look**
+- [ ] **2. Frame**
+- [ ] **3. Home**
+- [ ] **4. Player**
+- [ ] **5. Queue, details, playlists**
+- [ ] **6. Library**
+- [ ] **7. Singers**
+- [ ] **8. Search**
+- [ ] **9. Settings**
+- [ ] **10. Listen together**
+- [ ] **11. Welcome, empty, offline, earbuds**
+- [ ] **12. Tidy up and release**
+- [ ] **13. Google account**
+
+---
+
+## 0. Safety net
+
+Nothing visible changes.
+
+1. Flutter 3.47.9 works, `flutter pub get`, `flutter analyze
+   --no-fatal-infos`, `flutter test`. Write the number of passing tests into
+   the notes: it is the baseline.
+2. `.github/workflows/android-release.yml`: builds that are not from `master`
+   must not become the public download. In "Publish build release" use
+   `--latest` only when `$GITHUB_REF_NAME` is `master`, else
+   `--prerelease --latest=false`. The updater already ignores prereleases.
+   Correct the comment at the top and `docs/RELEASING.md`.
+3. `android/app/build.gradle` (the Groovy file is the one Gradle uses): a
+   `debug` build type with `applicationIdSuffix ".dev"` and the name "Noor
+   dev" (`resValue` or a manifest placeholder for the label). Then
+   `flutter run` puts a second app beside the real one, and nobody has to
+   uninstall Noor, which would delete their library.
+4. A test that opens a library saved by today's version (liked, playlists,
+   history, last played, saved albums and singers) and finds all of it. It
+   has to stay green to the end.
+
+Done when: the checks pass, and a push to `claude/noor-v3` gives a test build
+marked "Pre-release" on GitHub while "Latest" stays the last master build.
+
+## 1. Look
+
+Spec 1, 12.
+
+1. `pubspec.yaml`: the families `Inter` (300, 400, 500, 700) and `Fascinate`
+   from `assets/fonts`. Font licences on the licence page
+   (`LicenseRegistry`), texts in `design/noor-v3/LICENSES.md`.
+2. `lib/theme/noor_look.dart`, `noor_shapes.dart`, `noor_icons.dart` and
+   `test/noor_look_test.dart` are there: read them, run the test.
+3. New `lib/widgets/noor3/`: small parts every screen uses, each with a
+   test: `NoorPicture` (artwork in a shape, with or without ring,
+   placeholder), `NoorCircleButton`, `NoorPill`, `NoorChip`, `NoorSwitch`,
+   `NoorHeading` (`**bold**` light), `NoorEmpty`, `NoorTopRow`,
+   `NoorPageHeader`, `NoorStrip`.
+4. `tool/shots/noor_v3_shots_test.dart`: draws any screen at 393 × 852 with
+   the real fonts and `NoorArtwork.debugImageFor` pictures into
+   `build/shots/`. Every later step uses it to compare with `screens/`.
+
+Done when: one picture with all parts looks like the prototype's.
+
+## 2. Frame
+
+Spec 2, 3 (dock and sheets), 12.
+
+1. `lib/screens/noor_stage.dart`: layers, the controller `p`, dragging,
+   Back, nested navigator, small sheet host, message host.
+2. `lib/screens/noor_dock.dart`: bar, black button with all its states, song
+   card, queue card.
+3. The player and queue sheets with their real geometry and simple contents
+   (cover, name, place; list of the queue). They are finished in 4 and 5.
+4. `NebulaApp` starts `NoorStage`. Notices, room events, earbuds and update
+   messages go to the new message host (`NoorToast.showIn` keeps working).
+5. Until their step: Library and Singers open the old `HomeScreen` as a page,
+   Search the old `SearchPage`, the gear the old `SettingsScreen`, the room
+   button the old room sheet. An `InheritedWidget` hides the old
+   `MiniPlayer` in them.
+
+Tests: `p` follows a drag and settles right for slow, fast and half drags;
+Back in every state; no button points at the open page; the black button's
+tap, double tap and hold; song card appears with the first song; sizes 280 ×
+653 to 1280 × 800; text .85 to 1.35.
+
+Done when: a song can be played, paused, opened, queued through and closed
+with the new frame on a phone.
+
+## 3. Home
+
+Spec 4, 13 (log and message of the day), 14.
+
+1. `listening_log.dart` + provider: fed by the player, cleared with History.
+2. `daily_message.dart`, pure Dart, with a test for every kind, for ties, for
+   too little data, for the same day twice, for the day after.
+3. The provider that fetches singers' pages for kinds 0, 1, 2 and 4 when the
+   app opens, at most six requests a day, silently giving up offline.
+4. `lib/screens/noor_home.dart`: the message, the scatter, all states.
+5. Compare with `screens/2-home-*.jpg`.
+
+## 4. Player
+
+Spec 5 (player), 3, 10 (what the player shows in a room).
+
+Cover with the melting wave, ring with dot, sliding, double tap, hold, second
+line for loading, waiting and errors, the 100 % layout, play mode chooser.
+Remember the play mode. No turntable, no volume knob.
+
+Port what these protect: `player_screen_test`, `upnext_and_player_route_test`,
+`youtube_wait_test`, `equalizer_and_volume_test` (without the knob).
+
+Check the frame time while a song plays: `flutter run --profile`, nothing may
+repaint when the player is closed.
+
+## 5. Queue, details, playlists
+
+Spec 5 (queue and sheets), 13 (shuffle), 14, 3 (hold and drag).
+
+1. Shuffle inside `NebulaAudioHandler` first, with tests in
+   `audio_handler_test.dart`: the announced next song is the one that plays;
+   queued songs stay in front; "In order" brings the order back; the list
+   changes while shuffled; end of the list; one song.
+2. `lib/widgets/noor3/song_row.dart`: the row for every list, with swipe,
+   ⋯, actions, hold and drag, TalkBack actions. It takes over the logic of
+   `NoorSongRow` (`_toggleQueue`, `_deleteEverywhere` …) unchanged.
+3. Queue, song details, add to a playlist, new playlist.
+
+Port: `reorder_and_swipe_test`, `song_row_test`, `song_info_*_test`,
+`room_queue_sheet_test`, `settings_text_matches_app_test`.
+
+## 6. Library
+
+Spec 6. `lib/screens/noor_library.dart`, album page, playlist page. From here
+"Library" opens the new page.
+
+A list of 5,000 liked songs opens and scrolls without a hitch
+(`performance_test.dart` has the pattern).
+
+## 7. Singers
+
+Spec 7. Singers, one singer, all songs. Port `singer_screens_test`. Loading,
+failure and "no page found" as today.
+
+## 8. Search
+
+Spec 8. Field, recent, suggestions, results by kind, filter sheet, own
+playlists, offline, voice through Android's window. Port
+`search_suggestions_test`, `search_filter_test`, `search_singer_reveal_test`,
+`offline_test`. `security_audit_test` must pass without a new permission.
+
+## 9. Settings
+
+Spec 9. Every row of today's Settings is there; go through
+`settings_screen.dart` from top to bottom and tick them off. Port
+`settings_and_gestures_test`, `settings_motion_test` (behaviour, not motion),
+`windows_platform_test`.
+
+## 10. Listen together
+
+Spec 10. New page over `roomProvider`. Port `rooms_test`. Try it with two
+phones, one with the old version: both must understand each other.
+
+## 11. Welcome, empty, offline, earbuds
+
+Spec 11. The welcome screens exactly as in `screens/1-sign-up-*.jpg`. Somebody
+who already has a library never sees them.
+
+## 12. Tidy up and release
+
+1. Delete what spec 16 lists. For every deleted test, name the new one that
+   protects the same thing in the notes.
+2. Colours of the launch picture and system bars; `noor_palette` gone;
+   README pictures (`tool/readme`), website text, `docs/TEST_PLAN.md`.
+3. Full run: tests, analyzer, emulator workflow, `docs/ACCEPTANCE.md` on a
+   real phone, update over the current version with a full library.
+4. Ask the owner. Only after a clear yes: merge into `master`.
+
+## 13. Google account
+
+After the release, only when the owner wants it. Needs the owner in the
+Firebase console: Google as a sign-in method, the SHA-1 of the release key, a
+web client id. The app has no Firebase SDK and uses REST; keep it so
+(`google_sign_in` for the token, `accounts:signInWithIdp` for the account).
+Library under `users/<uid>` with rules that let only that user read and write,
+tests in `firebase/rules-test`. Merge on first login, never overwrite. Then the
+box in Settings, the account page, the account screen in Welcome. Say in the
+README what is stored and how to delete it.
+
+---
+
+## Notes
+
+<!-- newest first: date, step, what the next session must know -->
+
+### 2026-12-29, step 0
+
+* Baseline: 1,101 tests pass, 1,106 with the 5 new ones in
+  `test/saved_library_test.dart`. No errors or warnings from the analyzer.
+* **Not proven yet:** nothing was pushed, so nobody has seen a "Pre-release" on
+  GitHub. Look at the first push to `claude/noor-v3`: "Latest" has to stay the
+  last master build. The emulator workflow has not run with the new name either.
+* `flutter run` and `flutter run --profile` install "Noor dev"
+  (`com.noor.music.dev`). Its shortcuts are in `android/app/src/debug/res`: a
+  change to the shortcuts in `src/main` has to be made there too. The emulator
+  workflow uses the `.dev` name.
+* Test versions from GitHub are release builds: they install over the real Noor
+  and keep its library.
+* Fixed on the way, found by tests that failed on Windows: two playlists made in
+  the same instant could get the same id; the log test could not delete its
+  open file.
+* On the owner's computer Flutter 3.47.9 is in `D:\Projects\flutter-3.47.9`; the
+  `flutter` in the PATH is 3.41.4, so use the full path. It changes line
+  endings in `linux/`, `macos/`, `windows/` and adds to
+  `android/gradle.properties`: restore those, do not commit them.
+* Two test runs at once: only when `build/unit_test_assets` is already there.
+  Else both write it and tests fail with "ink_sparkle.frag".
