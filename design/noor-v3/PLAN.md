@@ -197,6 +197,14 @@ tests in `firebase/rules-test`. Merge on first login, never overwrite. Then the
 box in Settings, the account page, the account screen in Welcome. Say in the
 README what is stored and how to delete it.
 
+Set up by the owner on 2026-12-30, in the Firebase project of the rooms:
+Google is on, Anonymous too (the rooms need it). The web client id, public like
+the API key: `928553733032-fqdf0un4o819avju3q1ogijtmi47htjn.apps.googleusercontent.com`.
+SHA-1 of the release key, read from build 282:
+`39:C4:DB:EF:91:4A:BC:72:EA:CD:2A:64:3E:65:E3:8A:D0:DE:25:2A`. Not confirmed
+yet: that it was added to the Android app `com.noor.music` there. Test builds
+`com.noor.music.dev` would need their own.
+
 ---
 
 ## Notes
