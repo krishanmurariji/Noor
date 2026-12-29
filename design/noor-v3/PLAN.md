@@ -12,7 +12,7 @@ screen that is not built yet opens the old one, with the old bottom card
 hidden. The old screens and their tests are deleted only in step 12.
 
 - [x] **0. Safety net**
-- [ ] **1. Look**
+- [x] **1. Look**
 - [ ] **2. Frame**
 - [ ] **3. Home**
 - [ ] **4. Player**
@@ -202,6 +202,27 @@ README what is stored and how to delete it.
 ## Notes
 
 <!-- newest first: date, step, what the next session must know -->
+
+### 2026-12-29, step 1
+
+* Nothing uses the new parts yet: the app looks as before. 1,139 tests pass.
+* `lib/widgets/noor3/`: `noor_buttons.dart` (round button, pill, chip),
+  `noor_top.dart` (top row, page header), the others by their name.
+  `noor_tap.dart` is under all of them: one TalkBack element, 48 px, a line for
+  the keyboard. Use it for new things to tap.
+* A `NoorCircleButton` of 44 takes 48 of the page and a chip 48 in height, for
+  the finger. So leave 4 px less room around them than `app.css` says.
+* `NoorHeading(balanced: true)` breaks lines as the prototype does; use it for
+  what a page says in `NoorLook.message`. `NoorHeading.name` is for names of
+  singers, albums and playlists.
+* In a row of Settings the whole row is the switch and draws
+  `NoorSwitchPicture`.
+* Compare: `tool/shots/noor_v3_shots_test.dart` has `shot(...)`, and
+  `stand_in_art.dart` draws the prototype's covers ('im/kesariya.jpg',
+  'im/a-arijit-singh.jpg'), so both pictures can be laid on each other.
+* The licences are in `assets/licenses` and on Flutter's licence page, but no
+  button in the app opens that page. Ask the owner in step 9 whether Settings
+  gets a "Licences" row.
 
 ### 2026-12-29, step 0
 
