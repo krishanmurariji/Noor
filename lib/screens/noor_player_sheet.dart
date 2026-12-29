@@ -9,11 +9,10 @@ import '../providers/now_playing_provider.dart';
 import '../providers/room_provider.dart';
 import '../theme/noor_icons.dart';
 import '../theme/noor_look.dart';
-import '../theme/noor_shapes.dart';
 import '../widgets/noor3/noor_buttons.dart';
-import '../widgets/noor3/noor_picture.dart';
 import '../widgets/noor3/noor_small_sheet.dart';
 import '../widgets/room_capsule.dart';
+import 'noor_cover.dart';
 import 'noor_dock.dart';
 import 'noor_stage_scope.dart';
 
@@ -79,7 +78,7 @@ class NoorPlayerSheet extends ConsumerWidget {
     final liked = ref.watch(isSongLikedProvider(song));
     final width = size.screen.width;
 
-    final cover = _Cover(now: now, size: size.cover);
+    final cover = NoorCover(size: size.cover, p: p);
     final bigName = Column(children: [
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         Flexible(
@@ -239,10 +238,12 @@ class _Time extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final place = ref.watch(songPlaceProvider);
     final known = place.duration > Duration.zero;
+    final held = ref.watch(draggedPlaceProvider);
     return RepaintBoundary(
       child: Text.rich(
         TextSpan(
-            text: noorTime(place.position),
+            text:
+                noorTime(held == null ? place.position : place.duration * held),
             style: NoorLook.row.copyWith(
                 fontSize: small ? 13.5 : null, fontFeatures: NoorLook.digits),
             children: [
@@ -256,51 +257,4 @@ class _Time extends ConsumerWidget {
       ),
     );
   }
-}
-
-class _Cover extends StatelessWidget {
-  const _Cover({required this.now, required this.size});
-  final NowPlaying now;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final wave = now.playing ? kNoorWave : 0.0;
-    return Semantics(
-      container: true,
-      image: true,
-      label: 'Cover of ${now.song!.title}',
-      child: SizedBox.square(
-        dimension: size,
-        child: Stack(alignment: Alignment.center, children: [
-          Positioned.fill(child: _Ring(wave: wave)),
-          NoorPicture(
-              shape: NoorShape.wave,
-              wave: wave,
-              size: size - 40,
-              iconSize: 40,
-              url: now.song!.thumbnailUrl),
-        ]),
-      ),
-    );
-  }
-}
-
-class _Ring extends ConsumerWidget {
-  const _Ring({required this.wave});
-  final double wave;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => RepaintBoundary(
-        child: CustomPaint(
-          painter: NoorRingPainter(
-            shape: NoorShape.wave,
-            line: NoorLook.line,
-            ink: NoorLook.ink,
-            wave: wave,
-            inset: 2,
-            played: ref.watch(songPlaceProvider).fraction,
-          ),
-        ),
-      );
 }

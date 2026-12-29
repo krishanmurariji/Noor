@@ -1,0 +1,318 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:noor/providers/library_provider.dart';
+import 'package:noor/providers/now_playing_provider.dart';
+import 'package:noor/providers/player_provider.dart';
+import 'package:noor/providers/queue_rules.dart';
+import 'package:noor/screens/noor_cover.dart';
+import 'package:noor/services/rooms/room.dart';
+import 'package:noor/theme/noor_shapes.dart';
+import 'package:noor/widgets/noor3/noor_picture.dart';
+import 'package:noor/widgets/song_info_sheet.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/noor_frame.dart';
+
+/// The new player: its cover, the ring, and what a finger does there.
+
+final songs = [song('Kesariya'), song('Raataan'), song('Tum Hi Ho')];
+const place = PlaybackProgress(Duration(minutes: 1), Duration(minutes: 4));
+
+Future<void> start(WidgetTester t,
+    {NebulaPlayerState? playing,
+    RoomState roomState = const RoomState(),
+    Map<String, Object> prefs = const {},
+    Size size = const Size(393, 852),
+    double text = 1,
+    bool still = false,
+    PlaybackProgress at = place}) async {
+  await startApp(t,
+      playing: playing ?? on(songs[0]),
+      roomState: roomState,
+      prefs: prefs,
+      size: size,
+      text: text,
+      still: still,
+      overrides: [
+        songPlaceProvider.overrideWithValue(at),
+        playingListProvider.overrideWith(
+            (ref) => PlayingList(id: 'l', title: 'L', songs: songs)),
+      ]);
+  await openPlace(t, 1);
+}
+
+Finder cover() => find.byType(NoorCover);
+Finder picture() => find.descendant(
+    of: cover(),
+    matching: find.byWidgetPredicate((w) => w is NoorPicture && w.size > 60));
+double wave(WidgetTester t) => t.widget<NoorPicture>(picture()).wave;
+Finder dot() => find.byKey(const ValueKey('ring dot'));
+NoorRingPainter ring(WidgetTester t) => t
+    .widgetList<CustomPaint>(
+        find.descendant(of: cover(), matching: find.byType(CustomPaint)))
+    .map((c) => c.painter)
+    .whereType<NoorRingPainter>()
+    .first;
+Future<void> slide(WidgetTester t, double dx, {int ms = 500}) async {
+  await t.timedDragFrom(
+      t.getCenter(cover()), Offset(dx, 0), Duration(milliseconds: ms));
+  await rest(t);
+}
+
+void main() {
+  setUpAll(realLetters);
+
+  testWidgets(
+      'a wave while it plays, a circle when paused, in between it '
+      'melts', (t) async {
+    await start(t);
+    expect(wave(t), closeTo(kNoorWave, .0001));
+    player.show(on(songs[0], NebulaPlayerStatus.paused));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 250));
+    expect(wave(t), inExclusiveRange(0, kNoorWave));
+    expect(ring(t).wave, wave(t), reason: 'the ring goes along');
+    await rest(t);
+    expect(wave(t), 0);
+  });
+
+  testWidgets('with less motion it changes at once', (t) async {
+    await start(t, still: true);
+    player.show(on(songs[0], NebulaPlayerStatus.paused));
+    await t.pump();
+    await t.pump();
+    expect(wave(t), 0);
+  });
+
+  testWidgets('at rest nothing asks for another frame', (t) async {
+    await start(t);
+    expect(t.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets(
+      'sliding: left the next song, right the one before, round at '
+      'the ends', (t) async {
+    await start(t);
+    await slide(t, -150);
+    await slide(t, 150);
+    await slide(t, 150);
+    expect(player.did, ['play Raataan', 'play Kesariya', 'play Tum Hi Ho']);
+    expect(player.queue, hasLength(3));
+    expect(t.getCenter(picture()).dx, closeTo(196.5, .6), reason: 'it is back');
+  });
+
+  testWidgets('a short slide, or one taken back, changes nothing', (t) async {
+    await start(t);
+    await slide(t, -50);
+    final g = await t.startGesture(t.getCenter(cover()));
+    for (final dx in [-60.0, -90.0, 80.0, 60.0]) {
+      await g.moveBy(Offset(dx, 0));
+      await t.pump(const Duration(milliseconds: 60));
+    }
+    await g.up();
+    await rest(t);
+    expect(player.did, isEmpty);
+  });
+
+  testWidgets('the picture follows the finger, the ring stays', (t) async {
+    await start(t);
+    final g = await t.startGesture(t.getCenter(cover()));
+    await g.moveBy(const Offset(-30, 0));
+    await g.moveBy(const Offset(-60, 0));
+    await t.pump();
+    expect(t.getCenter(picture()).dx, lessThan(150));
+    expect(t.getCenter(cover()).dx, closeTo(196.5, .6));
+    await g.up();
+    await rest(t);
+  });
+
+  testWidgets('sliding can be switched off', (t) async {
+    await start(t, prefs: {'noor_gestures_off': '["playerRecordSwipe"]'});
+    await slide(t, -150);
+    expect(player.did, isEmpty);
+  });
+
+  testWidgets('two taps like the song with a heart, two more take it back',
+      (t) async {
+    await start(t);
+    Future<void> twice() async {
+      await t.tap(cover());
+      await t.pump(const Duration(milliseconds: 120));
+      await t.tap(cover());
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+    }
+
+    bool liked() => box(t).read(isSongLikedProvider(songs[0]));
+    await twice();
+    expect(liked(), isTrue);
+    await rest(t);
+    await twice();
+    expect(liked(), isFalse);
+    // Two slow taps are nothing.
+    await t.tap(cover());
+    await t.pump(const Duration(milliseconds: 500));
+    await t.tap(cover());
+    await rest(t);
+    expect(liked(), isFalse);
+    expect(player.did, isEmpty);
+  });
+
+  testWidgets('holding it opens the details', (t) async {
+    await start(t);
+    await t.longPress(cover());
+    await rest(t);
+    expect(find.byType(SongInfoSheet), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  group('the dot on the ring', () {
+    testWidgets(
+        'dragged half way round: the time goes along, the song jumps '
+        'when the finger lets go', (t) async {
+      await start(t);
+      expect(find.text('01:00  |  04:00', findRichText: true), findsOneWidget);
+      final middle = t.getCenter(cover());
+      final g = await t.startGesture(t.getCenter(dot()));
+      await g.moveTo(middle + const Offset(90, 90));
+      await g.moveTo(middle + const Offset(0, 120));
+      await t.pump();
+      expect(find.text('02:00  |  04:00', findRichText: true), findsOneWidget);
+      expect(player.place, isNull);
+      await g.up();
+      await rest(t);
+      expect(player.place, const Duration(minutes: 2));
+      expect(player.did, ['seek']);
+      expect(find.text('01:00  |  04:00', findRichText: true), findsOneWidget,
+          reason: 'from here on the song itself says where it is');
+    });
+
+    testWidgets('past the top it stops', (t) async {
+      await start(t);
+      final middle = t.getCenter(cover());
+      final g = await t.startGesture(t.getCenter(dot()));
+      await g.moveTo(middle + const Offset(20, -110));
+      await g.moveTo(middle + const Offset(-20, -110));
+      await g.up();
+      await rest(t);
+      expect(player.place, Duration.zero);
+    });
+
+    testWidgets('is not there while a song loads or failed', (t) async {
+      await start(t, playing: on(songs[0], NebulaPlayerStatus.loading));
+      expect(dot(), findsNothing);
+      expect(ring(t).played, isNull);
+      player.show(on(songs[0], NebulaPlayerStatus.error));
+      await rest(t);
+      expect(dot(), findsNothing);
+      expect(find.text('Could not play. Tap play to try again.'), findsWidgets);
+    });
+
+    testWidgets('TalkBack moves it in steps of ten seconds', (t) async {
+      final view = t.ensureSemantics();
+      await start(t);
+      final node = t.getSemantics(labelled('Place in the song'));
+      expect(node.value, '01:00 of 04:00');
+      expect(node.increasedValue, '01:10');
+      t.binding.performSemanticsAction(SemanticsActionEvent(
+          type: SemanticsAction.increase,
+          viewId: t.view.viewId,
+          nodeId: node.id));
+      expect(player.place, const Duration(seconds: 70));
+      view.dispose();
+    });
+  });
+
+  group('in a room', () {
+    final guest = RoomState(
+        role: RoomRole.listener,
+        code: 'K7QM2X',
+        room: room(['Aisha', 'Me', 'Rohan', 'Zoya'], playing: songs[0]));
+
+    testWidgets("someone else leads: neither slide nor dot, it says so",
+        (t) async {
+      await start(t, roomState: guest);
+      expect(find.text('Aisha leads'), findsOneWidget);
+      await slide(t, -150);
+      expect(player.did, ['next'], reason: 'that says who picks the songs');
+      final g = await t.startGesture(t.getCenter(dot()));
+      await g.moveBy(const Offset(-40, 60));
+      await g.up();
+      await rest(t);
+      expect(player.place, place.position, reason: 'nothing moved');
+    });
+
+    testWidgets('the others are on the ring', (t) async {
+      final view = t.ensureSemantics();
+      await start(t, roomState: guest);
+      expect(labelled('Aisha leads'), findsWidgets);
+      expect(labelled('Rohan listens'), findsOneWidget);
+      expect(labelled('You listen'), findsOneWidget);
+      expect(find.text('+1'), findsOneWidget);
+      rooms.show(const RoomState());
+      await rest(t);
+      expect(find.text('+1'), findsNothing);
+      view.dispose();
+    });
+  });
+
+  testWidgets('the first opened player says that the cover slides, once',
+      (t) async {
+    await start(t, prefs: {'noor_hint_slide_cover': false});
+    expect(find.text('Slide the cover for the next song'), findsOneWidget);
+    final p = await SharedPreferences.getInstance();
+    expect(p.getBool('noor_hint_slide_cover'), isTrue);
+    await openPlace(t, 0);
+    await openPlace(t, 1);
+    expect(find.text('Slide the cover for the next song'), findsNothing);
+  });
+
+  testWidgets('the play mode is there again after a restart', (t) async {
+    await start(t);
+    box(t).read(playModeProvider.notifier).set(NoorPlayMode.shuffle);
+    await rest(t);
+    final p = await SharedPreferences.getInstance();
+    expect(p.getString('noor_play_mode'), 'shuffle');
+    await t.pumpWidget(const SizedBox());
+    await start(t, prefs: {'noor_play_mode': 'shuffle'});
+    expect(box(t).read(playModeProvider), NoorPlayMode.shuffle);
+  });
+
+  testWidgets('a broken saved play mode is no harm', (t) async {
+    await start(t, prefs: {'noor_play_mode': 7});
+    expect(box(t).read(playModeProvider), NoorPlayMode.inOrder);
+  });
+
+  testWidgets('waiting for YouTube says for how long', (t) async {
+    await start(t,
+        playing: NebulaPlayerState(
+            song: songs[0],
+            status: NebulaPlayerStatus.loading,
+            cooldownSeconds: 12));
+    expect(find.text('YouTube is busy, plays in 12 s'), findsWidgets);
+  });
+
+  testWidgets('TalkBack has every gesture of the cover', (t) async {
+    final view = t.ensureSemantics();
+    await start(t);
+    final data =
+        t.getSemantics(labelled('Cover of Kesariya')).getSemanticsData();
+    final names = [
+      for (final id in data.customSemanticsActionIds!)
+        CustomSemanticsAction.getAction(id)!.label
+    ];
+    expect(names, ['Next song', 'Previous song', 'Like', 'Song details']);
+    view.dispose();
+  });
+
+  for (final size in const [Size(280, 653), Size(360, 640), Size(800, 1280)]) {
+    testWidgets('fits ${size.width.round()} with large text', (t) async {
+      await start(t, size: size, text: 1.35);
+      expect(t.takeException(), isNull);
+      await openPlace(t, 2);
+      expect(t.takeException(), isNull);
+      expect(t.getSize(cover()).width, greaterThanOrEqualTo(120));
+    });
+  }
+}

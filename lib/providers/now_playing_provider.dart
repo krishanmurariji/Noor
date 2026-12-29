@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/song.dart';
 import '../services/audio_handler.dart';
@@ -88,6 +90,10 @@ final songPlaceProvider = Provider.autoDispose<PlaybackProgress>((ref) {
       Duration(milliseconds: halves * 500), Duration(milliseconds: length));
 });
 
+/// Where a finger holds the dot of the ring, from 0 to 1. Null: nobody does,
+/// the song's own place counts.
+final draggedPlaceProvider = StateProvider.autoDispose<double?>((ref) => null);
+
 /// "02:46", or "1:02:46" for the very long ones.
 String noorTime(Duration d) {
   String two(int n) => '$n'.padLeft(2, '0');
@@ -122,8 +128,20 @@ final playModeProvider =
 class PlayModeNotifier extends StateNotifier<NoorPlayMode> {
   PlayModeNotifier(this._ref) : super(NoorPlayMode.inOrder) {
     readAgain();
+    unawaited(_load());
   }
   final Ref _ref;
+  static const _kMode = 'noor_play_mode';
+
+  /// The mode chosen last time, unless one was chosen (or asked for by voice)
+  /// while it was read.
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.get(_kMode);
+    if (!mounted || state != NoorPlayMode.inOrder) return;
+    final mode = NoorPlayMode.values.where((m) => m.name == saved).firstOrNull;
+    if (mode != null && mode != state) _tell(mode);
+  }
 
   void readAgain() {
     try {
@@ -136,6 +154,12 @@ class PlayModeNotifier extends StateNotifier<NoorPlayMode> {
   }
 
   void set(NoorPlayMode mode) {
+    _tell(mode);
+    unawaited(SharedPreferences.getInstance()
+        .then<void>((p) => p.setString(_kMode, mode.name)));
+  }
+
+  void _tell(NoorPlayMode mode) {
     state = mode;
     try {
       _ref.read(audioHandlerProvider).setPlayMode(switch (mode) {

@@ -13,6 +13,9 @@ class NoorToast {
 
   static OverlayEntry? _entry;
 
+  /// A message is on the screen: a hint waits for another time.
+  static bool get showing => _entry != null;
+
   /// What stands at the bottom of the screen now, in px: the message keeps
   /// above it. The frame sets it (the dock, or the player when it is open).
   static final below = ValueNotifier<double>(0);

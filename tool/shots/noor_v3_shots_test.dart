@@ -16,6 +16,8 @@ import 'package:noor/providers/daily_provider.dart';
 import 'package:noor/providers/now_playing_provider.dart';
 import 'package:noor/providers/player_provider.dart';
 import 'package:noor/providers/queue_rules.dart';
+import 'package:noor/providers/room_provider.dart';
+import 'package:noor/services/rooms/room.dart';
 import 'package:noor/screens/noor_dock.dart';
 import 'package:noor/screens/noor_stage.dart';
 import 'package:noor/screens/noor_stage_scope.dart';
@@ -102,6 +104,14 @@ void main() {
   testWidgets('the frame: queue', (t) => _frame(t, 'frame-queue', 2));
   testWidgets('the frame: paused',
       (t) => _frame(t, 'frame-paused', 1, status: NebulaPlayerStatus.paused));
+  testWidgets(
+      'the player: loading',
+      (t) =>
+          _frame(t, 'player-loading', 1, status: NebulaPlayerStatus.loading));
+  testWidgets(
+      'the player: a room',
+      (t) => _frame(t, 'player-room', 1,
+          room: _room(['Aisha', 'Krishan', 'Rohan']), me: 'krishan'));
   testWidgets('the frame: choosing a play mode',
       (t) => _frame(t, 'frame-mode', 1, choosing: NoorPlayMode.shuffle));
   testWidgets('Home', (t) => _home(t, 'home', _taste));
@@ -222,14 +232,44 @@ Future<void> _home(WidgetTester t, String name, HomeView view,
   ]);
 }
 
+/// A room that stands still. The first of [names] leads.
+class _Room extends RoomNotifier {
+  _Room(Ref ref, RoomSnapshot room, this.me) : super(ref, null) {
+    state = RoomState(
+        role: room.starUid == me ? RoomRole.star : RoomRole.listener,
+        code: room.code,
+        room: room);
+  }
+  final String me;
+  @override
+  String get uid => me;
+}
+
+RoomSnapshot _room(List<String> names) => RoomSnapshot(
+    code: 'K7QM2X',
+    name: "${names.first}'s room",
+    starUid: names.first.toLowerCase(),
+    starName: names.first,
+    members: [
+      for (final (i, n) in names.indexed) RoomMember(n.toLowerCase(), n, i, i)
+    ],
+    knocks: const [],
+    asks: const [],
+    blocked: const {},
+    play: RoomPlay(_songs[0], 0, true, 1),
+    queue: _songs.sublist(1),
+    notes: const {});
+
 /// The frame over an empty page.
 Future<void> _frame(WidgetTester t, String name, int place,
     {NebulaPlayerStatus status = NebulaPlayerStatus.playing,
     Song? song,
     NoorPlayMode? choosing,
+    RoomSnapshot? room,
+    String me = '',
     Size size = const Size(393, 852),
     double text = 1}) async {
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues({'noor_hint_slide_cover': true});
   await shot(
       t,
       name,
@@ -246,6 +286,8 @@ Future<void> _frame(WidgetTester t, String name, int place,
       overrides: [
         playerProvider.overrideWith((ref) => _Player(
             NebulaPlayerState(song: song ?? _songs[0], status: status))),
+        if (room != null)
+          roomProvider.overrideWith((ref) => _Room(ref, room, me)),
         songPlaceProvider.overrideWithValue(const PlaybackProgress(
             Duration(minutes: 2, seconds: 46),
             Duration(minutes: 4, seconds: 28))),

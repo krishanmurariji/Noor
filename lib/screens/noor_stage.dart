@@ -380,6 +380,8 @@ class _NoorStageState extends ConsumerState<NoorStage>
 
   @override
   Widget build(BuildContext context) {
+    // From the start on, so the chosen mode holds before the player opens.
+    ref.listen(playModeProvider, (_, __) {});
     ref.listen<bool>(nowPlayingProvider.select((n) => n.song != null),
         (_, has) => has ? _settled() : moveTo(0));
 

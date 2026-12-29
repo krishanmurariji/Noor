@@ -15,7 +15,7 @@ hidden. The old screens and their tests are deleted only in step 12.
 - [x] **1. Look**
 - [x] **2. Frame**
 - [x] **3. Home**
-- [ ] **4. Player**
+- [x] **4. Player**
 - [ ] **5. Queue, details, playlists**
 - [ ] **6. Library**
 - [ ] **7. Singers**
@@ -311,3 +311,13 @@ emulator tests are changed for the new Home but have not run.
 * `NoorPull` has `onDown` now; `NoorStageControl` has `place`.
 * Tests that measure widths load the real letters (`noor_home_test.dart`): the
   test font is about twice as wide.
+
+**Step 4 (29 December 2026).** `lib/screens/noor_cover.dart` is the cover with
+its ring; `test/support/noor_frame.dart` starts the new app for tests.
+* The dot stops at the top: past the end of a song is not its beginning. It
+  lands at most one second before the end.
+* The heart over the cover shows only for a like, not when it is taken back.
+* More than two others in a room: the fourth place says "+2".
+* The play mode is kept as `noor_play_mode`. A shuffle asked for by voice is
+  not kept: it was for that list.
+* Hints wait while another message shows.
