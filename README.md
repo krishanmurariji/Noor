@@ -204,7 +204,7 @@ Noor/
 ├─ test/            unit and widget tests (services, gestures, screens)
 ├─ tool/readme/     makes the README art, screenshots and GIFs from the real widgets
 ├─ docs/            releasing guide, acceptance checklist, README graphics
-└─ android/         launcher icons, the girl on the launch screen
+└─ android/         launcher icons, the logo on the launch screen
 ```
 
 <img src="docs/readme/divider.svg" width="100%" alt="">

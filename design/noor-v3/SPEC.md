@@ -634,7 +634,7 @@ Follow these. If the owner says otherwise, change the table first.
 | No previous and next buttons | slide the cover or the song card |
 | Dark mode | not now |
 | Google account | built, section 21 |
-| App icon and launch picture | step 12: background `page`; the icon itself stays until the owner has a new one |
+| App icon and launch picture | built, section 26 |
 
 ## 18. Changed by the owner after the first phone test
 
@@ -823,3 +823,13 @@ The same in the Library, albums, playlists, singers, search and the queue.
 * **Song details**, in a row and in the player: a small circle turns until all
   of it is known, then every card shows at the same moment. The row grows once,
   smoothly. An artist's page that takes over 4 seconds is not waited for.
+
+## 26. The logo, chosen by the owner on 30 December 2026
+
+* The logo is the two o's of the word "Noor", in `ink` on `page`. Like the two
+  reels of a cassette.
+* **App icon:** the o's take 56 of the 72 parts of the width that a phone
+  shows. Phones that colour their icons use the same drawing.
+* **While the app opens:** `page` with the logo in the middle, 120 wide,
+  instead of the white screen with the girl. Android draws it first and
+  `NoorOpening` (`lib/widgets/noor3/noor_mark.dart`) after it, both the same.

@@ -12,13 +12,13 @@ import 'app.dart';
 import 'app_version.dart';
 import 'providers/library_provider.dart';
 import 'theme/noor_licenses.dart';
-import 'theme/noor_palette.dart';
 import 'services/app_log.dart';
 import 'services/exit_reasons.dart';
 import 'services/cpu_watch.dart';
 import 'package:path_provider/path_provider.dart';
 import 'services/audio_handler.dart';
 import 'services/launch_requests.dart';
+import 'widgets/noor3/noor_mark.dart';
 
 /// Platforms the audio stack (just_audio + audio_service) really supports.
 bool get isSupportedPlatform {
@@ -143,17 +143,8 @@ class _BootstrapState extends State<_Bootstrap> {
                 FilledButton(onPressed: _retry, child: const Text('Try again')),
           );
         }
-        // While the audio service starts: the same white screen with the
-        // Noor girl as the launch screen, so the two join up seamlessly.
-        return const ColoredBox(
-          color: NoorColors.ivory,
-          child: Center(
-            child: Image(
-              image: AssetImage('assets/images/noor_girl.png'),
-              height: 152,
-            ),
-          ),
-        );
+        // While the audio service starts: the launch screen goes on.
+        return const NoorOpening();
       },
     );
   }
