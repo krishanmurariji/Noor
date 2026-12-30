@@ -580,7 +580,7 @@ void main() {
         reason: 'the button for the play mode stands there');
     expect(find.descendant(of: list, matching: labelled('Play mode')),
         findsOneWidget);
-    await t.tap(find.descendant(of: list, matching: find.text('Kesariya')));
+    await t.tap(find.descendant(of: list, matching: labelled('Play Kesariya')));
     await rest(t);
     expect(player.did, ['play Kesariya']);
   });

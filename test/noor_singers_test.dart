@@ -210,7 +210,7 @@ void main() {
       final second = find.byType(NoorSongRow).at(1);
       await scrollTo(t, second);
       final Song s = t.widget<NoorSongRow>(second).song;
-      await t.tap(second);
+      await t.tap(playIn(second));
       await rest(t);
       expect(player.did, ['play ${s.title}']);
       expect(player.queue!.length, greaterThan(4));
@@ -318,7 +318,7 @@ void main() {
       await rest(t);
       final names = [for (final s in shown()) s.title.toLowerCase()];
       expect(names, [...names]..sort());
-      await t.tap(find.byType(NoorSongRow).first);
+      await t.tap(playIn(find.byType(NoorSongRow).first));
       await rest(t);
       expect(player.queue, shown());
     });

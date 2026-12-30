@@ -58,8 +58,6 @@ class NoorLibrary extends ConsumerStatefulWidget {
 
 class _NoorLibraryState extends ConsumerState<NoorLibrary> {
   final _scroll = ScrollController();
-  final _slider = GlobalKey<NoorCardSliderState>();
-  double _swiped = 0;
 
   /// The card a finger holds, when it can be deleted.
   NoorCardItem? _held;
@@ -227,54 +225,42 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
       color: NoorLook.page,
       child: Stack(children: [
         if (ready && open != null) _behind(open.url),
-        GestureDetector(
-          excludeFromSemantics: true,
-          behavior: HitTestBehavior.opaque,
-          onHorizontalDragStart: (_) => _swiped = 0,
-          onHorizontalDragUpdate: (d) => _swiped += d.delta.dx,
-          onHorizontalDragEnd: (_) {
-            if (_swiped.abs() > 45) {
-              _slider.currentState?.step(_swiped < 0 ? 1 : -1);
-            }
-          },
-          child: CustomScrollView(controller: _scroll, slivers: [
-            const SliverToBoxAdapter(child: NoorTopRow()),
-            // Not before the saved lists are read: they would jump in one
-            // after the other.
-            if (ready && open == null)
-              SliverToBoxAdapter(
-                child: NoorEmpty(
-                    shape: NoorShape.wave,
-                    icon: NoorGlyph.heart,
-                    title: 'Nothing here yet',
-                    line: 'Songs you like, your playlists and the albums you '
-                        'keep show here. Search for a song to begin.'),
-              ),
-            if (open != null && body != null) ...[
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 18),
-                  child: NoorCardSlider(
-                    key: _slider,
-                    items: cards,
-                    open: at,
-                    onPlay: list == null ? null : () => actions.playList(list),
-                    onOpen: (id) => _open(id, open.id),
-                    onOrder: (ids) {
-                      if (!_binned) _order(ids);
-                      _binned = false;
-                    },
-                    onHeld: (p) =>
-                        setState(() => _held = p?.onRemove == null ? null : p),
-                  ),
+        CustomScrollView(controller: _scroll, slivers: [
+          const SliverToBoxAdapter(child: NoorTopRow()),
+          // Not before the saved lists are read: they would jump in one
+          // after the other.
+          if (ready && open == null)
+            SliverToBoxAdapter(
+              child: NoorEmpty(
+                  shape: NoorShape.wave,
+                  icon: NoorGlyph.heart,
+                  title: 'Nothing here yet',
+                  line: 'Songs you like, your playlists and the albums you '
+                      'keep show here. Search for a song to begin.'),
+            ),
+          if (open != null && body != null) ...[
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 18),
+                child: NoorCardSlider(
+                  items: cards,
+                  open: at,
+                  onPlay: list == null ? null : () => actions.playList(list),
+                  onOpen: (id) => _open(id, open.id),
+                  onOrder: (ids) {
+                    if (!_binned) _order(ids);
+                    _binned = false;
+                  },
+                  onHeld: (p) =>
+                      setState(() => _held = p?.onRemove == null ? null : p),
                 ),
               ),
-              const SliverToBoxAdapter(child: SizedBox(height: 10)),
-              ...body.slivers,
-            ],
-            SliverToBoxAdapter(child: SizedBox(height: noorPageEnd(context))),
-          ]),
-        ),
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 10)),
+            ...body.slivers,
+          ],
+          SliverToBoxAdapter(child: SizedBox(height: noorPageEnd(context))),
+        ]),
         _bin(),
       ]),
     );
@@ -509,14 +495,15 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
       void Function(int, int)? onMove}) {
     if (songs.isEmpty) return (list: null, slivers: const []);
     final actions = ref.read(songActionsProvider);
+    final all = list ?? PlayingList(id: id, title: id, songs: songs);
     return (
-      list: list ?? PlayingList(id: id, title: id, songs: songs),
+      list: all,
       slivers: [
         NoorSongSliver(
           key: ValueKey(card.id),
           songs: songs,
           list: kind,
-          onTap: onTap ?? (song) => actions.playFrom(id, song),
+          onPlay: onTap ?? (song) => actions.playFrom(all, song),
           onMove: onMove,
         ),
       ]
@@ -620,7 +607,7 @@ class NoorAlbumPage extends ConsumerWidget {
           NoorSongSliver(
               songs: songs,
               list: NoorSongList.other,
-              onTap: (song) => actions.playList(list, start: song)),
+              onPlay: (song) => actions.playList(list, start: song)),
         SliverToBoxAdapter(child: SizedBox(height: noorPageEnd(context))),
       ]),
     );
@@ -669,7 +656,7 @@ class NoorPlaylistPage extends ConsumerWidget {
           NoorSongSliver(
             songs: songs,
             list: NoorSongList.playlist,
-            onTap: (song) => actions.playFrom(PlayingList.playlist, song),
+            onPlay: (song) => actions.playFrom(list, song),
             onMove: (from, to) => ref
                 .read(playlistProvider.notifier)
                 .moveSong(id, songs[from].videoId, to),

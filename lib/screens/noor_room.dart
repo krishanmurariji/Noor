@@ -791,8 +791,7 @@ class _RequestsState extends ConsumerState<_Requests> {
       if (song != null && a.isSong) {
         add(
           id: a.id,
-          picture: NoorPicture(
-              shape: NoorShape.wave, size: 46, url: song.thumbnailUrl),
+          picture: NoorSongPicture(url: song.thumbnailUrl),
           title: song.title,
           line: '${a.name} would like this',
           yes: (

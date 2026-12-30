@@ -9,14 +9,16 @@ import '../../providers/gesture_settings_provider.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/now_playing_provider.dart';
 import '../../providers/song_actions_provider.dart';
-import '../../screens/noor_stage_scope.dart';
 import '../../theme/noor_icons.dart';
 import '../../theme/noor_look.dart';
-import '../../theme/noor_shapes.dart';
 import '../noor_toast.dart';
+import 'list_parts.dart';
+import 'noor_buttons.dart';
 import 'noor_picture.dart';
+import 'noor_spinner.dart';
 import 'noor_tap.dart';
 import 'playlist_ring.dart';
+import 'song_details.dart';
 
 /// The lists a song can stand in. It decides what can be done with it there.
 enum NoorSongList {
@@ -57,8 +59,9 @@ class _LeftSwipe extends HorizontalDragGestureRecognizer {
       computeHitSlop(pointerDeviceKind, gestureSettings);
 }
 
-/// A song in a list: cover, name, singer. A tap plays it; swiped to the left
-/// it shows its actions. The same row everywhere.
+/// A song in a list: cover, name, singer and Play. Only Play plays it. A tap on
+/// the rest opens what is known of it; swiped to the left it shows its
+/// actions. The same row everywhere.
 class NoorSongRow extends ConsumerStatefulWidget {
   const NoorSongRow({
     super.key,
@@ -66,7 +69,9 @@ class NoorSongRow extends ConsumerStatefulWidget {
     required this.list,
     this.index = 0,
     this.count = 1,
-    this.onTap,
+    this.onPlay,
+    this.onOpen,
+    this.opened = false,
     this.onMove,
     this.ground = NoorLook.page,
   });
@@ -77,9 +82,13 @@ class NoorSongRow extends ConsumerStatefulWidget {
   /// Its place in the list, for TalkBack's "Move up" and the queue.
   final int index, count;
 
-  /// Instead of playing it in its own list. The song that plays opens the
-  /// player all the same.
-  final VoidCallback? onTap;
+  /// Instead of playing it in the list it belongs to. On the song that plays
+  /// the button pauses it.
+  final VoidCallback? onPlay;
+
+  /// Opens and closes the details under it.
+  final VoidCallback? onOpen;
+  final bool opened;
 
   /// Moves it to another place: TalkBack's way to drag.
   final void Function(int from, int to)? onMove;
@@ -158,15 +167,20 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
 
   void _tapped() {
     if (_open) return _shut();
-    final onTap = widget.onTap;
-    if (widget.list == NoorSongList.queue && onTap != null) return onTap();
+    HapticFeedback.selectionClick();
+    widget.onOpen?.call();
+  }
+
+  void _play() {
+    if (_open) return _shut();
     HapticFeedback.lightImpact();
     final now = ref.read(nowPlayingProvider);
     if (now.live && now.song?.videoId == _song.videoId) {
-      NoorStageScope.of(context)?.moveTo(1);
+      ref.read(playingActionsProvider).playPause();
       return;
     }
-    onTap == null ? _actions.play(_song) : onTap();
+    final onPlay = widget.onPlay;
+    onPlay == null ? _actions.play(_song) : onPlay();
   }
 
   bool _guestInQueue() {
@@ -263,40 +277,34 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
           const CustomSemanticsAction(label: 'Move down'): () =>
               onMove(widget.index, widget.index + 1),
       },
+      expanded: widget.opened,
       child: NoorTap(
         onTap: _tapped,
         radius: 18,
         selected: playing ? true : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: Container(
+          height: height,
+          padding: const EdgeInsets.only(left: 20),
           child: Row(children: [
-            NoorPicture(
-                shape: NoorShape.wave, size: 46, url: _song.thumbnailUrl),
-            const SizedBox(width: 14),
+            NoorSongPicture(url: _song.thumbnailUrl, playing: playing),
+            const SizedBox(width: 12),
             Expanded(
-              child: Container(
-                height: height,
-                padding: EdgeInsets.only(right: swipes ? 0 : 36),
-                alignment: Alignment.centerLeft,
-                decoration: const BoxDecoration(
-                    border: Border(bottom: BorderSide(color: NoorLook.line))),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(_song.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: playing
-                            ? NoorLook.row.copyWith(fontWeight: NoorLook.strong)
-                            : NoorLook.row),
-                    const SizedBox(height: 2),
-                    Text(_song.artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: NoorLook.small),
-                  ],
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(_song.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: playing
+                          ? NoorLook.row.copyWith(fontWeight: NoorLook.strong)
+                          : NoorLook.row),
+                  const SizedBox(height: 2),
+                  Text(_song.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: NoorLook.small),
+                ],
               ),
             ),
           ]),
@@ -307,25 +315,37 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
     final face = ColoredBox(
       color: widget.ground,
       child: Stack(children: [
-        row,
-        // Only for who switched the swipe off: there has to be another way.
-        if (!swipes)
-          Positioned(
-            right: 8,
-            top: 0,
-            bottom: 0,
-            width: 48,
-            child: ExcludeSemantics(
+        Row(children: [
+          Expanded(child: row),
+          // Only for who switched the swipe off: there has to be another way.
+          if (!swipes)
+            ExcludeSemantics(
               // TalkBack has the actions on the row itself.
               child: NoorTap(
                 onTap: () => _open ? _shut() : _reveal(),
                 label: 'Actions for ${_song.title}',
                 radius: 24,
-                child: const Center(
-                    child: NoorIcon(NoorGlyph.more,
-                        size: 19, color: NoorLook.ink)),
+                child: const SizedBox.square(
+                  dimension: 48,
+                  child: Center(
+                      child: NoorIcon(NoorGlyph.more,
+                          size: 19, color: NoorLook.ink)),
+                ),
               ),
-            ),
+            )
+          else
+            const SizedBox(width: 8),
+          _PlayButton(song: _song, onTap: _play),
+          const SizedBox(width: 16),
+        ]),
+        if (!widget.opened)
+          const Positioned(
+            left: 20 + NoorSongPicture.width + 12,
+            right: 20,
+            bottom: 0,
+            child: IgnorePointer(
+                child: SizedBox(
+                    height: 1, child: ColoredBox(color: NoorLook.line))),
           ),
       ]),
     );
@@ -393,6 +413,43 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Plays the song; pauses it when it is the one that plays.
+class _PlayButton extends ConsumerWidget {
+  const _PlayButton({required this.song, required this.onTap});
+  final Song song;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (playing, loading) = ref.watch(nowPlayingProvider.select((n) {
+      final mine = n.live && n.song?.videoId == song.videoId;
+      return (mine && n.playing, mine && n.loading);
+    }));
+    if (loading) {
+      return Semantics(
+        label: 'Loading',
+        child: Container(
+          width: 40,
+          height: 40,
+          margin: const EdgeInsets.all(4),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+              shape: BoxShape.circle, border: Border.all(color: NoorLook.line)),
+          child: const NoorSpinner(size: 16, color: NoorLook.ink),
+        ),
+      );
+    }
+    return NoorCircleButton(
+      icon: playing ? NoorGlyph.pause : NoorGlyph.play,
+      label: '${playing ? 'Pause' : 'Play'} ${song.title}',
+      size: 40,
+      iconSize: 14,
+      filled: playing,
+      onTap: onTap,
     );
   }
 }
@@ -478,76 +535,248 @@ class _HoldToMove extends ReorderableDragStartListener {
           delay: NoorLook.holdSong, debugOwner: this);
 }
 
-/// Songs one under the other, for a [CustomScrollView]. With [onMove] they
-/// can be held and dragged to another place; nothing on the screen says so.
-class NoorSongSliver extends StatelessWidget {
+/// Songs one under the other, for a [CustomScrollView]. A tap opens one into a
+/// card with what is known of it, one at a time. With [onMove] they can be held
+/// and dragged to another place; nothing on the screen says so.
+class NoorSongSliver extends StatefulWidget {
   const NoorSongSliver({
     super.key,
     required this.songs,
     required this.list,
-    this.onTap,
+    this.onPlay,
     this.onMove,
     this.ground = NoorLook.page,
     this.lifted = NoorLook.raised,
+    this.raised = NoorLook.bar,
   });
 
   final List<Song> songs;
   final NoorSongList list;
-  final void Function(Song song)? onTap;
+  final void Function(Song song)? onPlay;
 
   /// From where to where, the place counted without the song itself.
   final void Function(int from, int to)? onMove;
   final Color ground;
 
-  /// The colour of the song a finger holds.
-  final Color lifted;
-
-  Widget _row(int i, [Color? on]) => NoorSongRow(
-        song: songs[i],
-        list: list,
-        index: i,
-        count: songs.length,
-        ground: on ?? ground,
-        onTap: onTap == null ? null : () => onTap!(songs[i]),
-        onMove: onMove,
-      );
+  /// The colour of the song a finger holds, and of the card of an open one.
+  final Color lifted, raised;
 
   @override
-  Widget build(BuildContext context) {
-    final height = NoorSongRow.heightOf(context);
-    final move = onMove;
-    // One song can be in a broken list twice: its place makes the key whole.
+  State<NoorSongSliver> createState() => _NoorSongSliverState();
+}
+
+class _NoorSongSliverState extends State<NoorSongSliver>
+    with TickerProviderStateMixin {
+  /// The open song, and the one that closes while it opens.
+  String? _opened, _closing;
+  late final AnimationController _in = _new(), _out = _new();
+  AnimationController _new() =>
+      AnimationController(vsync: this, duration: NoorLook.sheet);
+
+  /// How high the details are.
+  double _high = 0, _closingHigh = 0;
+
+  List<Song> get songs => widget.songs;
+
+  @override
+  void didUpdateWidget(NoorSongSliver old) {
+    super.didUpdateWidget(old);
+    // It left the list.
+    if (_opened != null && !_keys().contains(_opened)) {
+      _opened = null;
+      _in.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _in.dispose();
+    _out.dispose();
+    super.dispose();
+  }
+
+  /// One song can be in a broken list twice: its place makes the key whole.
+  List<String> _keys() {
     final seen = <String, int>{};
-    final keys = [
+    return [
       for (final s in songs)
-        ValueKey(
-            '${s.videoId}/${seen.update(s.videoId, (n) => n + 1, ifAbsent: () => 0)}')
+        '${s.videoId}/${seen.update(s.videoId, (n) => n + 1, ifAbsent: () => 0)}'
     ];
+  }
+
+  void _run(AnimationController c, double from, double to) {
+    c.value = from;
+    MediaQuery.disableAnimationsOf(context)
+        ? c.value = to
+        : c.animateTo(to, curve: NoorLook.ease);
+  }
+
+  void _toggle(String key, BuildContext row) {
+    setState(() {
+      if (_opened != null) {
+        _closing = _opened;
+        _closingHigh = _high;
+        _run(_out, _in.value, 0);
+      }
+      if (_opened == key) {
+        _opened = null;
+        _in.value = 0;
+        return;
+      }
+      _opened = key;
+      _high = NoorSongFacts.tileOf(context) * 2 + 22;
+      _run(_in, 0, 1);
+    });
+    _show(row);
+  }
+
+  /// The card that opens low on the screen comes up from behind the bar.
+  void _show(BuildContext row) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!row.mounted || _opened == null) return;
+        final box = row.findRenderObject();
+        final scroll = Scrollable.maybeOf(row)?.position;
+        if (box is! RenderBox || !box.hasSize || scroll == null) return;
+        final end = box.localToGlobal(Offset.zero).dy +
+            NoorSongRow.heightOf(row) +
+            _high +
+            _rim;
+        final free = MediaQuery.sizeOf(row).height - noorPageEnd(row) + 16;
+        if (end <= free) return;
+        final to = scroll.pixels + end - free;
+        MediaQuery.disableAnimationsOf(row)
+            ? scroll.jumpTo(to)
+            : scroll.animateTo(to,
+                duration: NoorLook.sheet, curve: NoorLook.ease);
+      });
+
+  /// Kept free over and under the card.
+  static const _rim = 8.0;
+
+  /// 0: a plain row, 1: an open card.
+  double _openness(String key) => key == _opened
+      ? _in.value
+      : key == _closing
+          ? _out.value
+          : 0;
+
+  double _more(String key) =>
+      _openness(key) * ((key == _opened ? _high : _closingHigh) + _rim);
+
+  Widget _row(int i, String key, [Color? on]) => Builder(builder: (context) {
+        final song = songs[i];
+        final open = key == _opened;
+        final e = _openness(key);
+        final ground =
+            Color.lerp(on ?? widget.ground, widget.raised, e.clamp(0, 1))!;
+        // Always the same parts, so a row does not begin anew as it opens.
+        return ClipPath(
+          clipBehavior: e > 0 ? Clip.antiAlias : Clip.none,
+          clipper: _CardShape(e),
+          child: ColoredBox(
+            color: ground,
+            child: Column(children: [
+              NoorSongRow(
+                song: song,
+                list: widget.list,
+                index: i,
+                count: songs.length,
+                ground: ground,
+                opened: open,
+                onOpen: () => _toggle(key, context),
+                onPlay:
+                    widget.onPlay == null ? null : () => widget.onPlay!(song),
+                onMove: widget.onMove,
+              ),
+              if (e > 0)
+                Expanded(
+                  child: ExcludeSemantics(
+                    excluding: !open,
+                    child: IgnorePointer(
+                      ignoring: !open,
+                      child: Opacity(
+                        opacity: (e * 2 - 1).clamp(0.0, 1.0),
+                        child: OverflowBox(
+                          alignment: Alignment.topCenter,
+                          minHeight: 0,
+                          maxHeight: double.infinity,
+                          child: NoorSongFacts(song, onHeight: (h) {
+                            if (!mounted || key != _opened || h == _high) {
+                              return;
+                            }
+                            setState(() => _high = h);
+                            _show(context);
+                          }),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+        );
+      });
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: Listenable.merge([_in, _out]),
+        builder: (context, _) => _list(context),
+      );
+
+  Widget _list(BuildContext context) {
+    final height = NoorSongRow.heightOf(context);
+    final move = widget.onMove;
+    final keys = _keys();
+    double? extent(int i, _) =>
+        i < 0 || i >= keys.length ? null : height + _more(keys[i]);
     if (move == null) {
-      return SliverFixedExtentList.builder(
-        itemExtent: height,
+      return SliverVariedExtentList.builder(
+        itemExtentBuilder: extent,
         itemCount: songs.length,
-        itemBuilder: (_, i) => KeyedSubtree(key: keys[i], child: _row(i)),
+        itemBuilder: (_, i) =>
+            KeyedSubtree(key: ValueKey(keys[i]), child: _row(i, keys[i])),
       );
     }
     return SliverReorderableList(
-      itemExtent: height,
+      itemExtentBuilder: extent,
       itemCount: songs.length,
       onReorderStart: (_) => HapticFeedback.selectionClick(),
       onReorderItem: move,
-      proxyDecorator: (child, i, _) => Transform.scale(
-        scale: 1.03,
-        child: Material(
-          color: lifted,
-          borderRadius: BorderRadius.circular(18),
-          clipBehavior: Clip.antiAlias,
-          child: DefaultTextStyle(
-              style: NoorLook.body,
-              child: _row(i.clamp(0, songs.length - 1), lifted)),
-        ),
-      ),
+      proxyDecorator: (child, i, _) {
+        final at = i.clamp(0, songs.length - 1);
+        return Transform.scale(
+          scale: 1.03,
+          child: Material(
+            color: widget.lifted,
+            borderRadius: BorderRadius.circular(18),
+            clipBehavior: Clip.antiAlias,
+            child: DefaultTextStyle(
+                style: NoorLook.body, child: _row(at, keys[at], widget.lifted)),
+          ),
+        );
+      },
       itemBuilder: (_, i) => _HoldToMove(
-          key: keys[i], index: i, enabled: songs.length > 1, child: _row(i)),
+          key: ValueKey(keys[i]),
+          index: i,
+          // An open card is not carried about.
+          enabled: songs.length > 1 && keys[i] != _opened,
+          child: _row(i, keys[i])),
     );
   }
+}
+
+/// A row that becomes a card with round corners.
+class _CardShape extends CustomClipper<Path> {
+  const _CardShape(this.open);
+  final double open;
+
+  @override
+  Path getClip(Size size) => Path()
+    ..addRRect(RRect.fromRectAndRadius(
+        Rect.fromLTRB(
+            8 * open, 2 * open, size.width - 8 * open, size.height - 4 * open),
+        Radius.circular(26 * open)));
+
+  @override
+  bool shouldReclip(_CardShape old) => old.open != open;
 }

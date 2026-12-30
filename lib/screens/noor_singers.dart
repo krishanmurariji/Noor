@@ -477,7 +477,7 @@ class NoorSingerPage extends ConsumerWidget {
         NoorSongSliver(
           songs: top.take(4).toList(),
           list: NoorSongList.other,
-          onTap: (song) => actions.playList(list, start: song),
+          onPlay: (song) => actions.playList(list, start: song),
         ),
       ],
       if (p.albums.isNotEmpty) ...[
@@ -681,7 +681,7 @@ class _NoorSingerSongsState extends ConsumerState<NoorSingerSongs> {
           NoorSongSliver(
             songs: _shown,
             list: NoorSongList.other,
-            onTap: (song) =>
+            onPlay: (song) =>
                 ref.read(songActionsProvider).playList(list, start: song),
           ),
           SliverToBoxAdapter(

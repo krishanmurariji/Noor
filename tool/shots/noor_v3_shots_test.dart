@@ -26,6 +26,7 @@ import 'package:noor/services/ytmusic_service.dart';
 import 'package:noor/providers/room_provider.dart';
 import 'package:noor/services/rooms/room.dart';
 import 'package:noor/screens/noor_dock.dart';
+import 'package:noor/screens/noor_queue_sheet.dart';
 import 'package:noor/screens/noor_home.dart';
 import 'package:noor/screens/noor_library.dart';
 import 'package:noor/providers/search_provider.dart';
@@ -278,6 +279,32 @@ void main() {
   ]) {
     testWidgets('library: $name', (t) => _library(t, 'library-$name', open));
   }
+  for (final (name, size, text) in const [
+    ('library-opened', Size(393, 852), 1.0),
+    ('library-opened-small', Size(280, 653), 1.35),
+  ]) {
+    testWidgets(
+        'song row: $name',
+        (t) =>
+            _library(t, name, 'hist', size: size, text: text, then: () async {
+              await t.pump(const Duration(seconds: 1));
+              await t.tap(find.text('Raataan Lambiyan'));
+            }));
+  }
+  testWidgets(
+      'song row: swiped',
+      (t) => _library(t, 'library-swiped', 'hist', then: () async {
+            await t.pump(const Duration(seconds: 1));
+            await t.timedDrag(find.text('Raataan Lambiyan'),
+                const Offset(-170, 0), const Duration(milliseconds: 400));
+          }));
+  testWidgets(
+      'song row: queue',
+      (t) => _frame(t, 'queue-opened', 2, then: () async {
+            await t.tap(find.descendant(
+                of: find.byType(NoorQueueSheet),
+                matching: find.text(_songs[2].title)));
+          }));
   testWidgets('library: new',
       (t) => _library(t, 'library-new', null, empty: true, silent: true));
   testWidgets(

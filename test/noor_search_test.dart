@@ -286,10 +286,10 @@ void main() {
       expect(shown(t), hasLength(8));
     });
 
-    testWidgets('a tap on a song plays it', (t) async {
+    testWidgets('Play on a song plays it', (t) async {
       await start(t);
       await ask(t, 'kesariya');
-      await t.tap(find.text('Result 1 for kesariya'));
+      await t.tap(labelled('Play Result 1 for kesariya'));
       await rest(t);
       expect(player.did, ['play Result 1 for kesariya']);
     });

@@ -492,3 +492,7 @@ be worked out again with every picture of the moving ring.
   (`Offstage`); `_Places` is measured when the movement begins.
 * `list_song_provider.dart`: which song each list played last. New name in
   `SharedPreferences`: `noor_list_songs`.
+* Song rows (SPEC 24): `NoorSongSliver` opens a row in place, `NoorSongFacts` is
+  what stands in it (the tiles of the song details). `playFrom` makes the
+  tapped list the playing one; before, the playlist of a song always won.
+  `noor_playing_list` in `SharedPreferences` keeps it over a restart.

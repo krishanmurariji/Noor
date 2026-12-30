@@ -147,13 +147,6 @@ class NoorCardSliderState extends State<NoorCardSlider> {
     super.dispose();
   }
 
-  /// A swipe on the songs: the next card, or the one before.
-  void step(int by) {
-    if (_n < 2 || _order != null) return;
-    _go(_at + by);
-    _opened();
-  }
-
   void _opened() => widget.onOpen(widget.items[_at % _n].id);
 
   void _go(int page, {bool jump = false}) {

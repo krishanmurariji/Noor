@@ -795,3 +795,20 @@ and singers return on a new phone.
 * **Library cards** show the song that plays from the list, else the one that
   played from it last. A song in two lists counts for the one it plays in.
   Albums keep their cover.
+
+## 24. Songs in a list, changed by the owner
+
+30 December 2026. This goes before what earlier sections say of a song's row.
+The same in the Library, albums, playlists, singers, search and the queue.
+
+* **Cover:** the outline of a second wave lies under it, 10 to the right, so it
+  shows on the right and hides on the left. Dark while the song plays.
+* **Play** on the right, 40 round. Only it plays the song; on the song that
+  plays it is black and pauses.
+* **A tap on the rest** opens the row into a light card with what is known:
+  views and likes, singers, album, label, when it came out. One at a time; a
+  second tap closes it. Nothing known, nothing shown.
+* **Swiped left:** its three actions, as before. In the Library a swipe on the
+  songs no longer changes the list; only one on the cards does.
+* **The queue follows the list the song was played from**, also when the song
+  is in a playlist too, and after a restart.

@@ -1,3 +1,5 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,12 +10,14 @@ import 'package:noor/providers/now_playing_provider.dart';
 import 'package:noor/providers/player_provider.dart';
 import 'package:noor/providers/queue_rules.dart';
 import 'package:noor/providers/song_actions_provider.dart';
+import 'package:noor/screens/noor_dock.dart';
 import 'package:noor/screens/noor_queue_sheet.dart';
 import 'package:noor/screens/noor_stage_scope.dart';
 import 'package:noor/services/rooms/room.dart';
 import 'package:noor/services/song_details.dart';
 import 'package:noor/theme/noor_icons.dart';
 import 'package:noor/theme/noor_look.dart';
+import 'package:noor/widgets/noor3/list_parts.dart';
 import 'package:noor/widgets/noor3/noor_field.dart';
 import 'package:noor/widgets/noor3/noor_picture.dart';
 import 'package:noor/widgets/noor3/song_row.dart';
@@ -35,6 +39,8 @@ class LikedPage extends StatelessWidget {
   Widget build(BuildContext context) => CustomScrollView(slivers: [
         const SliverToBoxAdapter(child: SizedBox(height: 60)),
         NoorSongSliver(songs: songs, list: list),
+        // As every page ends: room to scroll free of the bar.
+        SliverToBoxAdapter(child: SizedBox(height: noorPageEnd(context))),
       ]);
 }
 
@@ -76,7 +82,7 @@ double slid(WidgetTester t, String title) =>
     -t
         .getTopLeft(find.descendant(of: row(title), matching: find.text(title)))
         .dx +
-    80;
+    88;
 List<String> titles(Iterable<Song> l) => [for (final s in l) s.title];
 List<String> liked(WidgetTester t) => titles(box(t).read(likedSongsProvider));
 List<String> upcoming(WidgetTester t) => titles(box(t).read(upcomingProvider));
@@ -167,7 +173,7 @@ void main() {
       await start(t, prefs: {'noor_gestures_off': '["songCardSwipe"]'});
       await swipe(t, 'Raataan');
       expect(slid(t, 'Raataan'), closeTo(0, 1));
-      await t.tapAt(t.getCenter(row('Raataan')) + const Offset(164, 0));
+      await t.tapAt(t.getCenter(row('Raataan')) + const Offset(108, 0));
       await rest(t);
       expect(slid(t, 'Raataan'), closeTo(198, 1));
     });
@@ -183,18 +189,100 @@ void main() {
     });
   });
 
-  testWidgets(
-      'a tap plays the song in its list, on the one that plays it '
-      'opens the player', (t) async {
+  testWidgets('only Play plays the song; on the one that plays it pauses',
+      (t) async {
     await start(t);
     await t.tap(row('Chaleya'));
     await rest(t);
+    expect(player.did, isEmpty, reason: 'that opens its details');
+    await t.tap(playIn(row('Chaleya')));
+    await rest(t);
     expect(player.did, ['play Chaleya']);
     expect(titles(player.queue!), titles(songs));
-    await t.tap(row('Chaleya'));
+    player.show(on(songs[2]));
     await rest(t);
-    expect(player.did, hasLength(1));
-    expect(stage(t).place, 1);
+    expect(labelled('Pause Chaleya'), findsOneWidget);
+    await t.tap(playIn(row('Chaleya')));
+    await rest(t);
+    expect(player.did, hasLength(2));
+    expect(player.did.last, isNot(startsWith('play ')));
+    expect(stage(t).place, 0);
+  });
+
+  group('a tap opens the song into a card', () {
+    const known = SongDetails(
+        videoId: 'x',
+        channel: 'c',
+        views: 2500000,
+        likes: 1200,
+        albumName: 'Pathaan');
+    double high(WidgetTester t, String title) => t
+        .getSize(find
+            .ancestor(of: row(title), matching: find.byType(ClipPath))
+            .first)
+        .height;
+
+    for (final (size, text) in const [
+      (Size(393, 852), 1.0),
+      (Size(280, 653), 1.35),
+    ]) {
+      testWidgets('one at a time, on ${size.width.round()}', (t) async {
+        await start(t, details: _Details(known), size: size, text: text);
+        final plain = high(t, 'Raataan');
+        await t.tap(row('Raataan'));
+        await rest(t);
+        expect(high(t, 'Raataan'), greaterThan(plain + 100));
+        expect(find.text('views'), findsOneWidget);
+        expect(find.text('Pathaan'), findsOneWidget);
+        expect(labelled('Open Singer of Raataan'), findsOneWidget);
+        await t.tap(row('Kesariya'));
+        await rest(t);
+        expect(high(t, 'Raataan'), plain);
+        expect(high(t, 'Kesariya'), greaterThan(plain + 100));
+        expect(find.text('views'), findsOneWidget);
+        await t.tap(row('Kesariya'));
+        await rest(t);
+        expect(high(t, 'Kesariya'), plain);
+        expect(find.text('views'), findsNothing);
+        expect(player.did, isEmpty);
+        expect(t.takeException(), isNull);
+      });
+    }
+
+    testWidgets('nothing known: only who sings it, no message', (t) async {
+      await start(t, details: _Details(null));
+      await t.tap(row('Raataan'));
+      await rest(t);
+      expect(labelled('Open Singer of Raataan'), findsOneWidget);
+      expect(find.textContaining('could not'), findsNothing);
+      expect(t.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('a low one comes up from behind the bar', (t) async {
+      await start(t,
+          details: _Details(known),
+          playing: on(songs[0]),
+          prefs: {'nebula_liked': '[]'},
+          size: const Size(393, 640));
+      await t.tap(row('Satranga'));
+      await rest(t);
+      expect(t.getRect(find.text('Pathaan')).bottom,
+          lessThan(t.getTopLeft(find.byType(NoorDock)).dy));
+    });
+
+    testWidgets('it can still be swiped, and TalkBack says that it is open',
+        (t) async {
+      final view = t.ensureSemantics();
+      await start(t, details: _Details(known));
+      await t.tap(row('Raataan'));
+      await rest(t);
+      expect(t.getSemantics(find.text('Raataan')).flagsCollection.isExpanded,
+          Tristate.isTrue);
+      await swipe(t, 'Raataan');
+      expect(slid(t, 'Raataan'), closeTo(198, 1));
+      expect(find.text('Playlist').hitTestable(), findsOneWidget);
+      view.dispose();
+    });
   });
 
   group('Queue', () {
@@ -549,7 +637,7 @@ void main() {
       await rest(t);
       expect(find.text('Only Aisha can change the queue'), findsOneWidget);
       expect(upcoming(t).first, 'Raataan');
-      await t.tap(inQueue('Satranga'));
+      await t.tap(playIn(inQueue('Satranga')));
       await rest(t);
       expect(player.did, ['play Satranga']);
     });

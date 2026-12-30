@@ -260,6 +260,10 @@ Future<void> openPlace(WidgetTester t, int place) async {
 /// What TalkBack reads, from its start.
 Finder labelled(String text) => find.bySemanticsLabel(RegExp('^$text'));
 
+/// Play (or Pause) of the song in [row].
+Finder playIn(Finder row) => find.descendant(
+    of: row, matching: find.bySemanticsLabel(RegExp('^(Play|Pause) ')));
+
 /// The real letters: the test font's are twice as wide.
 Future<void> realLetters() async {
   final l = FontLoader(NoorLook.family);

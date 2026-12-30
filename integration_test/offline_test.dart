@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:noor/main.dart' as app;
 import 'package:noor/screens/noor_singers.dart';
+import 'package:noor/widgets/noor3/song_row.dart';
 
 import 'helpers.dart';
 
@@ -61,7 +62,8 @@ void main() {
     final tone = find.text('Noor Test Tone');
     if (await waitFor(t, tone, timeout: const Duration(seconds: 10))) {
       report('local songs: phone song listed');
-      await t.tap(tone.first);
+      await t.tap(playOf(
+          find.ancestor(of: tone.first, matching: find.byType(NoorSongRow))));
       await idle(t, const Duration(seconds: 3));
       await shot(b, t, '06b_phone_song_playing');
       report('local songs: phone song tapped offline');

@@ -6,6 +6,7 @@ import 'package:noor/providers/library_shows_provider.dart';
 import 'package:noor/screens/noor_cover.dart';
 import 'package:noor/screens/noor_dock.dart';
 import 'package:noor/theme/noor_icons.dart';
+import 'package:noor/widgets/noor3/noor_buttons.dart';
 
 /// Pumps real frames until [finder] finds something or [timeout] passes.
 /// Returns whether it was found. Never uses pumpAndSettle: the app has
@@ -93,3 +94,9 @@ Future<void> skipWelcome(WidgetTester t) async {
     report('welcome: skipped');
   }
 }
+
+/// The button that plays the song in [row].
+Finder playOf(Finder row) => find.descendant(
+    of: row,
+    matching: find.byWidgetPredicate(
+        (w) => w is NoorCircleButton && w.label.startsWith('Play ')));

@@ -132,6 +132,7 @@ class NebulaApp extends ConsumerWidget {
       // The card of the list it plays in shows its picture from now on.
       ref.read(listSongsProvider.notifier).played(song);
     });
+    ref.listen(playingListAgainProvider, (_, __) {});
     // Signed in with Google: the library follows its changes.
     ref.listen(accountProvider, (_, __) {});
     // What was really listened to, for the message on Home.

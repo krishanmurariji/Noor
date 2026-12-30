@@ -19,6 +19,7 @@ import '../../theme/noor_look.dart';
 import '../../theme/noor_shapes.dart';
 import 'noor_buttons.dart';
 import 'noor_picture.dart';
+import 'noor_spinner.dart';
 import 'noor_tap.dart';
 import 'playlist_ring.dart';
 import 'song_row.dart' show sayDone;
@@ -47,8 +48,6 @@ class NoorSongDetails extends ConsumerStatefulWidget {
 }
 
 class _NoorSongDetailsState extends ConsumerState<NoorSongDetails> {
-  static const _gap = 8.0;
-
   Song get song => widget.song;
   List<String> get singers => widget.singers;
   double get corner => widget.corner;
@@ -57,62 +56,25 @@ class _NoorSongDetailsState extends ConsumerState<NoorSongDetails> {
   @override
   void initState() {
     super.initState();
-    _askAgain();
+    _askAgain(ref, song);
   }
 
   @override
   void didUpdateWidget(NoorSongDetails old) {
     super.didUpdateWidget(old);
-    if (old.song.videoId != song.videoId) _askAgain();
+    if (old.song.videoId != song.videoId) _askAgain(ref, song);
   }
-
-  /// What could not be loaded before is asked for once more. Nothing is said
-  /// when it fails again: a tile only shows with something in it.
-  void _askAgain() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || song.isLocal) return;
-        final known = songDetailsProvider(song.videoId);
-        final now = ref.read(known);
-        if (!now.isLoading && now.valueOrNull == null) ref.invalidate(known);
-      });
 
   @override
   Widget build(BuildContext context) {
     ref.listen(connectionProvider, (was, now) {
-      if (was != now && now == Connection.online) _askAgain();
+      if (was != now && now == Connection.online) _askAgain(ref, song);
     });
     final details = song.isLocal
         ? const AsyncData<SongDetails?>(null)
         : ref.watch(songDetailsProvider(song.videoId));
     final d = details.valueOrNull;
-    final albumName = albumNameFor(d);
-    final album = albumName == null
-        ? null
-        : ref
-            .watch(albumNamedProvider(
-                '$albumName\n${singerNamesFor(song, d).join('|')}'))
-            .valueOrNull;
-    final label = d?.credits.where((c) => c.$1 == 'Label').firstOrNull?.$2;
-    final numbers = [
-      if (d?.views case final v?) (SongDetails.compactCount(v), 'views'),
-      if (d?.likes case final v?) (SongDetails.compactCount(v), 'likes'),
-    ];
-
-    final rows = <Widget Function(double height)>[
-      if (numbers.isNotEmpty)
-        (_) => _side([
-              for (final (value, what) in numbers) _Number(value, what),
-            ]),
-      if (singers.isNotEmpty) _singers,
-      if (albumName != null || label != null)
-        (_) => _side([
-              if (albumName != null)
-                _Fact('Album', album?.title ?? albumName,
-                    onTap: album == null
-                        ? null
-                        : () => openAlbumPage(context, album)),
-              if (label != null) _Fact('Label', label),
-            ]),
-    ];
+    final rows = noorSongTiles(context, ref, song, d, singers);
 
     final text = MediaQuery.textScalerOf(context).scale(100) / 100;
     return Opacity(
@@ -211,38 +173,156 @@ class _NoorSongDetailsState extends ConsumerState<NoorSongDetails> {
       ),
     ]);
   }
+}
 
-  static Widget _side(List<Widget> tiles) => Row(children: [
-        for (final (i, t) in tiles.indexed) ...[
-          if (i > 0) const SizedBox(width: _gap),
-          Expanded(child: t),
+/// What is known of [song], as rows of tiles: views and likes, who sings it,
+/// album and label. A row is only there with something in it. [released]: with
+/// when it came out, where that does not stand beside the name.
+List<Widget Function(double height)> noorSongTiles(BuildContext context,
+    WidgetRef ref, Song song, SongDetails? d, List<String> singers,
+    {bool released = false}) {
+  final albumName = albumNameFor(d);
+  final album = albumName == null
+      ? null
+      : ref
+          .watch(albumNamedProvider(
+              '$albumName\n${singerNamesFor(song, d).join('|')}'))
+          .valueOrNull;
+  final label = d?.credits.where((c) => c.$1 == 'Label').firstOrNull?.$2;
+  final numbers = [
+    if (d?.views case final v?) (SongDetails.compactCount(v), 'views'),
+    if (d?.likes case final v?) (SongDetails.compactCount(v), 'likes'),
+  ];
+  final facts = [
+    if (albumName != null)
+      _Fact('Album', album?.title ?? albumName,
+          onTap: album == null ? null : () => openAlbumPage(context, album)),
+    if (label != null) _Fact('Label', label),
+    if (released)
+      if (d?.published case final v?)
+        _Fact('Released', SongDetails.monthYear(v)),
+  ];
+  return [
+    if (numbers.isNotEmpty)
+      (_) => _side([
+            for (final (value, what) in numbers) _Number(value, what),
+          ]),
+    if (singers.isNotEmpty) (height) => _singers(song, singers, height),
+    for (var i = 0; i < facts.length; i += 2)
+      (_) => _side(facts.skip(i).take(2).toList()),
+  ];
+}
+
+const _gap = 8.0;
+
+Widget _side(List<Widget> tiles) => Row(children: [
+      for (final (i, t) in tiles.indexed) ...[
+        if (i > 0) const SizedBox(width: _gap),
+        Expanded(child: t),
+      ],
+    ]);
+
+/// One takes the whole width, two share it, more go on to the right: the
+/// third is cut, so it shows that there are more.
+Widget _singers(Song song, List<String> singers, double height) {
+  final tiles = [
+    for (final n in singers)
+      _Singer(n,
+          key: ValueKey(n),
+          photo: height - (singers.length == 1 ? 16 : 20),
+          alone: singers.length == 1,
+          opens: !song.isLocal),
+  ];
+  if (tiles.length < 3) return _side(tiles);
+  return LayoutBuilder(
+    builder: (_, box) => ListView.separated(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      itemCount: tiles.length,
+      separatorBuilder: (_, __) => const SizedBox(width: _gap),
+      itemBuilder: (_, i) =>
+          SizedBox(width: box.maxWidth * .44, child: tiles[i]),
+    ),
+  );
+}
+
+/// The same in a list, under the row of a song that was tapped.
+class NoorSongFacts extends ConsumerStatefulWidget {
+  const NoorSongFacts(this.song, {super.key, required this.onHeight});
+  final Song song;
+
+  /// How much room it takes, also when more is known.
+  final void Function(double height) onHeight;
+
+  static double tileOf(BuildContext context) =>
+      58 * math.max(1, MediaQuery.textScalerOf(context).scale(100) / 100);
+
+  @override
+  ConsumerState<NoorSongFacts> createState() => _NoorSongFactsState();
+}
+
+class _NoorSongFactsState extends ConsumerState<NoorSongFacts> {
+  double? _said;
+
+  @override
+  void initState() {
+    super.initState();
+    _askAgain(ref, widget.song);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final song = widget.song;
+    ref.listen(connectionProvider, (was, now) {
+      if (was != now && now == Connection.online) _askAgain(ref, song);
+    });
+    final details = song.isLocal
+        ? const AsyncData<SongDetails?>(null)
+        : ref.watch(songDetailsProvider(song.videoId));
+    final d = details.valueOrNull;
+    final named = allSingersOf(song, d);
+    final singers = song.isLocal
+        ? named
+        : ref.watch(singersWithPageProvider(named.join('\n')));
+    var rows = noorSongTiles(context, ref, song, d, singers, released: true);
+    // Nothing at all is known: at least the whole name.
+    if (rows.isEmpty && !details.isLoading) {
+      rows = [(_) => _Fact('Song', song.title)];
+    }
+    final tile = NoorSongFacts.tileOf(context);
+    final height = math.max(1, rows.length) * (tile + _gap) + 6;
+    if (height != _said) {
+      _said = height;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onHeight(height);
+      });
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(children: [
+        if (rows.isEmpty)
+          SizedBox(
+              height: tile,
+              child: const Center(
+                  child: NoorSpinner(size: 20, color: NoorLook.ink))),
+        for (final row in rows) ...[
+          SizedBox(height: tile, child: row(tile)),
+          const SizedBox(height: _gap),
         ],
-      ]);
-
-  /// One takes the whole width, two share it, more go on to the right: the
-  /// third is cut, so it shows that there are more.
-  Widget _singers(double height) {
-    final tiles = [
-      for (final n in singers)
-        _Singer(n,
-            key: ValueKey(n),
-            photo: height - (singers.length == 1 ? 16 : 20),
-            alone: singers.length == 1,
-            opens: !song.isLocal),
-    ];
-    if (tiles.length < 3) return _side(tiles);
-    return LayoutBuilder(
-      builder: (_, box) => ListView.separated(
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        itemCount: tiles.length,
-        separatorBuilder: (_, __) => const SizedBox(width: _gap),
-        itemBuilder: (_, i) =>
-            SizedBox(width: box.maxWidth * .44, child: tiles[i]),
-      ),
+      ]),
     );
   }
 }
+
+/// What could not be loaded before is asked for once more. Nothing is said
+/// when it fails again: a tile only shows with something in it.
+void _askAgain(WidgetRef ref, Song song) =>
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!ref.context.mounted || song.isLocal) return;
+      final known = songDetailsProvider(song.videoId);
+      final now = ref.read(known);
+      if (!now.isLoading && now.valueOrNull == null) ref.invalidate(known);
+    });
 
 class _Tile extends StatelessWidget {
   const _Tile(

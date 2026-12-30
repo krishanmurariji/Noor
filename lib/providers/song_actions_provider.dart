@@ -64,13 +64,34 @@ class SongActions {
     _player.playSong(first, queue: songs);
   }
 
-  /// A song tapped in the Library's list [id]. Another list of the listener
-  /// that was started with Play ends with it.
-  void playFrom(String id, Song song) {
-    final list = _ref.read(playingListProvider);
-    if (!guest && list != null && list.own && list.id != id) {
-      _ref.read(playingListProvider.notifier).state = null;
+  /// [song] played out of [list], one of the listener's own: the queue goes on
+  /// with that list, also when the song is in a playlist too. Songs that were
+  /// put into the queue stay while the same list goes on.
+  void playFrom(PlayingList list, Song song) {
+    if (guest) return play(song);
+    final queue = _ref.read(userQueueProvider);
+    final now = _now;
+    String of(Song s, PlayingList? from) {
+      final source = contextSourceFor(s,
+          playlists: _ref.read(playlistProvider),
+          liked: _ref.read(likedSongsProvider),
+          onDevice: _ref.read(myMusicProvider),
+          album: from);
+      return switch (source.kind) {
+        'list' || 'playlist' => source.playlistId!,
+        'liked' => PlayingList.liked,
+        'music' => PlayingList.local,
+        _ => PlayingList.history,
+      };
     }
+
+    final playing = list.id == PlayingList.playlist ? null : list;
+    final same = now != null &&
+        of(now, _ref.read(playingListProvider)) == of(song, playing);
+    if (queue != null && !(same && queue.has(song))) {
+      _ref.read(userQueueProvider.notifier).state = null;
+    }
+    _ref.read(playingListProvider.notifier).state = playing;
     play(song);
   }
 

@@ -93,7 +93,8 @@ class NoorQueueSheet extends ConsumerWidget {
                           list: NoorSongList.queue,
                           ground: NoorLook.raised,
                           lifted: NoorLook.bar,
-                          onTap: (song) {
+                          raised: NoorLook.bar,
+                          onPlay: (song) {
                             HapticFeedback.lightImpact();
                             ref
                                 .read(playingActionsProvider)

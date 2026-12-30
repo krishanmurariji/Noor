@@ -96,3 +96,33 @@ class NoorPicture extends StatelessWidget {
     );
   }
 }
+
+/// The cover of a song in a list. The outline of a second one lies under it, a
+/// little to the right, like a record that looks out of its sleeve. It is dark
+/// while the song plays.
+class NoorSongPicture extends StatelessWidget {
+  const NoorSongPicture({super.key, required this.url, this.playing = false});
+  final String url;
+  final bool playing;
+
+  static const size = 46.0, out = 10.0, width = size + out;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: width,
+        height: size,
+        child: Stack(children: [
+          Positioned(
+            right: 0,
+            child: CustomPaint(
+              size: const Size.square(size),
+              painter: NoorRingPainter(
+                  shape: NoorShape.wave,
+                  line: playing ? NoorLook.ink : NoorLook.soft,
+                  width: playing ? 1.8 : 1),
+            ),
+          ),
+          NoorPicture(shape: NoorShape.wave, size: size, url: url),
+        ]),
+      );
+}

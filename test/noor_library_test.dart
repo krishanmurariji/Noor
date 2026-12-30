@@ -106,6 +106,9 @@ Offset seen(WidgetTester t, String name) {
   return Offset(r.left + 10, r.top + 40);
 }
 
+String cardId(WidgetTester t, String name) =>
+    slider(t).items.firstWhere((i) => i.name == name).id;
+
 void main() {
   setUpAll(realLetters);
 
@@ -187,7 +190,7 @@ void main() {
   });
 
   testWidgets(
-      'only lists with something in them; a tap or a swipe opens one, '
+      'only lists with something in them; a tap or a swipe on it opens one, '
       'and the open one is remembered', (t) async {
     await start(t, prefs: {
       'nebula_history': saved(songs),
@@ -212,23 +215,37 @@ void main() {
     await rest(t);
     expect(open(t), 'Liked songs');
     expect(says(t), '2 songs');
-    // The slider and the page under it both follow a swipe, round the end.
-    for (final (y, dx, name) in [
-      (200.0, -80.0, 'Local music'),
-      (700.0, -80.0, 'Road'),
-      (700.0, -80.0, 'Album number 0'),
-      (700.0, -80.0, 'History'),
-      (700.0, 80.0, 'Album number 0'),
-      (200.0, 80.0, 'Road'),
+    // The cards follow a swipe, round the end.
+    for (final (dx, name) in [
+      (-80.0, 'Local music'),
+      (-80.0, 'Road'),
+      (-80.0, 'Album number 0'),
+      (-80.0, 'History'),
+      (80.0, 'Album number 0'),
+      (80.0, 'Road'),
     ]) {
-      await t.timedDragFrom(
-          Offset(200, y), Offset(dx, 0), const Duration(milliseconds: 200));
+      await t.timedDragFrom(const Offset(200, 200), Offset(dx, 0),
+          const Duration(milliseconds: 200));
       await rest(t);
       expect(open(t), name);
     }
     await openPage(t, NoorPage.singers);
     await openPage(t, NoorPage.library);
     expect(open(t), 'Road');
+    // Under them a swipe never opens another list: a song shows its actions.
+    for (final dx in [-200.0, 200.0]) {
+      await t.timedDragFrom(const Offset(250, 700), Offset(dx, 0),
+          const Duration(milliseconds: 200));
+      await rest(t);
+      expect(open(t), 'Road');
+    }
+    await t.timedDrag(row('Raataan'), const Offset(-160, 0),
+        const Duration(milliseconds: 300));
+    await rest(t);
+    expect(open(t), 'Road');
+    for (final word in ['Queue', 'Playlist', 'Delete']) {
+      expect(find.text(word).hitTestable(), findsOneWidget);
+    }
   });
 
   testWidgets('a finger can catch a card on its way and bring it back',
@@ -249,8 +266,8 @@ void main() {
     }
     await g.up();
     await rest(t);
-    // A swipe on the songs, caught at once.
-    await t.timedDragFrom(const Offset(200, 700), const Offset(-80, 0),
+    // A quick swipe, caught at once.
+    await t.timedDragFrom(const Offset(200, 200), const Offset(-80, 0),
         const Duration(milliseconds: 100));
     await t.pump(const Duration(milliseconds: 30));
     final catching = await t.startGesture(const Offset(200, 200));
@@ -444,7 +461,7 @@ void main() {
           titles(c.read(likedSongsProvider)));
     });
 
-    testWidgets('a song tapped in another list ends it', (t) async {
+    testWidgets('a song played from another list goes on there', (t) async {
       await start(t, tab: NoorList.liked, prefs: {
         'nebula_liked': saved(songs),
         'nebula_history': saved([songs[1], songs[0]])
@@ -453,9 +470,38 @@ void main() {
       await rest(t);
       box(t).read(libraryOpenProvider.notifier).state = NoorList.history;
       await rest(t);
-      await t.tap(row('Raataan'));
+      await t.tap(playIn(row('Raataan')));
       await rest(t);
-      expect(box(t).read(playingListProvider), isNull);
+      expect(box(t).read(playingListProvider)!.id, PlayingList.history);
+      expect(titles(player.queue!), ['Raataan', 'Kesariya']);
+    });
+
+    testWidgets(
+        'a liked song that is in a playlist too: the queue is that of '
+        'the list it was played from', (t) async {
+      await start(t, tab: NoorList.liked, prefs: {
+        'nebula_liked': saved(songs),
+        'nebula_playlists': playlists({
+          'Road': [songs[1], song('Only in Road')]
+        })
+      });
+      await t.tap(playIn(row('Raataan')));
+      await rest(t);
+      expect(titles(player.queue!), titles(songs));
+      player.show(NebulaPlayerState(
+          song: songs[1],
+          queue: player.queue!,
+          status: NebulaPlayerStatus.playing));
+      await rest(t);
+      expect(titles(box(t).read(upcomingProvider)),
+          ['Chaleya', 'Satranga', 'Lahore', 'Kesariya']);
+      // The same song from the playlist: the songs of the playlist.
+      player.show(const NebulaPlayerState());
+      box(t).read(libraryOpenProvider.notifier).state = cardId(t, 'Road');
+      await rest(t);
+      await t.tap(playIn(row('Raataan')));
+      await rest(t);
+      expect(titles(player.queue!), ['Raataan', 'Only in Road']);
     });
   });
 
@@ -561,7 +607,7 @@ void main() {
           prefs: {'noor_saved_albums': albums(1)},
           page: page);
       expect(says(t), 'Album, 2010');
-      await t.tap(row('Raataan'));
+      await t.tap(playIn(row('Raataan')));
       await rest(t);
       expect(player.did, ['play Raataan']);
       expect(titles(player.queue!), titles(songs));

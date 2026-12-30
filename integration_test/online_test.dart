@@ -62,8 +62,8 @@ void main() {
     }
     report('search: ${rows.evaluate().length} results');
 
-    // A tap on a song plays it.
-    await t.tap(rows.first);
+    // Play on a song plays it.
+    await t.tap(playOf(rows.first));
     // Feedback must be quick: the song card comes up and "Loading…" appears.
     expect(
         await waitFor(t, find.text('Loading…'),
@@ -90,7 +90,7 @@ void main() {
 
     // A second song from the same list must show the loading feedback too.
     if (find.byType(NoorSongRow).evaluate().length > 1) {
-      await t.tap(rows.at(1));
+      await t.tap(playOf(rows.at(1)));
       // Feedback either way: "Loading…", or, when YouTube is limiting this
       // network, the immediate "Retry in …" (the app does not hammer it).
       final answered = find.byWidgetPredicate((w) =>
