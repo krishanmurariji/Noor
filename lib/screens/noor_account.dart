@@ -79,7 +79,7 @@ class NoorAccountBox extends ConsumerWidget {
                             .copyWith(fontSize: 22, height: 28 / 22)),
                     const SizedBox(height: 6),
                     const Text(
-                        'Your liked songs, playlists, albums and singers are '
+                        'Your liked songs, playlists, albums and artists are '
                         'only on this phone now.',
                         style: NoorLook.small),
                     const SizedBox(height: 16),
@@ -186,7 +186,7 @@ class NoorAccount extends ConsumerWidget {
           line: 'Kept in your account'),
       const SettingsRow(
           icon: NoorGlyph.singers,
-          title: 'Singers and albums',
+          title: 'Artists and albums',
           line: 'Kept in your account'),
       const SettingsRow(
           icon: NoorGlyph.history,

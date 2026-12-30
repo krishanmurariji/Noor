@@ -103,7 +103,7 @@ class _SideButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final (icon, name) = page == NoorPage.library
         ? (NoorGlyph.library, 'Library')
-        : (NoorGlyph.singers, 'Singers');
+        : (NoorGlyph.singers, 'Artists');
     return NoorTap(
       onTap: () {
         HapticFeedback.selectionClick();

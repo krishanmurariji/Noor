@@ -812,3 +812,14 @@ The same in the Library, albums, playlists, singers, search and the queue.
   songs no longer changes the list; only one on the cards does.
 * **The queue follows the list the song was played from**, also when the song
   is in a playlist too, and after a restart.
+
+## 25. Changed by the owner on 30 December 2026
+
+* **Words:** the app says "artist" and "Artists", never "singer". Earlier
+  sections still say singer. Names in the code and in what is saved stay.
+* **Welcome:** "Start listening" opens the page of the artist whose song is in
+  the middle, nothing else. Nothing plays by itself. Without songs (offline)
+  only the app opens.
+* **Song details**, in a row and in the player: a small circle turns until all
+  of it is known, then every card shows at the same moment. The row grows once,
+  smoothly. An artist's page that takes over 4 seconds is not waited for.

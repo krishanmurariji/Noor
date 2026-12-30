@@ -90,7 +90,7 @@ void main() {
           t,
           NoorCircleButton(
               icon: NoorGlyph.heart,
-              label: 'Keep in Singers',
+              label: 'Keep in Artists',
               toggled: true,
               onTap: () {}));
       expect(t.getSemantics(find.byType(NoorCircleButton)),
@@ -294,7 +294,7 @@ void main() {
 
     testWidgets('balanced: as many lines as before, of a more even length',
         (t) async {
-      const words = 'New arrivals from singers you play';
+      const words = 'New arrivals from artists you play';
       for (final (width, text) in [(280.0, 1.35), (393.0, 1.0), (600.0, .85)]) {
         Future<Size> size({required bool balanced}) async {
           await show(t,
@@ -427,8 +427,8 @@ void main() {
         null,
         NoorCircleButton(icon: NoorGlyph.heart, label: 'Keep', onTap: () {})
       ]) {
-        await show(t, NoorPageHeader(title: 'Singer', action: action));
-        expect(t.getCenter(find.text('Singer')).dx, closeTo(393 / 2, .5));
+        await show(t, NoorPageHeader(title: 'Artist', action: action));
+        expect(t.getCenter(find.text('Artist')).dx, closeTo(393 / 2, .5));
         await checkReach(t);
       }
     });

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/song.dart';
 import '../providers/account_provider.dart';
 import '../providers/connection_provider.dart';
 import '../providers/daily_provider.dart';
@@ -14,6 +15,7 @@ import '../providers/welcome_provider.dart';
 import '../services/ytmusic_service.dart';
 import '../theme/noor_icons.dart';
 import '../theme/noor_look.dart';
+import '../theme/noor_page_route.dart';
 import '../theme/noor_shapes.dart';
 import '../widgets/noor3/google_button.dart';
 import '../widgets/noor3/noor_buttons.dart';
@@ -22,6 +24,8 @@ import '../widgets/noor3/noor_picture.dart';
 import '../widgets/noor3/noor_spinner.dart';
 import '../widgets/noor3/noor_tap.dart';
 import '../widgets/noor3/noor_top.dart';
+import 'noor_singers.dart';
+import 'noor_stage_scope.dart';
 
 /// Shows the Welcome on a phone that has no songs yet, once, and [child]
 /// after it. Somebody who already uses Noor sees [child] at once.
@@ -112,6 +116,29 @@ class _NoorWelcomeState extends ConsumerState<NoorWelcome>
     }
   }
 
+  /// "Start listening": the page of whoever sings the song in the middle, with
+  /// their songs to play. Nobody there (offline): only the app.
+  void _start(Song? middle) {
+    HapticFeedback.mediumImpact();
+    _close();
+    if (middle == null) return;
+    final names = allSingersOf(middle, null);
+    if (names.isEmpty) return;
+    // Of two who sing it, the one they picked.
+    final known = [...picked, ...singersOf(_languages), ...kWelcomeSingers]
+        .where((a) => names.any((n) => n.toLowerCase() == a.name.toLowerCase()))
+        .firstOrNull;
+    // The frame of the app comes with the next picture.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final pages = NoorStageScope.showing?.pages;
+      if (pages == null) return;
+      pages.push(NoorPageRoute(
+          settings: NoorPage.singer.route,
+          builder: (_) => NoorSingerPage(
+              artist: known, name: known == null ? names.first : null)));
+    });
+  }
+
   /// The last screen has no step of its own.
   int get _steps => _accounts ? 4 : 3;
 
@@ -197,10 +224,10 @@ class _NoorWelcomeState extends ConsumerState<NoorWelcome>
                       ]),
                 ),
               _At.singers => _Page(
-                  title: 'Your singers',
+                  title: 'Your artists',
                   step: _steps - 3,
                   steps: _steps,
-                  heading: '**Choose** your favorite **singers**',
+                  heading: '**Choose** your favorite **artists**',
                   onBack: widget.again ? _close : () => _to(_before),
                   onSkip: widget.again ? null : _skip,
                   body: singersToPick(),
@@ -230,10 +257,7 @@ class _NoorWelcomeState extends ConsumerState<NoorWelcome>
                   singers: picked,
                   languages: _languages,
                   onBack: () => _to(_At.languages),
-                  onStart: () {
-                    HapticFeedback.mediumImpact();
-                    _close();
-                  }),
+                  onStart: _start),
             },
           ),
         ),
@@ -255,8 +279,8 @@ class _NoorPickSingersState extends ConsumerState<NoorPickSingers>
 
   @override
   Widget build(BuildContext context) => _Page(
-        title: 'Your singers',
-        heading: '**Choose** your favorite **singers**',
+        title: 'Your artists',
+        heading: '**Choose** your favorite **artists**',
         onBack: () => Navigator.maybePop(context),
         body: singersToPick(),
         footer: _Footer(
@@ -540,7 +564,7 @@ class _Kept extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(32, 16, 32, 0),
               child: Text(
-                  'Your liked songs, playlists, albums and singers are kept '
+                  'Your liked songs, playlists, albums and artists are kept '
                   'with your account.',
                   textAlign: TextAlign.center,
                   style: NoorLook.small
@@ -947,7 +971,8 @@ class _Ready extends ConsumerWidget {
       required this.onStart});
   final List<ArtistRef> singers;
   final List<NoorLanguage> languages;
-  final VoidCallback onBack, onStart;
+  final VoidCallback onBack;
+  final void Function(Song? middle) onStart;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -970,7 +995,7 @@ class _Ready extends ConsumerWidget {
       heading: waits
           ? '**Finding** your\nfirst **songs**'
           : songs.isEmpty
-              ? '**Your** singers\nare **kept**'
+              ? '**Your** artists\nare **kept**'
               : '**Your** first songs\nare **ready**',
       onBack: onBack,
       body: Column(children: [
@@ -1033,7 +1058,8 @@ class _Ready extends ConsumerWidget {
       ]),
       footer: Row(children: [
         Expanded(
-            child: NoorPill('Start listening', filled: true, onTap: onStart)),
+            child: NoorPill('Start listening',
+                filled: true, onTap: () => onStart(songs.firstOrNull))),
       ]),
     );
   }

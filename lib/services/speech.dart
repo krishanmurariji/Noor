@@ -14,7 +14,7 @@ const _channel = MethodChannel('noor/speech');
 Future<Heard> _listen() async {
   try {
     final text = await _channel.invokeMethod<String>(
-        'listen', {'prompt': 'Say a song, a singer or an album'});
+        'listen', {'prompt': 'Say a song, an artist or an album'});
     final said = (text ?? '').trim();
     return (text: said.isEmpty ? null : said, available: true);
   } catch (e) {

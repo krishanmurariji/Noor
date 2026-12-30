@@ -340,8 +340,8 @@ void main() {
       answer.complete(arijit);
       await rest(t);
       expect(find.byType(NoorSongRow), findsWidgets);
-      expect(find.text('Singer'), findsOneWidget);
-      await t.tap(find.text('Singer'));
+      expect(find.text('Artist'), findsOneWidget);
+      await t.tap(find.text('Artist'));
       await rest(t);
       expect(find.byType(NoorSingerPage), findsOneWidget);
     });
@@ -356,7 +356,7 @@ void main() {
       answer.complete(arijit);
       await rest(t);
       expect(t.getTopLeft(find.byType(NoorSongRow).first), at);
-      expect(find.text('Singer'), findsNothing);
+      expect(find.text('Artist'), findsNothing);
     });
 
     testWidgets('singers and albums from YouTube Music', (t) async {
@@ -364,7 +364,7 @@ void main() {
       await ask(t, 'arijit singh');
       // Not the title of the page behind the card.
       await t.tap(find.descendant(
-          of: find.byType(NoorSearch), matching: find.text('Singers')));
+          of: find.byType(NoorSearch), matching: find.text('Artists')));
       await rest(t);
       expect(find.text('Arijit Singh'), findsWidgets);
       await t.drag(find.byType(CustomScrollView).last, const Offset(0, 500));

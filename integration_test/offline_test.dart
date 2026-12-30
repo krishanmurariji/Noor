@@ -21,7 +21,7 @@ void main() {
         await waitFor(t, find.byType(NoorSingers),
             timeout: const Duration(seconds: 90)),
         isTrue,
-        reason: 'Singers did not appear');
+        reason: 'Artists did not appear');
 
     expect(
         await waitFor(t, find.text('Offline · saved songs only'),
@@ -43,7 +43,7 @@ void main() {
       await idle(t, const Duration(seconds: 1));
       if (asks.evaluate().isEmpty) break;
       // Opening the Library again makes the app check the permission again.
-      await t.tap(find.text('Singers').last);
+      await t.tap(find.text('Artists').last);
       await idle(t, const Duration(milliseconds: 600));
       await t.tap(find.text('Library').first);
       await openLocalMusic(t);

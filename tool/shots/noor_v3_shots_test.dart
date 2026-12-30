@@ -345,12 +345,12 @@ void main() {
   for (final (name, tap, ms) in const [
     ('turn-1', 'Library', 200),
     ('turn-2', 'Library', 300),
-    ('turn-3', 'Singers', 260),
+    ('turn-3', 'Artists', 260),
   ]) {
     testWidgets(
         'turn: $name',
         (t) => _library(t, name, 'fav', rest: 0, then: () async {
-              for (final to in ['Singers', if (tap == 'Library') 'Library']) {
+              for (final to in ['Artists', if (tap == 'Library') 'Library']) {
                 await t.tap(find.descendant(
                     of: find.byType(NoorDock), matching: find.text(to)));
                 await t.pump();
@@ -610,7 +610,7 @@ final _taste = _view('Songs that match **your taste**',
   ('night-changes', 'Night Changes', 'One Direction'),
   ('blinding-lights', 'Blinding Lights', 'The Weeknd'), _so,
 ]);
-final _arrivals = _view('**New arrivals** from singers you play',
+final _arrivals = _view('**New arrivals** from artists you play',
     'You play Karan Aujla and AP Dhillon most days', [
   _so, _e, _b, //
   ('brown-munde', 'Brown Munde', 'AP Dhillon'),
@@ -625,12 +625,12 @@ final _because =
   _r,
 ]);
 final _picked = _view(
-    '**Start** with singers you picked',
+    '**Start** with artists you picked',
     'Play a few songs and this gets closer to you',
     [_k, _t, _r, _e, _so, _c, _b]);
 const _nothingYet = HomeView(
     message: '**Nothing** played yet',
-    why: 'Search for a song you love, or pick singers and Noor will suggest '
+    why: 'Search for a song you love, or pick artists and Noor will suggest '
         'songs here.');
 
 Future<void> _home(WidgetTester t, String name, HomeView view,
@@ -1039,7 +1039,7 @@ class _Today extends DailyNotifier {
         ready: true,
         message: DailyMessage(
             kind: DailyMessage.picked,
-            message: '**Start** with singers you picked',
+            message: '**Start** with artists you picked',
             why: '',
             songs: [
               for (final n in const [
@@ -1152,13 +1152,13 @@ class _Parts extends StatelessWidget {
           context: context,
           removeTop: true,
           child: const NoorPageHeader(
-              title: 'Singer',
+              title: 'Artist',
               action: NoorCircleButton(
                   icon: NoorGlyph.heart,
                   iconSize: 19,
                   iconFilled: true,
                   toggled: true,
-                  label: 'Keep in Singers',
+                  label: 'Keep in Artists',
                   onTap: _nothing)),
         ),
         const SizedBox(height: 6),
@@ -1204,7 +1204,7 @@ class _Parts extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
           child: Wrap(spacing: 8, children: [
-            for (final n in ['All', 'Songs', 'Singers', 'Albums'])
+            for (final n in ['All', 'Songs', 'Artists', 'Albums'])
               NoorChip(n, chosen: n == 'All', onTap: _nothing),
           ]),
         ),

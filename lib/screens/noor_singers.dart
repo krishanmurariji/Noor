@@ -94,7 +94,7 @@ class _NoorSingersState extends ConsumerState<NoorSingers> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             NoorTopRow(
-              name: 'Singers',
+              name: 'Artists',
               action: NoorCircleButton(
                   icon: NoorGlyph.settings,
                   label: 'Settings',
@@ -106,10 +106,10 @@ class _NoorSingersState extends ConsumerState<NoorSingers> {
               NoorEmpty(
                   shape: NoorShape.wave,
                   icon: NoorGlyph.singers,
-                  title: 'No singers yet',
+                  title: 'No artists yet',
                   line: 'Pick a few, or open one from any song and tap the '
                       'heart.',
-                  action: NoorPill('Pick singers',
+                  action: NoorPill('Pick artists',
                       filled: true,
                       onTap: () =>
                           NoorStageScope.of(context)?.open(NoorPage.pick)))
@@ -133,7 +133,7 @@ class _NoorSingersState extends ConsumerState<NoorSingers> {
                           : [
                               if (played && singers.length > 1)
                                 'The biggest is who you play most.',
-                              'Hold one to remove singers.',
+                              'Hold one to remove artists.',
                             ].join(' '),
                       textAlign: TextAlign.center,
                       style: NoorLook.small.copyWith(fontSize: 13.5)),
@@ -364,7 +364,7 @@ class NoorSingerPage extends ConsumerWidget {
       child: CustomScrollView(slivers: [
         SliverToBoxAdapter(
           child: NoorPageHeader(
-            title: 'Singer',
+            title: 'Artist',
             action: p == null ? null : _Keep(p),
           ),
         ),
@@ -382,7 +382,7 @@ class NoorSingerPage extends ConsumerWidget {
                 NoorFailed('Could not reach the music server.',
                     onRetry: again, more: search)
               else
-                NoorFailed('No singer page found for $wanted.', more: search),
+                NoorFailed('No artist page found for $wanted.', more: search),
             ]),
           )
         else ...[
@@ -517,13 +517,13 @@ class _Keep extends ConsumerWidget {
       iconSize: 19,
       iconFilled: kept,
       toggled: kept,
-      label: 'Keep in Singers',
+      label: 'Keep in Artists',
       onTap: () {
         HapticFeedback.mediumImpact();
         ref.read(savedSingersProvider.notifier).toggle(
             ArtistRef(id: page.id, name: page.name, photoUrl: page.photoUrl));
         NoorToast.show(
-            context, kept ? 'Removed from Singers' : 'Kept in Singers');
+            context, kept ? 'Removed from Artists' : 'Kept in Artists');
       },
     );
   }

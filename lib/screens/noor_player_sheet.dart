@@ -320,8 +320,7 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
                   right: 20,
                   top: size.coverTop,
                   bottom: size.screen.height - size.sheet + size.dock + 12,
-                  child: NoorSongDetails(song,
-                      singers: singers, corner: small, open: told),
+                  child: NoorSongDetails(song, corner: small, open: told),
                 ),
               ],
               Positioned(

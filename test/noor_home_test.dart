@@ -42,7 +42,7 @@ final view = HomeView(
     songs: songs);
 const nothing = HomeView(
     message: '**Nothing** played yet',
-    why: 'Search for a song you love, or pick singers and Noor will suggest '
+    why: 'Search for a song you love, or pick artists and Noor will suggest '
         'songs here.');
 
 class FakePlayer extends StateNotifier<NebulaPlayerState>
@@ -272,7 +272,7 @@ void main() {
   testWidgets('nothing played yet: the way to singers', (t) async {
     await start(t, shows: nothing);
     expect(find.text(nothing.why), findsOneWidget);
-    await t.tap(find.text('Pick singers'));
+    await t.tap(find.text('Pick artists'));
     await rest(t);
     expect(find.text('page pick'), findsOneWidget);
   });
@@ -283,7 +283,7 @@ void main() {
         offline: true,
         shows: const HomeView(
             message: '**Offline.** Nothing saved yet', why: 'x'));
-    expect(find.text('Pick singers'), findsNothing);
+    expect(find.text('Pick artists'), findsNothing);
   });
 
   testWidgets('while it is worked out: blank shapes, nothing to tap or claim',
@@ -381,9 +381,9 @@ void main() {
     for (final size in const [Size(280, 653), Size(320, 568)]) {
       await start(t, shows: nothing, size: size, top: 28, text: 1.35);
       expect(t.takeException(), isNull);
-      await t.ensureVisible(find.text('Pick singers'));
+      await t.ensureVisible(find.text('Pick artists'));
       await t.pump();
-      expect(find.text('Pick singers').hitTestable(), findsOneWidget);
+      expect(find.text('Pick artists').hitTestable(), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     }
   });

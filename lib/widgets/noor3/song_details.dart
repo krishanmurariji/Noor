@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -30,12 +31,8 @@ import 'song_row.dart' show sayDone;
 /// well as one with six.
 class NoorSongDetails extends ConsumerStatefulWidget {
   const NoorSongDetails(this.song,
-      {super.key,
-      required this.singers,
-      required this.corner,
-      required this.open});
+      {super.key, required this.corner, required this.open});
   final Song song;
-  final List<String> singers;
 
   /// The small cover stands in the corner, this large.
   final double corner;
@@ -47,9 +44,9 @@ class NoorSongDetails extends ConsumerStatefulWidget {
   ConsumerState<NoorSongDetails> createState() => _NoorSongDetailsState();
 }
 
-class _NoorSongDetailsState extends ConsumerState<NoorSongDetails> {
+class _NoorSongDetailsState extends ConsumerState<NoorSongDetails>
+    with _AllAtOnce<NoorSongDetails> {
   Song get song => widget.song;
-  List<String> get singers => widget.singers;
   double get corner => widget.corner;
   double get open => widget.open;
 
@@ -62,7 +59,10 @@ class _NoorSongDetailsState extends ConsumerState<NoorSongDetails> {
   @override
   void didUpdateWidget(NoorSongDetails old) {
     super.didUpdateWidget(old);
-    if (old.song.videoId != song.videoId) _askAgain(ref, song);
+    if (old.song.videoId != song.videoId) {
+      waitAgain();
+      _askAgain(ref, song);
+    }
   }
 
   @override
@@ -70,11 +70,10 @@ class _NoorSongDetailsState extends ConsumerState<NoorSongDetails> {
     ref.listen(connectionProvider, (was, now) {
       if (was != now && now == Connection.online) _askAgain(ref, song);
     });
-    final details = song.isLocal
-        ? const AsyncData<SongDetails?>(null)
-        : ref.watch(songDetailsProvider(song.videoId));
-    final d = details.valueOrNull;
-    final rows = noorSongTiles(context, ref, song, d, singers);
+    final (d, singers) = allKnown(song);
+    final rows = singers == null
+        ? const <Widget Function(double)>[]
+        : noorSongTiles(context, ref, song, d, singers);
 
     final text = MediaQuery.textScalerOf(context).scale(100) / 100;
     return Opacity(
@@ -98,16 +97,24 @@ class _NoorSongDetailsState extends ConsumerState<NoorSongDetails> {
               ]),
             ),
             const SizedBox(height: 14),
-            for (final (i, row) in rows.indexed) ...[
-              if (i > 0) const SizedBox(height: _gap),
-              SizedBox(
-                height: height.toDouble(),
-                // They grow into their places, one after the other.
-                child: Transform.scale(
-                    scale: 1 - (1 - open) * (.04 + .03 * i),
-                    child: row(height.toDouble())),
+            if (singers == null)
+              const SizedBox(height: 90, child: _Waits())
+            else
+              _FadesIn(
+                waited: waited,
+                child: Column(children: [
+                  for (final (i, row) in rows.indexed) ...[
+                    if (i > 0) const SizedBox(height: _gap),
+                    SizedBox(
+                      height: height.toDouble(),
+                      // They grow into their places, one after the other.
+                      child: Transform.scale(
+                          scale: 1 - (1 - open) * (.04 + .03 * i),
+                          child: row(height.toDouble())),
+                    ),
+                  ],
+                ]),
               ),
-            ],
           ]),
         );
       }),
@@ -246,6 +253,90 @@ Widget _singers(Song song, List<String> singers, double height) {
   );
 }
 
+/// Everything that is known of a song shows at the same moment. The answers
+/// come one after the other, and a tile that came late pushed the others
+/// away under the finger.
+mixin _AllAtOnce<T extends ConsumerStatefulWidget> on ConsumerState<T> {
+  /// A singer's page that takes longer than this is not waited for.
+  static const _patience = Duration(seconds: 4);
+
+  Timer? _late;
+  bool _shown = false, _enough = false;
+
+  /// Something had to be waited for: the tiles fade in.
+  bool waited = false;
+  SongDetails? _of;
+  List<String> _singers = const [];
+
+  void waitAgain() {
+    _late?.cancel();
+    _late = null;
+    _shown = _enough = waited = false;
+  }
+
+  @override
+  void dispose() {
+    _late?.cancel();
+    super.dispose();
+  }
+
+  /// The details and who sings; no singers at all (null) while it waits.
+  (SongDetails?, List<String>?) allKnown(Song song) {
+    if (song.isLocal) return (null, allSingersOf(song, null));
+    final details = ref.watch(songDetailsProvider(song.videoId));
+    final d = details.valueOrNull;
+    final named = allSingersOf(song, d);
+    final singers = ref.watch(singersWithPageProvider(named.join('\n')));
+    // Once shown they stay as they are, unless the song has more to say.
+    if (_shown && identical(d, _of)) return (d, _singers);
+    final asks = d == null && details.isLoading;
+    if (!_shown) {
+      final looks = !_enough &&
+          named.any((n) =>
+              ref.watch(songSingerProvider(n)) == null &&
+              ref.watch(singerByNameProvider(n)).isLoading);
+      if (!asks && looks) {
+        _late ??= Timer(_patience, () {
+          if (mounted) setState(() => _enough = true);
+        });
+      }
+      if (asks || looks) {
+        waited = true;
+        return (d, null);
+      }
+    }
+    _late?.cancel();
+    _shown = true;
+    _of = d;
+    return (d, _singers = singers);
+  }
+}
+
+class _Waits extends StatelessWidget {
+  const _Waits();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+      label: 'Loading',
+      child: const Center(child: NoorSpinner(size: 20, color: NoorLook.ink)));
+}
+
+class _FadesIn extends StatelessWidget {
+  const _FadesIn({required this.waited, required this.child});
+  final bool waited;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: waited ? 0 : 1, end: 1),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : NoorLook.quick,
+        builder: (_, v, child) => Opacity(opacity: v, child: child),
+        child: child,
+      );
+}
+
 /// The same in a list, under the row of a song that was tapped.
 class NoorSongFacts extends ConsumerStatefulWidget {
   const NoorSongFacts(this.song, {super.key, required this.onHeight});
@@ -257,11 +348,16 @@ class NoorSongFacts extends ConsumerStatefulWidget {
   static double tileOf(BuildContext context) =>
       58 * math.max(1, MediaQuery.textScalerOf(context).scale(100) / 100);
 
+  /// The room for [rows] of tiles; one while it loads.
+  static double heightOf(BuildContext context, [int rows = 1]) =>
+      math.max(1, rows) * (tileOf(context) + _gap) + 6;
+
   @override
   ConsumerState<NoorSongFacts> createState() => _NoorSongFactsState();
 }
 
-class _NoorSongFactsState extends ConsumerState<NoorSongFacts> {
+class _NoorSongFactsState extends ConsumerState<NoorSongFacts>
+    with _AllAtOnce<NoorSongFacts> {
   double? _said;
 
   @override
@@ -276,21 +372,16 @@ class _NoorSongFactsState extends ConsumerState<NoorSongFacts> {
     ref.listen(connectionProvider, (was, now) {
       if (was != now && now == Connection.online) _askAgain(ref, song);
     });
-    final details = song.isLocal
-        ? const AsyncData<SongDetails?>(null)
-        : ref.watch(songDetailsProvider(song.videoId));
-    final d = details.valueOrNull;
-    final named = allSingersOf(song, d);
-    final singers = song.isLocal
-        ? named
-        : ref.watch(singersWithPageProvider(named.join('\n')));
-    var rows = noorSongTiles(context, ref, song, d, singers, released: true);
+    final (d, singers) = allKnown(song);
+    var rows = singers == null
+        ? const <Widget Function(double)>[]
+        : noorSongTiles(context, ref, song, d, singers, released: true);
     // Nothing at all is known: at least the whole name.
-    if (rows.isEmpty && !details.isLoading) {
+    if (rows.isEmpty && singers != null) {
       rows = [(_) => _Fact('Song', song.title)];
     }
     final tile = NoorSongFacts.tileOf(context);
-    final height = math.max(1, rows.length) * (tile + _gap) + 6;
+    final height = NoorSongFacts.heightOf(context, rows.length);
     if (height != _said) {
       _said = height;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -299,17 +390,17 @@ class _NoorSongFactsState extends ConsumerState<NoorSongFacts> {
     }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Column(children: [
-        if (rows.isEmpty)
-          SizedBox(
-              height: tile,
-              child: const Center(
-                  child: NoorSpinner(size: 20, color: NoorLook.ink))),
-        for (final row in rows) ...[
-          SizedBox(height: tile, child: row(tile)),
-          const SizedBox(height: _gap),
-        ],
-      ]),
+      child: singers == null
+          ? SizedBox(height: tile, child: const _Waits())
+          : _FadesIn(
+              waited: waited,
+              child: Column(children: [
+                for (final row in rows) ...[
+                  SizedBox(height: tile, child: row(tile)),
+                  const SizedBox(height: _gap),
+                ],
+              ]),
+            ),
     );
   }
 }
@@ -438,7 +529,7 @@ class _Singer extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (alone)
-                      Text('Singer', maxLines: 1, style: NoorLook.small),
+                      Text('Artist', maxLines: 1, style: NoorLook.small),
                     Text(name,
                         maxLines: alone ? 1 : 2,
                         overflow: TextOverflow.ellipsis,

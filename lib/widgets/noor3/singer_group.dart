@@ -32,7 +32,7 @@ const _most = 5;
 
 /// What TalkBack says: everyone, and what a tap does.
 String _said(List<String> names) =>
-    '${names.length > 1 ? 'Singers: ' : ''}${names.join(', ')}. Song details';
+    '${names.length > 1 ? 'Artists: ' : ''}${names.join(', ')}. Song details';
 
 /// Everyone who sings a song, in the player: the first with photo and name,
 /// the others as circles that lie over each other. All of it is one button.

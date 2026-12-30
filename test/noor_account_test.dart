@@ -151,7 +151,7 @@ void main() {
       await start(t, welcome: true);
       await tap(t, find.text('Sign up'));
       await tap(t, button);
-      expect(find.text('Your singers'), findsOneWidget);
+      expect(find.text('Your artists'), findsOneWidget);
       expect(find.bySemanticsLabel('Step 2 of 4'), findsOneWidget);
     });
 
@@ -159,7 +159,7 @@ void main() {
       await start(t, welcome: true);
       await tap(t, find.text('Sign up'));
       await tap(t, find.text('Use Noor without an account'));
-      expect(find.text('Your singers'), findsOneWidget);
+      expect(find.text('Your artists'), findsOneWidget);
       expect(google.asked, 0);
       expect(firebase.asked, isEmpty);
       await t.binding.handlePopRoute();

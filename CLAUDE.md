@@ -58,6 +58,6 @@ flutter test tool/shots/<file> --update-goldens   # pictures in build/shots
 
 * Comments say why, in short plain sentences, and what the user sees.
 * Words in the app: simple, sentence case, no exclamation marks. Use "tap",
-  "Liked songs", "singer".
+  "Liked songs", "artist".
 * The owner is a designer. Explain in everyday words what changes for the
   person who uses the app, and how to try it.

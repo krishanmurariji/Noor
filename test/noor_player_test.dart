@@ -400,7 +400,7 @@ void main() {
         (t) async {
       await start(t,
           playing: on(song('Duet', 'Arijit Singh, Shreya Ghoshal - Topic')));
-      final all = labelled('Singers: Arijit Singh, Shreya Ghoshal');
+      final all = labelled('Artists: Arijit Singh, Shreya Ghoshal');
       expect(t.getRect(all).right, closeTo(373, 1));
       expect(t.getRect(all).center.dy,
           closeTo(t.getRect(find.text('Duet').first).center.dy, 3));
@@ -429,7 +429,7 @@ void main() {
                 'Aa One, Bb Two, Cc Three, Dd Four, Ee Five, Ff Six, Gg Seven, '
                     'Hh Eight')));
         expect(find.textContaining(RegExp(r'^\+[3-7]$')), findsOneWidget);
-        final all = t.getRect(labelled('Singers: Aa One'));
+        final all = t.getRect(labelled('Artists: Aa One'));
         expect(all.right, closeTo(size.width - 20, 1));
         // The name of the song keeps its place.
         expect(all.left, greaterThan(size.width * .4));
@@ -481,7 +481,7 @@ void main() {
               videoId: 'x',
               channel: 'T-Series',
               description: 'Singers: Arijit Singh, Shreya Ghoshal'));
-      expect(labelled('Singers: Arijit Singh, Shreya Ghoshal'), findsOneWidget);
+      expect(labelled('Artists: Arijit Singh, Shreya Ghoshal'), findsOneWidget);
     });
   });
 

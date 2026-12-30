@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:noor/screens/noor_singers.dart';
+import 'package:noor/providers/daily_provider.dart';
 import 'package:noor/providers/player_provider.dart';
 import 'package:noor/providers/singer_provider.dart';
 import 'package:noor/providers/welcome_provider.dart';
@@ -114,7 +116,7 @@ void main() {
       await tap(t, hello);
       expect(find.text('0 picked'), findsOneWidget);
       await tap(t, find.text('Continue')); // waits for a pick
-      expect(find.text('Your singers'), findsOneWidget);
+      expect(find.text('Your artists'), findsOneWidget);
       await tap(t, find.text('Arijit Singh'));
       await tap(t, find.text('Shubh'));
       await tap(t, find.text('Shubh'));
@@ -131,7 +133,14 @@ void main() {
       expect((await prefs).getStringList('noor_languages'), ['punjabi']);
       final kept = jsonDecode((await prefs).getString('noor_saved_singers')!);
       expect((kept as List).first['id'], 'UCDxKh1gFWeYsqePvgVzmPoQ');
+      final middle = inside(t).read(dailyProvider).message!.songs.first;
       await tap(t, find.text('Start listening'));
+      // The page of whoever sings the song in the middle; nothing plays yet.
+      final page = t.widget<NoorSingerPage>(find.byType(NoorSingerPage));
+      expect(
+          allSingersOf(middle, null), contains(page.artist?.name ?? page.name));
+      expect(player.did, isEmpty);
+      await back(t);
       expect(home, findsOneWidget);
     });
 
@@ -236,12 +245,14 @@ void main() {
     await tap(t, find.text('Skip'));
     await openPage(t, NoorPage.settings);
     await tap(t, find.text('Set up Noor'));
-    expect(find.text('Your singers'), findsOneWidget);
+    expect(find.text('Your artists'), findsOneWidget);
     await tap(t, find.text('Shreya Ghoshal'));
     await tap(t, find.text('Continue'));
     await tap(t, find.text('Tamil'));
     await tap(t, find.text('Continue'));
     await tap(t, find.text('Start listening'));
+    expect(find.byType(NoorSingerPage), findsOneWidget);
+    await back(t);
     expect(find.text('Set up Noor'), findsOneWidget, reason: 'back there');
     expect(inside(t).read(savedSingersProvider).map((s) => s.name),
         ['Shreya Ghoshal']);
@@ -266,7 +277,7 @@ void main() {
     expect(box(t).read(languagesProvider), isEmpty);
   });
 
-  testWidgets('"Pick singers" on Singers: later, and others stay', (t) async {
+  testWidgets('"Pick artists" on Singers: later, and others stay', (t) async {
     const other = ArtistRef(id: 'UCaaaaaaaaaaaaaaaa', name: 'Someone');
     await start(t, realPages: true, prefs: {
       'noor_saved_singers': jsonEncode([

@@ -121,7 +121,7 @@ void main() {
     final c = await open({
       'noor_saved_singers': singers(['Bela', 'Dev'])
     });
-    expect(view(c).message, '**Start** with singers you picked');
+    expect(view(c).message, '**Start** with artists you picked');
     expect(view(c).why, 'Play a few songs and this gets closer to you');
     expect([for (final s in view(c).songs) s.title].take(3),
         ['Bela song 1', 'Dev song 1', 'Bela song 2']);

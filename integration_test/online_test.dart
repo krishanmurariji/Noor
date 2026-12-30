@@ -25,7 +25,7 @@ void main() {
         await waitFor(t, find.byType(NoorSingers),
             timeout: const Duration(seconds: 90)),
         isTrue,
-        reason: 'Singers did not appear');
+        reason: 'Artists did not appear');
     await idle(t, const Duration(seconds: 2));
     await shot(b, t, '01_home_first_run');
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
@@ -109,6 +110,13 @@ class _Details implements SongDetailsSource {
   final SongDetails? d;
   @override
   Future<SongDetails?> fetch(String videoId) async => d;
+}
+
+class _Later implements SongDetailsSource {
+  _Later(this.answer);
+  final Completer<SongDetails?> answer;
+  @override
+  Future<SongDetails?> fetch(String videoId) => answer.future;
 }
 
 void main() {
@@ -248,6 +256,35 @@ void main() {
         expect(t.takeException(), isNull);
       });
     }
+
+    testWidgets('it waits for everything, then shows all of it at once',
+        (t) async {
+      final answer = Completer<SongDetails?>();
+      await start(t, details: _Later(answer));
+      final plain = high(t, 'Raataan');
+      await t.tap(row('Raataan'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 600));
+      final waiting = high(t, 'Raataan');
+      expect(waiting, greaterThan(plain + 40));
+      expect(labelled('Loading'), findsOneWidget);
+      expect(find.text('Artist'), findsNothing,
+          reason: 'known already, but it would be pushed down');
+      answer.complete(known);
+      // From here on it only grows, and no tile comes later than another.
+      var before = waiting;
+      for (var i = 0; i < 40; i++) {
+        await t.pump(const Duration(milliseconds: 20));
+        final now = high(t, 'Raataan');
+        expect(now, greaterThanOrEqualTo(before - .01));
+        before = now;
+        expect(find.text('views').evaluate().length,
+            find.text('Artist').evaluate().length);
+      }
+      expect(find.text('views'), findsOneWidget);
+      expect(find.text('Pathaan'), findsOneWidget);
+      expect(before, greaterThan(waiting + 100));
+    });
 
     testWidgets('nothing known: only who sings it, no message', (t) async {
       await start(t, details: _Details(null));

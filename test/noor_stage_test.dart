@@ -393,10 +393,10 @@ void main() {
     expect(find.text('page library'), findsOneWidget);
     expect(find.text('page singers'), findsNothing);
     // Singers lies under it: the Library opens for it.
-    await t.tap(find.text('Singers'));
+    await t.tap(find.text('Artists'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 200));
-    expect(turn().at, button('Singers'));
+    expect(turn().at, button('Artists'));
     expect(turn().opens, isFalse);
     expect(turn().animation.value, inExclusiveRange(.5, .75),
         reason: 'as slowly as it opened');
@@ -416,7 +416,7 @@ void main() {
     final view = t.ensureSemantics();
     await start(t, playing: on(songs[0]));
     String? marked() {
-      for (final n in ['Library', 'Singers']) {
+      for (final n in ['Library', 'Artists']) {
         final node = t.getSemantics(
             find.descendant(of: find.byType(NoorDock), matching: find.text(n)));
         if (node.flagsCollection.isSelected == Tristate.isTrue) return n;
@@ -425,13 +425,13 @@ void main() {
     }
 
     expect(find.text('page singers'), findsOneWidget);
-    expect(marked(), 'Singers');
+    expect(marked(), 'Artists');
     for (final (page, name) in [
       (NoorPage.library, 'Library'),
       (NoorPage.list, 'Library'),
-      (NoorPage.singers, 'Singers'),
-      (NoorPage.singer, 'Singers'),
-      (NoorPage.songs, 'Singers'),
+      (NoorPage.singers, 'Artists'),
+      (NoorPage.singer, 'Artists'),
+      (NoorPage.songs, 'Artists'),
       (NoorPage.search, null),
     ]) {
       stage(t).open(page);
@@ -445,7 +445,7 @@ void main() {
     await rest(t);
     expect(find.text('page library'), findsOneWidget);
     expect(place(t), 0);
-    await t.tap(find.text('Singers'));
+    await t.tap(find.text('Artists'));
     await rest(t);
     expect(find.text('page singers'), findsOneWidget);
     // Settings has no bar.
@@ -761,7 +761,7 @@ void main() {
     expect(find.text('a singer'), findsOneWidget);
     expect(
         find.descendant(
-            of: find.byType(NoorDock), matching: find.text('Singers')),
+            of: find.byType(NoorDock), matching: find.text('Artists')),
         findsOneWidget);
     await back(t);
     expect(find.text('page singers'), findsOneWidget);

@@ -89,10 +89,10 @@ void main() {
   group('singers you keep', () {
     testWidgets('none yet', (t) async {
       await start(t);
-      expect(find.text('No singers yet'), findsOneWidget);
-      expect(find.text('Singers'), findsNWidgets(2), reason: 'top and bar');
+      expect(find.text('No artists yet'), findsOneWidget);
+      expect(find.text('Artists'), findsNWidgets(2), reason: 'top and bar');
       expect(find.text('Noor'), findsNothing);
-      await t.tap(find.text('Pick singers'));
+      await t.tap(find.text('Pick artists'));
       await rest(t);
       expect(find.byType(NoorPickSingers), findsOneWidget);
     });
@@ -180,7 +180,7 @@ void main() {
     testWidgets('photo, name, numbers, songs, albums, others', (t) async {
       await start(t);
       await openArijit(t);
-      expect(find.text('Singer'), findsOneWidget);
+      expect(find.text('Artist'), findsOneWidget);
       expect(find.text('Arijit Singh', findRichText: true), findsWidgets);
       expect(find.textContaining('albums'), findsOneWidget);
       await scrollTo(t, find.text('Top songs', findRichText: true));
@@ -219,11 +219,11 @@ void main() {
     testWidgets('the heart keeps them', (t) async {
       await start(t);
       await openArijit(t);
-      await t.tap(labelled('Keep in Singers'));
+      await t.tap(labelled('Keep in Artists'));
       await rest(t);
-      expect(find.text('Kept in Singers'), findsOneWidget);
+      expect(find.text('Kept in Artists'), findsOneWidget);
       expect(kept(t), ['Arijit Singh']);
-      await t.tap(labelled('Keep in Singers'));
+      await t.tap(labelled('Keep in Artists'));
       await rest(t);
       expect(kept(t), isEmpty);
     });
@@ -249,7 +249,7 @@ void main() {
       await start(t);
       await openArijit(t, name: 'Nobody Knows');
       expect(
-          find.text('No singer page found for Nobody Knows.'), findsOneWidget);
+          find.text('No artist page found for Nobody Knows.'), findsOneWidget);
       expect(find.text('Search Nobody Knows'), findsOneWidget);
     });
 

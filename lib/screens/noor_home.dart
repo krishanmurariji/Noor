@@ -581,7 +581,7 @@ class _Nothing extends StatelessWidget {
                   ),
                   if (pick) ...[
                     const SizedBox(height: 22),
-                    NoorPill('Pick singers',
+                    NoorPill('Pick artists',
                         onTap: () =>
                             NoorStageScope.of(context)?.open(NoorPage.pick)),
                   ],

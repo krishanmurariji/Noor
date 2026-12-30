@@ -228,7 +228,7 @@ class DailyNotifier extends StateNotifier<DailyState> {
               kind: DailyMessage.picked,
               message: savedSingers.isEmpty
                   ? 'Songs to **start** with'
-                  : '**Start** with singers you picked',
+                  : '**Start** with artists you picked',
               why: closer,
               songs: songs);
     }
@@ -504,7 +504,7 @@ final homeViewProvider = Provider<HomeView>((ref) {
   return m == null
       ? const HomeView(
           message: '**Nothing** played yet',
-          why: 'Search for a song you love, or pick singers and Noor will '
+          why: 'Search for a song you love, or pick artists and Noor will '
               'suggest songs here.')
       : HomeView(message: m.message, why: m.why, songs: m.songs);
 });

@@ -44,7 +44,7 @@ const kNoorSingerWait = Duration(milliseconds: 700);
 enum SearchKind {
   all('All'),
   songs('Songs'),
-  singers('Singers'),
+  singers('Artists'),
   albums('Albums'),
   playlists('Playlists');
 
@@ -387,7 +387,7 @@ class _Box extends StatelessWidget {
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,
-                    hintText: 'Songs, singers, albums',
+                    hintText: 'Songs, artists, albums',
                     hintMaxLines: 1,
                     hintStyle: _style.copyWith(color: NoorLook.soft),
                   ),
@@ -633,7 +633,7 @@ class _ResultsState extends ConsumerState<_Results> {
       action: action));
 
   Widget get _noMatch => _none(
-      'No match for “$_query”', 'Check the spelling, or try a singer’s name.');
+      'No match for “$_query”', 'Check the spelling, or try an artist’s name.');
 
   List<Playlist> get _own {
     final q = _query.toLowerCase();
@@ -705,7 +705,7 @@ class _ResultsState extends ConsumerState<_Results> {
           url: singer.photoUrl,
           name: singer.name,
           isSinger: true,
-          line: 'Singer',
+          line: 'Artist',
           onTap: () => openSingerPage(context, artist: singer),
         )),
       ..._songs(search, most: 5),
@@ -791,7 +791,7 @@ class _ResultsState extends ConsumerState<_Results> {
             shape: NoorShape.wave,
             url: a.photoUrl,
             name: a.name,
-            line: 'Singer',
+            line: 'Artist',
             onTap: () => openSingerPage(context, artist: a)),
       );
 
@@ -930,7 +930,7 @@ const _filters = [
   (
     SearchFilter.officialOnly,
     'Official only',
-    'Labels and singers’ own channels'
+    'Labels and artists’ own channels'
   ),
   (SearchFilter.all, 'All', 'Everything, in the server’s order'),
 ];

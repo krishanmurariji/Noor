@@ -341,9 +341,9 @@ class DailyPicker {
         ];
         return _message(
             1,
-            '**New arrivals** from singers you play',
+            '**New arrivals** from artists you play',
             switch (played.length) {
-              0 => 'From the singers you keep',
+              0 => 'From the artists you keep',
               1 => 'You play ${played[0]} most days',
               _ => 'You play ${played[0]} and ${played[1]} most days',
             },
@@ -398,7 +398,7 @@ class DailyPicker {
             return by != 0 ? by : at[a]!.compareTo(at[b]!);
           });
         return _message(4, 'More of ${_bold(name)} for you',
-            'Your most played singer this month', sorted);
+            'Your most played artist this month', sorted);
 
       case 5:
         return _message(5, 'What you play **late at night**',

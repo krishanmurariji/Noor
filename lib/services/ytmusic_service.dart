@@ -210,10 +210,10 @@ class YtMusicService {
   }
 
   Future<ArtistPage> artist(String id) async {
-    if (!isArtistId(id)) throw const YtMusicException('Not a singer.');
+    if (!isArtistId(id)) throw const YtMusicException('Not an artist.');
     final page = parseArtistPage(id, await _post('browse', {'browseId': id}));
     if (page == null) {
-      throw const YtMusicException('Could not read this singer\'s page.');
+      throw const YtMusicException('Could not read this artist\'s page.');
     }
     return page;
   }

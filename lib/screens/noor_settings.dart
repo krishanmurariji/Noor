@@ -264,7 +264,7 @@ class NoorSettings extends ConsumerWidget {
       SettingsRow(
         icon: NoorGlyph.singers,
         title: 'Set up Noor',
-        line: 'Pick your singers and languages',
+        line: 'Pick your artists and languages',
         onTap: () => _go(context, const NoorWelcome(again: true)),
       ),
       SettingsRow(

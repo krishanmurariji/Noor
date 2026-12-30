@@ -569,12 +569,25 @@ class _NoorSongSliverState extends State<NoorSongSliver>
     with TickerProviderStateMixin {
   /// The open song, and the one that closes while it opens.
   String? _opened, _closing;
-  late final AnimationController _in = _new(), _out = _new();
+  late final AnimationController _in = _new(), _out = _new(), _grow = _new();
   AnimationController _new() =>
       AnimationController(vsync: this, duration: NoorLook.sheet);
 
-  /// How high the details are.
-  double _high = 0, _closingHigh = 0;
+  /// How high the details are. They load as one low row; when all of it is
+  /// there the card grows once, from [_from] to [_to].
+  double _from = 0, _to = 0, _closingHigh = 0;
+  double get _high => _from + (_to - _from) * _grow.value;
+
+  void _heightIs(double height, BuildContext row) {
+    if (height == _to) return;
+    setState(() {
+      // Known at once: it opens as high as it will be.
+      _from = _in.value < .2 ? height : _high;
+      _to = height;
+      _run(_grow, 0, 1);
+    });
+    _show(row);
+  }
 
   List<Song> get songs => widget.songs;
 
@@ -592,6 +605,7 @@ class _NoorSongSliverState extends State<NoorSongSliver>
   void dispose() {
     _in.dispose();
     _out.dispose();
+    _grow.dispose();
     super.dispose();
   }
 
@@ -624,7 +638,7 @@ class _NoorSongSliverState extends State<NoorSongSliver>
         return;
       }
       _opened = key;
-      _high = NoorSongFacts.tileOf(context) * 2 + 22;
+      _from = _to = NoorSongFacts.heightOf(context);
       _run(_in, 0, 1);
     });
     _show(row);
@@ -639,7 +653,7 @@ class _NoorSongSliverState extends State<NoorSongSliver>
         if (box is! RenderBox || !box.hasSize || scroll == null) return;
         final end = box.localToGlobal(Offset.zero).dy +
             NoorSongRow.heightOf(row) +
-            _high +
+            _to +
             _rim;
         final free = MediaQuery.sizeOf(row).height - noorPageEnd(row) + 16;
         if (end <= free) return;
@@ -701,11 +715,9 @@ class _NoorSongSliverState extends State<NoorSongSliver>
                           minHeight: 0,
                           maxHeight: double.infinity,
                           child: NoorSongFacts(song, onHeight: (h) {
-                            if (!mounted || key != _opened || h == _high) {
-                              return;
+                            if (mounted && key == _opened) {
+                              _heightIs(h, context);
                             }
-                            setState(() => _high = h);
-                            _show(context);
                           }),
                         ),
                       ),
@@ -719,7 +731,7 @@ class _NoorSongSliverState extends State<NoorSongSliver>
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: Listenable.merge([_in, _out]),
+        animation: Listenable.merge([_in, _out, _grow]),
         builder: (context, _) => _list(context),
       );
 

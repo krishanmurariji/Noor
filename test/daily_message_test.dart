@@ -109,7 +109,7 @@ void main() {
         'single': many('S', 1),
         'long': many('L', 8),
       });
-      expect(m!.message, '**New arrivals** from singers you play');
+      expect(m!.message, '**New arrivals** from artists you play');
       expect(m.why, 'You play anu and Bela most days');
       expect(titles(m), ['S 1', 'L 1', 'L 2', 'L 3', 'L 4', 'L 5', 'L 6']);
     });
@@ -205,7 +205,7 @@ void main() {
         'arijit singh': page('Arijit Singh', many('T', 8, 'Arijit Singh'))
       });
       expect(m!.message, 'More of **Arijit Singh** for you');
-      expect(m.why, 'Your most played singer this month');
+      expect(m.why, 'Your most played artist this month');
       expect(titles(m), ['T 3', 'T 4', 'T 5', 'T 6', 'T 7', 'T 8', 'T 2']);
     });
 
