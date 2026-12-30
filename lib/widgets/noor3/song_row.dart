@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -13,6 +14,7 @@ import '../../providers/now_playing_provider.dart';
 import '../../providers/song_actions_provider.dart';
 import '../../theme/noor_icons.dart';
 import '../../theme/noor_look.dart';
+import '../../theme/noor_shapes.dart';
 import '../noor_toast.dart';
 import 'list_parts.dart';
 import 'noor_picture.dart';
@@ -61,8 +63,8 @@ class _LeftSwipe extends HorizontalDragGestureRecognizer {
 }
 
 /// A song in a list: cover, name, singer and Play. Only Play plays it. A tap on
-/// the rest opens what is known of it; swiped to the left it shows its
-/// actions. The same row everywhere.
+/// the rest opens what is known of it, two taps like it or take that back;
+/// swiped to the left it shows its actions. The same row everywhere.
 class NoorSongRow extends ConsumerStatefulWidget {
   const NoorSongRow({
     super.key,
@@ -111,7 +113,7 @@ class NoorSongRow extends ConsumerStatefulWidget {
 }
 
 class _NoorSongRowState extends ConsumerState<NoorSongRow>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   static const _wide = 198.0;
   final _token = Object();
 
@@ -120,17 +122,31 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
       AnimationController.unbounded(vsync: this);
   bool _open = false;
 
+  /// The heart over the cover, whole for a like and empty when it is taken
+  /// back.
+  late final AnimationController _heart = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 800));
+  bool _likes = true;
+
+  /// Runs after a tap: a second one may follow.
+  Timer? _second;
+
   Song get _song => widget.song;
   SongActions get _actions => ref.read(songActionsProvider);
 
   @override
   void didUpdateWidget(NoorSongRow old) {
     super.didUpdateWidget(old);
-    if (old.song.videoId != _song.videoId && _open) _shut();
+    if (old.song.videoId == _song.videoId) return;
+    _second?.cancel();
+    _second = null;
+    if (_open) _shut();
   }
 
   @override
   void dispose() {
+    _second?.cancel();
+    _heart.dispose();
     _x.dispose();
     super.dispose();
   }
@@ -168,8 +184,29 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
 
   void _tapped() {
     if (_open) return _shut();
-    HapticFeedback.selectionClick();
-    widget.onOpen?.call();
+    if (_second == null) {
+      _second = Timer(NoorLook.doubleTapCover, () {
+        _second = null;
+        if (!mounted) return;
+        HapticFeedback.selectionClick();
+        widget.onOpen?.call();
+      });
+      return;
+    }
+    _second!.cancel();
+    _second = null;
+    _like();
+  }
+
+  /// Two taps, as on the cover in the player. The heart says that it is liked;
+  /// taken back there are words too, with Undo.
+  void _like() {
+    HapticFeedback.mediumImpact();
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    final done = _actions.toggleLike(_song);
+    setState(() => _likes = done.undo == null);
+    _heart.forward(from: 0);
+    if (done.undo != null) sayDone(overlay, done);
   }
 
   void _play() {
@@ -259,7 +296,7 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
         ref.watch(
             nowPlayingProvider.select((n) => n.song?.videoId == _song.videoId));
     final queued = !inQueue && ref.watch(isQueuedProvider(_song.videoId));
-    final liked = widget.list == NoorSongList.other &&
+    final liked = widget.list == NoorSongList.liked ||
         ref.watch(isSongLikedProvider(_song));
     final swipes = ref.watch(gestureOnProvider(NoorGesture.songCardSwipe));
     final offered = _offered(queued, liked);
@@ -271,6 +308,9 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
       customSemanticsActions: {
         for (final (action, _, _, said) in offered)
           CustomSemanticsAction(label: said): () => _do(action),
+        // TalkBack has its own two taps.
+        if (!offered.any((o) => o.$1 == _Action.like))
+          CustomSemanticsAction(label: liked ? 'Unlike' : 'Like'): _like,
         if (onMove != null && widget.index > 0)
           const CustomSemanticsAction(label: 'Move up'): () =>
               onMove(widget.index, widget.index - 1),
@@ -287,7 +327,10 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
           height: height,
           padding: const EdgeInsets.only(left: 20),
           child: Row(children: [
-            NoorSongPicture(url: _song.thumbnailUrl, playing: playing),
+            Stack(children: [
+              NoorSongPicture(url: _song.thumbnailUrl, playing: playing),
+              _Heart(_heart, whole: _likes),
+            ]),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -416,6 +459,46 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
       ),
     );
   }
+}
+
+/// Shows for a moment on the cover that a song was liked, or is not any more.
+/// It stands on black, so it can be seen on any picture.
+class _Heart extends StatelessWidget {
+  const _Heart(this.run, {required this.whole});
+  final Animation<double> run;
+  final bool whole;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: run,
+        builder: (_, __) {
+          final v = run.value;
+          if (v == 0 || v == 1) return const SizedBox.shrink();
+          final still = MediaQuery.disableAnimationsOf(context);
+          return Opacity(
+            opacity: v < .15 ? v / .15 : (v > .75 ? (1 - v) / .25 : 1),
+            child: ClipPath(
+              clipper: const NoorShapeClipper(NoorShape.wave),
+              child: Container(
+                width: NoorSongPicture.size,
+                height: NoorSongPicture.size,
+                alignment: Alignment.center,
+                color: NoorLook.ink,
+                child: Transform.scale(
+                  scale: still
+                      ? 1
+                      : .5 +
+                          .5 *
+                              Curves.easeOutBack
+                                  .transform(math.min(1, v * 2.5)),
+                  child: NoorIcon(NoorGlyph.heart,
+                      size: 22, filled: whole, color: NoorLook.onInk),
+                ),
+              ),
+            ),
+          );
+        },
+      );
 }
 
 /// Plays the song; pauses it when it is the one that plays.

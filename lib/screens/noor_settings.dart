@@ -630,6 +630,13 @@ class NoorGestures extends ConsumerWidget {
     (
       'Songs in a list',
       [
+        (NoorGlyph.info, 'Tap', 'Song details', null),
+        (
+          NoorGlyph.heart,
+          'Double tap',
+          'Like the song, or take it out of Liked songs',
+          null
+        ),
         (
           NoorGlyph.back,
           'Swipe left',

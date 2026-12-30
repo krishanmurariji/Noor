@@ -3,6 +3,7 @@ import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noor/models/song.dart';
 import 'package:noor/providers/gesture_settings_provider.dart';
@@ -33,13 +34,18 @@ final songs = [
 ];
 
 /// The liked songs as a page.
-class LikedPage extends StatelessWidget {
-  const LikedPage(this.list, {super.key});
+class LikedPage extends ConsumerWidget {
+  const LikedPage(this.list, {this.live = false, super.key});
+
+  /// Shows what is liked right now, as the Library does.
+  final bool live;
   final NoorSongList list;
   @override
-  Widget build(BuildContext context) => CustomScrollView(slivers: [
+  Widget build(BuildContext context, WidgetRef ref) =>
+      CustomScrollView(slivers: [
         const SliverToBoxAdapter(child: SizedBox(height: 60)),
-        NoorSongSliver(songs: songs, list: list),
+        NoorSongSliver(
+            songs: live ? ref.watch(likedSongsProvider) : songs, list: list),
         // As every page ends: room to scroll free of the bar.
         SliverToBoxAdapter(child: SizedBox(height: noorPageEnd(context))),
       ]);
@@ -53,6 +59,7 @@ Future<void> start(WidgetTester t,
     Size size = const Size(393, 852),
     double text = 1,
     int place = 0,
+    bool live = false,
     SongDetailsSource? details}) async {
   await startApp(t,
       playing: playing ?? const NebulaPlayerState(),
@@ -60,7 +67,7 @@ Future<void> start(WidgetTester t,
       size: size,
       text: text,
       prefs: {'nebula_liked': saved(songs), ...prefs},
-      pages: (p) => p == kNoorFirstPage ? LikedPage(list) : null,
+      pages: (p) => p == kNoorFirstPage ? LikedPage(list, live: live) : null,
       overrides: [
         if (details != null)
           songDetailsSourceProvider.overrideWithValue(details),
@@ -217,6 +224,58 @@ void main() {
     expect(stage(t).place, 0);
   });
 
+  group('two taps', () {
+    Future<void> twice(WidgetTester t, String title) async {
+      final at = t.getTopLeft(row(title)) + const Offset(140, 30);
+      await t.tapAt(at);
+      await t.pump(const Duration(milliseconds: 90));
+      await t.tapAt(at);
+      await rest(t);
+    }
+
+    testWidgets('in Liked songs take it out; Undo puts it back in its place',
+        (t) async {
+      await start(t, live: true);
+      final was = liked(t);
+      await twice(t, 'Raataan');
+      expect(liked(t), isNot(contains('Raataan')));
+      expect(row('Raataan'), findsNothing);
+      expect(find.text('Raataan is not liked any more'), findsOneWidget);
+      await t.tap(find.text('Undo'));
+      await rest(t);
+      expect(liked(t), was);
+    });
+
+    testWidgets(
+        'in another list like it, again and it is taken back; '
+        'nothing opens or plays', (t) async {
+      await start(t, list: NoorSongList.other, prefs: {
+        'nebula_liked': saved([songs[0]])
+      });
+      final high = t.getSize(row('Raataan'));
+      final next = t.getTopLeft(row('Chaleya'));
+      await twice(t, 'Raataan');
+      expect(liked(t), ['Raataan', 'Kesariya']);
+      expect(t.getSize(row('Raataan')), high);
+      expect(t.getTopLeft(row('Chaleya')), next);
+      await twice(t, 'Raataan');
+      expect(liked(t), ['Kesariya']);
+      expect(player.did, isEmpty);
+      await t.pump(const Duration(seconds: 6));
+      await rest(t);
+      expect(t.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('on two songs are one tap on each', (t) async {
+      await start(t, details: _Details(null));
+      await t.tap(row('Raataan'));
+      await t.pump(const Duration(milliseconds: 60));
+      await t.tap(row('Chaleya'));
+      await rest(t);
+      expect(liked(t), titles(songs));
+    });
+  });
+
   group('a tap opens the song into a card', () {
     const known = SongDetails(
         videoId: 'x',
@@ -263,6 +322,8 @@ void main() {
       await start(t, details: _Later(answer));
       final plain = high(t, 'Raataan');
       await t.tap(row('Raataan'));
+      // A second tap could have followed.
+      await t.pump(NoorLook.doubleTapCover);
       await t.pump();
       await t.pump(const Duration(milliseconds: 600));
       final waiting = high(t, 'Raataan');
@@ -724,6 +785,7 @@ void main() {
         'Play next',
         'Add to a playlist',
         'Take out of the queue',
+        'Unlike',
         'Move up',
         'Move down'
       });
@@ -748,7 +810,8 @@ void main() {
       }, {
         'Add to queue',
         'Add to a playlist',
-        'Delete'
+        'Delete',
+        'Unlike'
       });
       view.dispose();
     });

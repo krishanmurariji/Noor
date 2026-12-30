@@ -272,11 +272,19 @@ class SongActions {
 
   Done toggleLike(Song song) {
     final liked = _ref.read(isSongLikedProvider(song));
-    _ref.read(likedProvider.notifier).toggle(song);
+    final likes = _ref.read(likedProvider.notifier);
+    final (at, was) = _ref
+            .read(likedProvider)
+            .indexed
+            .where((e) => e.$2.isSameSongAs(song))
+            .firstOrNull ??
+        (0, song);
+    likes.toggle(song);
     final name = shortTitle(song);
     return (
       said: liked ? '$name is not liked any more' : '$name liked',
-      undo: null
+      // Back to its place in the list.
+      undo: liked ? () => likes.restore(was, at) : null
     );
   }
 

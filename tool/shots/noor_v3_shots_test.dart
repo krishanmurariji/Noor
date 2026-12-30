@@ -298,6 +298,21 @@ void main() {
             await t.timedDrag(find.text('Raataan Lambiyan'),
                 const Offset(-170, 0), const Duration(milliseconds: 400));
           }));
+  for (final (name, times) in [('liked', 1), ('unliked', 2)]) {
+    testWidgets(
+        'song row: $name',
+        (t) => _library(t, 'library-$name', 'hist', then: () async {
+              await t.pump(const Duration(seconds: 1));
+              for (var i = 0; i < times; i++) {
+                if (i > 0) await t.pump(const Duration(seconds: 1));
+                await t.tap(find.text('Raataan Lambiyan'));
+                await t.pump(const Duration(milliseconds: 90));
+                await t.tap(find.text('Raataan Lambiyan'));
+              }
+              await t.pump();
+              await t.pump(const Duration(milliseconds: 350));
+            }, rest: 0));
+  }
   testWidgets(
       'song row: queue',
       (t) => _frame(t, 'queue-opened', 2, then: () async {

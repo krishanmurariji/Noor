@@ -126,6 +126,19 @@ void main() {
       expect(cards(t), ['Liked songs', 'Road', 'Album number 0']);
     });
 
+    testWidgets('a first like does not turn the page to Liked songs',
+        (t) async {
+      await start(t, all: false, prefs: {...some}..remove('nebula_liked'));
+      expect(open(t), 'Road');
+      final at = t.getTopLeft(row(songs[1].title)) + const Offset(140, 30);
+      await t.tapAt(at);
+      await t.pump(const Duration(milliseconds: 90));
+      await t.tapAt(at);
+      await rest(t);
+      expect(cards(t), ['Liked songs', 'Road', 'Album number 0']);
+      expect(open(t), 'Road');
+    });
+
     testWidgets('on a new phone: what will be here, and no question',
         (t) async {
       await start(t, all: false);

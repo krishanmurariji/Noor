@@ -85,6 +85,9 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
         }
       });
 
+  /// The list on the screen.
+  String? _shown;
+
   void _open(String id, String? now) {
     if (id == now) return;
     HapticFeedback.selectionClick();
@@ -214,8 +217,13 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
         (_, on) => on ? _askAgain() : null);
     final cards = _cards();
     final wanted = ref.watch(libraryOpenProvider);
-    final at = math.max(0, cards.indexWhere((p) => p.id == wanted));
+    var at = cards.indexWhere((p) => p.id == wanted);
+    // Nobody chose one yet: the one on the screen stays, also when a first
+    // like puts Liked songs in front of it.
+    if (at < 0) at = cards.indexWhere((p) => p.id == _shown);
+    at = math.max(0, at);
     final open = cards.isEmpty ? null : cards[at];
+    if (ready) _shown = open?.id;
     final body =
         open == null || !ready ? null : _body(open, alone: cards.length == 1);
     final list = body?.list;

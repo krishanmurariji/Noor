@@ -852,3 +852,7 @@ This goes before what earlier sections say of the same parts.
   pill is something that opens; the rest has no box. TalkBack says the words.
   With large text or on a small phone the album and the label stand one under
   the other. The details in the player are as they were.
+* **Two taps on a song in any list** like it, or take it out of Liked songs,
+  as on the player's cover. A heart shows on its cover for a moment: whole for
+  a like, empty when it is taken back, then with Undo. One tap waits 0.26 s for
+  the second. TalkBack has Like and Unlike as actions of the row.
