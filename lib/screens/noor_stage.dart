@@ -12,6 +12,7 @@ import '../providers/now_playing_provider.dart';
 import '../providers/player_provider.dart';
 import '../providers/search_provider.dart';
 import '../theme/noor_look.dart';
+import '../theme/noor_page_route.dart';
 import '../widgets/noor3/noor_small_sheet.dart';
 import '../widgets/noor_toast.dart';
 import 'noor_dock.dart';
@@ -248,11 +249,11 @@ class _NoorStageState extends ConsumerState<NoorStage>
 
   // ── Pages ─────────────────────────────────────────────────────────────────
 
-  Route<void> _routeOf(NoorPage page) {
+  Route<void> _routeOf(NoorPage page, [Offset? from]) {
     Widget build(BuildContext _) => widget.pageFor?.call(page) ?? _pageOf(page);
     return page == NoorPage.search
         ? NoorTopCardRoute(settings: page.route, card: build)
-        : MaterialPageRoute<void>(settings: page.route, builder: build);
+        : NoorPageRoute<void>(settings: page.route, builder: build, from: from);
   }
 
   static Widget _pageOf(NoorPage page) => switch (page) {
@@ -269,13 +270,19 @@ class _NoorStageState extends ConsumerState<NoorStage>
   int get place => _place;
 
   @override
-  void open(NoorPage page) {
+  void open(NoorPage page, {Offset? from}) {
     final nav = _navigator.currentState;
     if (nav == null) return;
     closeSheet();
     if (page == _open.last.$2) return moveTo(0);
     if (page == kNoorFirstPage) {
       _leftAt.clear();
+      // It lies under the others: they open for it from its button.
+      if (from != null) {
+        for (final (route, _) in _open) {
+          if (route is NoorPageRoute && !route.isFirst) route.giveWay(from);
+        }
+      }
       nav.popUntil((r) => r.isFirst);
       return moveTo(0);
     }
@@ -283,7 +290,7 @@ class _NoorStageState extends ConsumerState<NoorStage>
     // The same page further down goes, so going to and fro between Library
     // and Singers does not pile up pages.
     final before = _open.where((o) => o.$2 == page).firstOrNull?.$1;
-    nav.push(_routeOf(page));
+    nav.push(_routeOf(page, from));
     if (before != null) nav.removeRoute(before);
   }
 

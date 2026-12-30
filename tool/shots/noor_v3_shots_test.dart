@@ -45,6 +45,7 @@ import 'package:noor/widgets/noor3/buds_sheet.dart';
 import 'package:noor/theme/noor_artwork.dart';
 import 'package:noor/theme/noor_icons.dart';
 import 'package:noor/theme/noor_look.dart';
+import 'package:noor/theme/noor_page_turn.dart';
 import 'package:noor/theme/noor_shapes.dart';
 import 'package:noor/widgets/noor3/noor_buttons.dart';
 import 'package:noor/widgets/noor3/noor_empty.dart';
@@ -89,6 +90,11 @@ Future<void> shot(WidgetTester t, String name, Widget screen,
     overrides: overrides,
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+          pageTransitionsTheme: const PageTransitionsTheme(builders: {
+        TargetPlatform.android:
+            NoorPageTurn(PredictiveBackPageTransitionsBuilder())
+      })),
       home: Material(color: NoorLook.page, child: screen),
     ),
   ));
@@ -278,6 +284,22 @@ void main() {
       'singers: held',
       (t) => _singers(t, 'singers-held',
           then: () => t.longPress(find.text('Karan Aujla'))));
+  for (final (name, tap, ms) in const [
+    ('turn-1', 'Library', 200),
+    ('turn-2', 'Library', 300),
+    ('turn-3', 'Singers', 260),
+  ]) {
+    testWidgets(
+        'turn: $name',
+        (t) => _library(t, name, 'fav', rest: 0, then: () async {
+              for (final to in ['Singers', if (tap == 'Library') 'Library']) {
+                await t.tap(find.descendant(
+                    of: find.byType(NoorDock), matching: find.text(to)));
+                await t.pump();
+                await t.pump(Duration(milliseconds: to == tap ? ms : 700));
+              }
+            }));
+  }
   testWidgets('singers: kept', (t) => _singers(t, 'singers'));
   testWidgets(
       'singers: small',
@@ -680,10 +702,12 @@ Future<void> _library(WidgetTester t, String name, String? open,
         {Future<void> Function()? then,
         bool empty = false,
         bool silent = false,
+        int rest = 20,
         Size size = const Size(393, 852),
         double text = 1}) =>
     _frame(t, name, 0,
         page: NoorPage.library,
+        rest: rest,
         silent: silent,
         then: then,
         size: size,
@@ -708,6 +732,8 @@ Future<void> _library(WidgetTester t, String name, String? open,
               },
         more: [
           libraryOpenProvider.overrideWith((ref) => open),
+          keptSingersProvider
+              .overrideWith((ref) => (singers: _eleven, played: true)),
           if (!empty) savedAlbumsProvider.overrideWith((ref) => _Albums()),
           albumPageProvider.overrideWith((ref, a) async => AlbumPage(
               album: a,

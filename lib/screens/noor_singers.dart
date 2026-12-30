@@ -13,6 +13,7 @@ import '../providers/song_actions_provider.dart';
 import '../services/ytmusic_service.dart';
 import '../theme/noor_icons.dart';
 import '../theme/noor_look.dart';
+import '../theme/noor_page_route.dart';
 import '../theme/noor_shapes.dart';
 import '../widgets/noor3/list_parts.dart';
 import '../widgets/noor3/noor_buttons.dart';
@@ -100,7 +101,7 @@ class _NoorSingersState extends ConsumerState<NoorSingers> {
                   onTap: () =>
                       NoorStageScope.of(context)?.open(NoorPage.settings)),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             if (singers.isEmpty)
               NoorEmpty(
                   shape: NoorShape.wave,
@@ -115,8 +116,9 @@ class _NoorSingersState extends ConsumerState<NoorSingers> {
             else ...[
               _Scatter(
                 singers: singers,
-                onTap: (a) =>
-                    editing ? _edit(false) : openSingerPage(context, artist: a),
+                onTap: (a, at) => editing
+                    ? _edit(false)
+                    : openSingerPage(context, artist: a, from: at),
                 onHold: () => _edit(true),
                 onRemove: _remove,
                 editing: editing,
@@ -159,17 +161,17 @@ class _NoorSingersState extends ConsumerState<NoorSingers> {
 
 /// Where the first eleven stand on a screen of 393: middle and width.
 const _places = [
-  (196.5, 254.0, 150.0),
-  (196.5, 92.0, 104.0),
-  (62.0, 100.0, 96.0),
-  (331.0, 100.0, 96.0),
-  (56.0, 238.0, 84.0),
-  (337.0, 238.0, 84.0),
-  (66.0, 372.0, 90.0),
-  (327.0, 372.0, 90.0),
-  (196.5, 424.0, 92.0),
-  (74.0, 512.0, 100.0),
-  (319.0, 512.0, 100.0),
+  (196.5, 229.0, 164.0),
+  (196.5, 58.0, 112.0),
+  (62.0, 62.0, 108.0),
+  (331.0, 62.0, 108.0),
+  (56.0, 200.0, 92.0),
+  (337.0, 200.0, 92.0),
+  (66.0, 333.0, 104.0),
+  (327.0, 333.0, 104.0),
+  (196.5, 394.0, 104.0),
+  (74.0, 476.0, 112.0),
+  (319.0, 476.0, 112.0),
 ];
 
 class _Scatter extends StatelessWidget {
@@ -180,7 +182,10 @@ class _Scatter extends StatelessWidget {
       required this.onRemove,
       required this.editing});
   final List<ArtistRef> singers;
-  final void Function(ArtistRef) onTap, onRemove;
+  final void Function(ArtistRef) onRemove;
+
+  /// With the middle of the picture on the screen.
+  final void Function(ArtistRef, Offset) onTap;
   final VoidCallback onHold;
 
   /// Each has its ×.
@@ -189,14 +194,18 @@ class _Scatter extends StatelessWidget {
   static final _name = NoorLook.small.copyWith(color: NoorLook.ink);
   static final _first = NoorLook.row.copyWith(fontSize: 15);
 
-  /// The first eleven have their place, then come three in a row.
-  static (double, double, double) _placeOf(int i) => i < _places.length
-      ? _places[i]
-      : (
-          70 + 126.5 * ((i - _places.length) % 3),
-          654 + 140.0 * ((i - _places.length) ~/ 3),
-          96
-        );
+  /// The first eleven have their place. Then it goes on in the same way: one
+  /// in the middle, and one on each side a little lower.
+  static (double, double, double) _placeOf(int i) {
+    if (i < _places.length) return _places[i];
+    final n = i - _places.length;
+    final down = 135.0 * (n ~/ 3);
+    return switch (n % 3) {
+      0 => (196.5, 533 + down, 104),
+      1 => (70, 617 + down, 100),
+      _ => (323, 617 + down, 100),
+    };
+  }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
@@ -228,7 +237,7 @@ class _Scatter extends StatelessWidget {
     final x = left + px * k;
     final size = pw * k;
     final side = math.min(x - left, 393 * k - (x - left));
-    final room = math.min(i == 0 ? 170 * k : 118 * k, 2 * side - 6);
+    final room = math.min(i == 0 ? 150 * k : 118 * k, 2 * side - 6);
     final wide = math.max(size, room);
     final photo =
         a.photoUrl.isEmpty ? '' : sizedImage(a.photoUrl, i == 0 ? 480 : 320);
@@ -248,27 +257,33 @@ class _Scatter extends StatelessWidget {
                   CustomSemanticsAction(label: 'Remove ${a.name}'): () =>
                       onRemove(a),
                 },
-                child: NoorTap(
-                  onTap: () => onTap(a),
-                  radius: 24,
-                  child: Column(children: [
-                    NoorPicture(
-                        shape: NoorShape.wave,
-                        size: size,
-                        gap: i == 0 ? 10 : null,
-                        icon: NoorGlyph.person,
-                        url: photo),
-                    SizedBox(height: i == 0 ? 2 : 6),
-                    SizedBox(
-                      width: room,
-                      child: Text(a.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: i == 0 ? _first : _name),
-                    ),
-                  ]),
-                ))),
+                child: Builder(
+                    builder: (context) => NoorTap(
+                          onTap: () {
+                            final box =
+                                context.findRenderObject()! as RenderBox;
+                            onTap(a,
+                                box.localToGlobal(Offset(wide / 2, size / 2)));
+                          },
+                          radius: 24,
+                          child: Column(children: [
+                            NoorPicture(
+                                shape: NoorShape.wave,
+                                size: size,
+                                gap: i == 0 ? 10 : null,
+                                icon: NoorGlyph.person,
+                                url: photo),
+                            SizedBox(height: i == 0 ? 2 : 6),
+                            SizedBox(
+                              width: room,
+                              child: Text(a.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: i == 0 ? _first : _name),
+                            ),
+                          ]),
+                        )))),
         if (editing)
           Positioned(
             right: (wide - size) / 2 - 8,
@@ -303,10 +318,13 @@ class _Scatter extends StatelessWidget {
 
 // ── One singer ──────────────────────────────────────────────────────────────
 
-/// Opens a singer's page. With only a [name] the page finds them first.
-void openSingerPage(BuildContext context, {ArtistRef? artist, String? name}) {
+/// Opens a singer's page, out of the picture at [from]. With only a [name] the
+/// page finds them first.
+void openSingerPage(BuildContext context,
+    {ArtistRef? artist, String? name, Offset? from}) {
   HapticFeedback.selectionClick();
-  NoorStageScope.pages(context).push(MaterialPageRoute(
+  NoorStageScope.pages(context).push(NoorPageRoute(
+      from: from,
       settings: NoorPage.singer.route,
       builder: (_) => NoorSingerPage(artist: artist, name: name)));
 }

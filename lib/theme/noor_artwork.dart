@@ -72,49 +72,9 @@ class NoorArtwork extends StatelessWidget {
   }
 }
 
-/// The picture so small that, drawn large, only its colours are left: what
-/// stands softly behind a page. It costs nothing while the page moves, which a
-/// real blur would.
-class NoorSoftArtwork extends StatelessWidget {
-  const NoorSoftArtwork(this.url, {super.key});
-  final String url;
-
-  static const _width = 20;
-
-  @override
-  Widget build(BuildContext context) {
-    if (url.isEmpty) return const SizedBox.expand();
-    if (url.startsWith('localart://')) {
-      return _PhoneArt(url: url, fit: BoxFit.cover, width: _width);
-    }
-    final image = Image(
-      image: ResizeImage(NoorArtwork.providerFor(url), width: _width),
-      fit: BoxFit.cover,
-      width: double.infinity,
-      height: double.infinity,
-      filterQuality: FilterQuality.high,
-      gaplessPlayback: true,
-      frameBuilder: (_, child, frame, now) => now
-          ? child
-          : AnimatedOpacity(
-              opacity: frame == null ? 0 : 1,
-              duration: const Duration(milliseconds: 300),
-              child: child),
-      errorBuilder: (_, __, ___) => const SizedBox.expand(),
-    );
-    // Without the black bars, as above.
-    return youtubeIdOf(url) != null && !url.contains('maxres')
-        ? ClipRect(child: Transform.scale(scale: 4 / 3, child: image))
-        : image;
-  }
-}
-
 /// Album art of a song stored on the phone, read through MainActivity.
 class _PhoneArt extends StatelessWidget {
-  const _PhoneArt({required this.url, required this.fit, this.width});
-
-  /// Read only this wide.
-  final int? width;
+  const _PhoneArt({required this.url, required this.fit});
   final String url;
   final BoxFit fit;
 
@@ -126,9 +86,7 @@ class _PhoneArt extends StatelessWidget {
           if (bytes == null || bytes.isEmpty) return const SizedBox.expand();
           return Image.memory(bytes,
               fit: fit,
-              cacheWidth: width,
-              filterQuality:
-                  width == null ? FilterQuality.medium : FilterQuality.high,
+              filterQuality: FilterQuality.medium,
               width: double.infinity,
               height: double.infinity,
               gaplessPlayback: true);

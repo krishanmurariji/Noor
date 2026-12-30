@@ -33,9 +33,9 @@ class NoorCardItem {
   final VoidCallback? onRemove;
 }
 
-/// Large cards side by side, each with the picture and the name of a list. A
-/// part of the next one looks in from the right; it follows the finger, and
-/// after the last comes the first.
+/// Wide cards side by side, each with the picture and the name of a list. The
+/// edge of the next one looks in from the right; they follow the finger, and
+/// after the last comes the first. The one in front has a button to play it.
 ///
 /// Hold a card and all become narrow: drag it to its new place.
 class NoorCardSlider extends StatefulWidget {
@@ -46,9 +46,7 @@ class NoorCardSlider extends StatefulWidget {
     required this.onOpen,
     required this.onOrder,
     required this.onHeld,
-    this.line,
     this.onPlay,
-    this.onShuffle,
   });
 
   final List<NoorCardItem> items;
@@ -59,13 +57,18 @@ class NoorCardSlider extends StatefulWidget {
   /// The card a finger holds, or null. The page shows where to delete it.
   final void Function(NoorCardItem?) onHeld;
 
-  /// Of the open one, when more is known than its item says.
-  final String? line;
-
   /// For the open one; null while its songs are not there yet.
-  final VoidCallback? onPlay, onShuffle;
+  final VoidCallback? onPlay;
 
-  static const height = 190.0, gap = 10.0, side = NoorLook.gutter;
+  static const gap = 12.0, side = NoorLook.gutter;
+
+  /// Of a card, on a screen (or a part of it) so wide.
+  static double wideFor(double room) => math.min(room * .86, 420);
+  static double _cardFor(double room) =>
+      (wideFor(room) * .31).clamp(100.0, 130.0);
+
+  /// With the button that hangs out below.
+  static double heightFor(double room) => _cardFor(room) + NoorCardShape.below;
 
   /// While one is held.
   static const narrow = 48.0, narrowGap = 12.0;
@@ -95,6 +98,9 @@ class NoorCardSliderState extends State<NoorCardSlider> {
   Timer? _edge;
 
   int get _n => widget.items.length;
+
+  /// How high a card is.
+  double _high = 0;
 
   @override
   void initState() {
@@ -232,10 +238,11 @@ class NoorCardSliderState extends State<NoorCardSlider> {
   @override
   Widget build(BuildContext context) {
     final moving = _order != null;
-    return SizedBox(
-      height: NoorCardSlider.height,
-      child: LayoutBuilder(builder: (context, box) {
-        return Stack(clipBehavior: Clip.none, children: [
+    return LayoutBuilder(builder: (context, box) {
+      _high = NoorCardSlider._cardFor(box.maxWidth);
+      return SizedBox(
+        height: NoorCardSlider.heightFor(box.maxWidth),
+        child: Stack(clipBehavior: Clip.none, children: [
           // The cards stay under the narrow ones: the finger holds one of
           // them.
           Positioned.fill(
@@ -253,10 +260,16 @@ class NoorCardSliderState extends State<NoorCardSlider> {
               ),
             ),
           ),
-          if (moving) Positioned.fill(child: _row(box.maxWidth)),
-        ]);
-      }),
-    );
+          if (moving)
+            Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                height: _high,
+                child: _row(box.maxWidth)),
+        ]),
+      );
+    });
   }
 
   Widget _cards(double room) {
@@ -266,8 +279,8 @@ class NoorCardSliderState extends State<NoorCardSlider> {
           padding: const EdgeInsets.symmetric(horizontal: side),
           child: _card(0));
     }
-    // About a sixth of the screen for the next one.
-    final step = math.min(room * .83 - side, 390.0) + gap;
+    // The edge of the next one stays on the screen.
+    final step = NoorCardSlider.wideFor(room) + gap;
     // A page view puts the page in its middle. It begins so far left of the
     // screen that its middle is where the open card belongs.
     final before = math.max(0.0, room - step - 2 * (side - gap / 2));
@@ -306,7 +319,8 @@ class NoorCardSliderState extends State<NoorCardSlider> {
               child: ExcludeSemantics(
                 // Off the screen, or there a second time.
                 excluding: p != _at && p != _at + 1,
-                child: _card(p),
+                child: AnimatedBuilder(
+                    animation: pages, builder: (_, __) => _card(p, pages)),
               ),
             ),
           ),
@@ -315,7 +329,21 @@ class NoorCardSliderState extends State<NoorCardSlider> {
     ]);
   }
 
-  Widget _card(int page) {
+  /// How far the card is from the front, in cards. Without movements it is
+  /// either there or not.
+  double _far(int page, PageController? pages) {
+    if (pages == null || _n == 1) return 0;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return (page - _at).clamp(-1, 1).toDouble();
+    }
+    // Before the first layout nobody knows.
+    final now = pages.hasClients && pages.position.haveDimensions
+        ? pages.page ?? _at.toDouble()
+        : _at.toDouble();
+    return page - now;
+  }
+
+  Widget _card(int page, [PageController? pages]) {
     final i = page % _n;
     final item = widget.items[i];
     final isOpen = i == widget.open && (_n == 1 || page == _at);
@@ -330,24 +358,24 @@ class NoorCardSliderState extends State<NoorCardSlider> {
       maxSimultaneousDrags: _n > 1 || item.onRemove != null ? 1 : 0,
       delay: const Duration(milliseconds: 380),
       dragAnchorStrategy: (_, __, ___) =>
-          const Offset(NoorCardSlider.narrow / 2, NoorCardSlider.height / 2),
+          Offset(NoorCardSlider.narrow / 2, _high / 2),
       onDragStarted: () => _lift(item),
       onDragUpdate: (d) => _finger = d.globalPosition.dx,
       onDragEnd: (_) => _drop(),
       feedback: SizedBox(
         width: NoorCardSlider.narrow,
-        height: NoorCardSlider.height,
+        height: _high,
         child: _Narrow(item),
       ),
       child: Listener(
         onPointerDown: (e) => _finger = e.position.dx,
         child: _Card(
           item: item,
-          line: isOpen ? widget.line ?? item.line : item.line,
+          far: _far(page, pages),
+          high: _high,
           open: isOpen,
           onOpen: open,
           onPlay: isOpen ? widget.onPlay : null,
-          onShuffle: isOpen ? widget.onShuffle : null,
           actions: {
             if (i > 0)
               const CustomSemanticsAction(label: 'Move left'): () =>
@@ -407,7 +435,7 @@ class NoorCardSliderState extends State<NoorCardSlider> {
                       child: Transform.scale(scale: .8 + .2 * v, child: child)),
                   child: SizedBox(
                       width: NoorCardSlider.narrow,
-                      height: NoorCardSlider.height,
+                      height: _high,
                       child: _Narrow(item)),
                 ),
               ),
@@ -418,159 +446,204 @@ class NoorCardSliderState extends State<NoorCardSlider> {
   }
 }
 
-const _round = BorderRadius.all(Radius.circular(28));
-
+/// How the card looks on its way: [far] is 0 in front, 1 one place to the
+/// right, -1 one to the left. The card in front opens at the bottom and its
+/// button comes up into the gap; a card that leaves closes again. Its picture
+/// moves slower than the card, as if it lay behind it.
 class _Card extends StatelessWidget {
   const _Card(
       {required this.item,
-      required this.line,
+      required this.far,
+      required this.high,
       required this.open,
       required this.onOpen,
       required this.onPlay,
-      required this.onShuffle,
       required this.actions});
   final NoorCardItem item;
-  final String line;
+  final double far, high;
   final bool open;
   final VoidCallback onOpen;
-  final VoidCallback? onPlay, onShuffle;
+  final VoidCallback? onPlay;
   final Map<CustomSemanticsAction, VoidCallback> actions;
 
-  /// The lower part is dark, so white words can be read on any picture.
+  /// Dark where the name is, so white can be read on any picture.
   static const _dark = LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      stops: [.2, .6, 1],
-      colors: [Color(0x00000000), Color(0x8C000000), Color(0xCC000000)]);
+      stops: [0, .62, 1],
+      colors: [Color(0xA8000000), Color(0x80000000), Color(0x1F000000)]);
+
+  /// How far the picture lags behind.
+  static const _lag = 34.0;
 
   @override
   Widget build(BuildContext context) {
     final picture = item.url.isNotEmpty;
-    final ink = picture ? NoorLook.onInk : NoorLook.ink;
-    final words = ExcludeSemantics(
-      child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(item.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: NoorLook.section.copyWith(
-                    fontSize: 25,
-                    height: 1.2,
-                    letterSpacing: -.6,
-                    fontWeight: picture ? NoorLook.strong : null,
-                    color: ink)),
-            if (line.isNotEmpty)
-              Text(line,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: NoorLook.small
-                      .copyWith(color: picture ? NoorLook.onInk : null)),
-          ]),
+    final away = far.abs().clamp(0.0, 1.0);
+    final up = item.plays
+        ? Curves.easeOutCubic.transform((1 - away * 1.7).clamp(0.0, 1.0))
+        : 0.0;
+    final long = item.name.length > 13;
+    final name = ExcludeSemantics(
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.5,
+        child: Text(item.name,
+            maxLines: long ? 2 : 1,
+            overflow: TextOverflow.ellipsis,
+            style: NoorLook.section.copyWith(
+                fontSize: long ? 22 : 30,
+                height: 1.15,
+                letterSpacing: long ? -.4 : -.8,
+                fontWeight: FontWeight.w500,
+                color: picture ? NoorLook.onInk : NoorLook.ink)),
+      ),
     );
-    final buttons = !item.plays
-        ? null
-        : Row(mainAxisSize: MainAxisSize.min, children: [
-            _CardButton(
-                icon: NoorGlyph.shuffle,
-                label: 'Shuffle',
-                line: picture ? const Color(0x99FFFFFF) : NoorLook.line,
-                color: ink,
-                open: open,
-                onTap: onShuffle),
-            const SizedBox(width: 6),
-            _CardButton(
-                icon: NoorGlyph.play,
-                label: 'Play',
-                fill: ink,
-                color: picture ? NoorLook.ink : NoorLook.onInk,
-                open: open,
-                onTap: onPlay),
-          ]);
-    return ClipRRect(
-      borderRadius: _round,
-      child: Stack(fit: StackFit.expand, children: [
-        Semantics(
-          container: true,
-          button: true,
-          selected: open,
-          label: item.name,
-          value: line,
-          onTap: onOpen,
-          customSemanticsActions: actions,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            onTap: onOpen,
-            child: ExcludeSemantics(
-              child: Stack(fit: StackFit.expand, children: [
-                const ColoredBox(color: NoorLook.raised),
-                if (picture) ...[
-                  NoorArtwork(url: item.url),
-                  const DecoratedBox(decoration: BoxDecoration(gradient: _dark))
-                ] else
-                  Align(
-                    alignment: Alignment.topLeft,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: NoorPicture(
-                          shape: NoorShape.wave,
-                          size: 72,
-                          fill: NoorLook.page,
-                          icon: item.icon,
-                          iconSize: 26),
-                    ),
-                  ),
-              ]),
-            ),
+    final body = Stack(fit: StackFit.expand, children: [
+      const ColoredBox(color: NoorLook.raised),
+      if (picture) ...[
+        Positioned(
+          left: -_lag,
+          right: -_lag,
+          top: 0,
+          bottom: 0,
+          child: Transform.translate(
+              offset: Offset(-far.clamp(-1.0, 1.0) * _lag, 0),
+              child: RepaintBoundary(child: NoorArtwork(url: item.url))),
+        ),
+        const DecoratedBox(decoration: BoxDecoration(gradient: _dark)),
+      ],
+      Positioned(
+        left: picture ? 22 : 16,
+        right: item.plays ? 98 : 20,
+        top: 6,
+        bottom: 6,
+        child: Transform.translate(
+          offset: Offset(far.clamp(-1.0, 1.0) * 46, 0),
+          child: Opacity(
+            opacity: 1 - away,
+            child: Row(children: [
+              if (!picture) ...[
+                ExcludeSemantics(
+                  child: NoorPicture(
+                      shape: NoorShape.wave,
+                      size: 62,
+                      fill: NoorLook.page,
+                      icon: item.icon,
+                      iconSize: 23),
+                ),
+                const SizedBox(width: 14),
+              ],
+              Expanded(
+                // A short name is whole, if need be smaller.
+                child: long
+                    ? name
+                    : FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: name),
+              ),
+            ]),
           ),
         ),
-        Positioned(
-          left: 18,
-          right: 14,
-          bottom: 14,
-          child: LayoutBuilder(builder: (context, box) {
-            final large = MediaQuery.textScalerOf(context).scale(100) / 100;
-            if (buttons == null) return IgnorePointer(child: words);
-            // Too narrow for both: the buttons go under the name.
-            if (box.maxWidth / large < 215) {
-              return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    IgnorePointer(child: words),
-                    const SizedBox(height: 6),
-                    Align(alignment: Alignment.centerRight, child: buttons),
-                  ]);
-            }
-            return Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Expanded(child: IgnorePointer(child: words)),
-              const SizedBox(width: 10),
-              buttons,
-            ]);
-          }),
-        ),
-      ]),
+      ),
+    ]);
+    return Transform.scale(
+      // The one that leaves sinks back a little.
+      scale: far < 0 ? 1 - .1 * away : 1 - .04 * away,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final middle = NoorCardShape.button(Size(box.maxWidth, high), up);
+          return Stack(clipBehavior: Clip.none, children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: high,
+              child: Semantics(
+                container: true,
+                button: true,
+                selected: open,
+                label: item.name,
+                value: item.line,
+                onTap: onOpen,
+                customSemanticsActions: actions,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  onTap: onOpen,
+                  child: ClipPath(clipper: NoorCardShape(up), child: body),
+                ),
+              ),
+            ),
+            if (up > 0)
+              Positioned(
+                left: middle.dx - 24,
+                top: middle.dy - 24,
+                child: Transform.scale(
+                    scale: up, child: _Play(open: open, onTap: onPlay)),
+              ),
+          ]);
+        },
+      ),
     );
   }
 }
 
-/// Play and Shuffle on a card. On a card that only looks in they are drawn,
-/// and a tap there opens the card.
-class _CardButton extends StatelessWidget {
-  const _CardButton(
-      {required this.icon,
-      required this.label,
-      required this.color,
-      required this.open,
-      required this.onTap,
-      this.fill,
-      this.line});
-  final NoorGlyph icon;
-  final String label;
-  final Color color;
-  final Color? fill, line;
+/// A card with round corners. At [up] = 1 its lower edge makes room for the
+/// round button, in one soft line; at 0 the edge is straight.
+class NoorCardShape extends CustomClipper<Path> {
+  const NoorCardShape(this.up);
+  final double up;
+
+  /// The corners, the gap for the button, and how soft its two ends are.
+  static const corner = 22.0, gap = 30.0, soft = 8.0;
+
+  /// How far the button hangs out below the card.
+  static const below = 12.0;
+
+  /// The middle of the button. It comes up from under the card.
+  static Offset button(Size card, double up) =>
+      Offset(card.width - 60, card.height - 24 + below + 20 * (1 - up));
+
+  @override
+  Path getClip(Size size) {
+    final w = size.width, h = size.height;
+    const round = Radius.circular(corner);
+    final path = Path()
+      ..moveTo(corner, 0)
+      ..lineTo(w - corner, 0)
+      ..arcToPoint(Offset(w, corner), radius: round)
+      ..lineTo(w, h - corner)
+      ..arcToPoint(Offset(w - corner, h), radius: round);
+    final c = button(size, up);
+    // A small circle on the edge touches the gap from outside: there the line
+    // goes over from one to the other.
+    final dy = h - soft - c.dy;
+    final wide = gap * up, reach = wide + soft;
+    if (up > 0 && dy > -reach) {
+      final dx = math.sqrt(reach * reach - dy * dy);
+      const small = Radius.circular(soft);
+      final on = wide / reach;
+      path
+        ..lineTo(c.dx + dx, h)
+        ..arcToPoint(c + Offset(dx, dy) * on, radius: small)
+        ..arcToPoint(c + Offset(-dx, dy) * on,
+            radius: Radius.circular(wide), largeArc: dy > 0, clockwise: false)
+        ..arcToPoint(Offset(c.dx - dx, h), radius: small);
+    }
+    return path
+      ..lineTo(corner, h)
+      ..arcToPoint(Offset(0, h - corner), radius: round)
+      ..lineTo(0, corner)
+      ..arcToPoint(const Offset(corner, 0), radius: round)
+      ..close();
+  }
+
+  @override
+  bool shouldReclip(NoorCardShape old) => old.up != up;
+}
+
+/// Play, in the gap of the card. Only the card in front can be played.
+class _Play extends StatelessWidget {
+  const _Play({required this.open, required this.onTap});
   final bool open;
   final VoidCallback? onTap;
 
@@ -580,14 +653,15 @@ class _CardButton extends StatelessWidget {
       width: 48,
       height: 48,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: fill,
-          border: line == null ? null : Border.all(color: line!)),
-      child: NoorIcon(icon, size: 17, color: color),
+      decoration:
+          const BoxDecoration(shape: BoxShape.circle, color: NoorLook.ink),
+      child: const Padding(
+        padding: EdgeInsets.only(left: 2),
+        child: NoorIcon(NoorGlyph.play, size: 16, color: NoorLook.onInk),
+      ),
     );
     if (!open) return IgnorePointer(child: ExcludeSemantics(child: drawing));
-    return NoorTap(onTap: onTap, label: label, radius: 24, child: drawing);
+    return NoorTap(onTap: onTap, label: 'Play', radius: 24, child: drawing);
   }
 }
 

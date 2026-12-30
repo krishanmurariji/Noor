@@ -13,10 +13,12 @@ import 'package:noor/screens/noor_queue_sheet.dart';
 import 'package:noor/screens/noor_stage.dart';
 import 'package:noor/screens/noor_stage_scope.dart';
 import 'package:noor/theme/noor_look.dart';
+import 'package:noor/theme/noor_page_route.dart';
 import 'package:noor/theme/noor_page_turn.dart';
 import 'package:noor/widgets/noor3/noor_small_sheet.dart';
 import 'package:noor/widgets/noor3/noor_spinner.dart';
 import 'package:noor/widgets/noor_toast.dart';
+import 'package:noor/widgets/noor3/noor_tap.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// The new frame: the bar, the black button, the cards and the sheets.
@@ -373,6 +375,43 @@ void main() {
     expect(find.bySemanticsLabel('Loading'), findsWidgets);
   });
 
+  testWidgets(
+      'a page grows out of its button, and the first one out of its own',
+      (t) async {
+    await start(t);
+    NoorCircleTurn turn() =>
+        t.widget<NoorCircleTurn>(find.byType(NoorCircleTurn).last);
+    Offset button(String name) => t.getCenter(
+        find.ancestor(of: find.text(name), matching: find.byType(NoorTap)));
+    await t.tap(find.text('Library'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 200));
+    expect(turn().at, button('Library'));
+    expect(turn().opens, isTrue);
+    expect(find.text('page singers'), findsOneWidget, reason: 'still seen');
+    await rest(t);
+    expect(find.text('page library'), findsOneWidget);
+    expect(find.text('page singers'), findsNothing);
+    // Singers lies under it: the Library opens for it.
+    await t.tap(find.text('Singers'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 200));
+    expect(turn().at, button('Singers'));
+    expect(turn().opens, isFalse);
+    expect(turn().animation.value, inExclusiveRange(.5, .75),
+        reason: 'as slowly as it opened');
+    expect(find.text('page library'), findsOneWidget);
+    await rest(t);
+    expect(find.text('page library'), findsNothing);
+    // Back: into the button it came from.
+    await t.tap(find.text('Library'));
+    await rest(t);
+    await back(t);
+    expect(find.text('page singers'), findsOneWidget);
+    expect(find.text('page library'), findsNothing);
+    expect(t.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   testWidgets('Library and Singers stay, the open one is marked', (t) async {
     final view = t.ensureSemantics();
     await start(t, playing: on(songs[0]));
@@ -693,8 +732,8 @@ void main() {
               of: find.byType(NoorDock), matching: find.text('Kesariya')),
           findsOneWidget);
     }
-    // The gear of the Library opens a page of the frame.
-    stage(t).open(NoorPage.library);
+    // The gear of Singers opens a page of the frame.
+    stage(t).open(NoorPage.singers);
     await rest(t);
     await t.tap(find.bySemanticsLabel('Settings'));
     await rest(t);

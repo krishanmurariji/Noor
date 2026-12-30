@@ -1,11 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/song.dart';
 import '../../providers/connection_provider.dart';
+import '../../providers/library_provider.dart';
 import '../../providers/singer_provider.dart';
+import '../../providers/song_actions_provider.dart';
 import '../../screens/noor_library.dart' show openAlbumPage;
 import '../../screens/noor_singers.dart' show openSingerPage;
 import '../../services/daily_message.dart' show shortTitle;
@@ -14,15 +17,17 @@ import '../../services/ytmusic_service.dart';
 import '../../theme/noor_icons.dart';
 import '../../theme/noor_look.dart';
 import '../../theme/noor_shapes.dart';
-import 'noor_morph.dart';
+import 'noor_buttons.dart';
 import 'noor_picture.dart';
 import 'noor_tap.dart';
+import 'playlist_ring.dart';
+import 'song_row.dart' show sayDone;
 
 /// What is known of the song that plays, in the player itself: no card comes
 /// up. The cover goes to its corner, the name stands beside it, and under them
 /// tiles share the room that is left, so a song with one singer fills it as
 /// well as one with six.
-class NoorSongDetails extends ConsumerWidget {
+class NoorSongDetails extends ConsumerStatefulWidget {
   const NoorSongDetails(this.song,
       {super.key,
       required this.singers,
@@ -37,10 +42,44 @@ class NoorSongDetails extends ConsumerWidget {
   /// 0 to 1 while it opens.
   final double open;
 
+  @override
+  ConsumerState<NoorSongDetails> createState() => _NoorSongDetailsState();
+}
+
+class _NoorSongDetailsState extends ConsumerState<NoorSongDetails> {
   static const _gap = 8.0;
 
+  Song get song => widget.song;
+  List<String> get singers => widget.singers;
+  double get corner => widget.corner;
+  double get open => widget.open;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void initState() {
+    super.initState();
+    _askAgain();
+  }
+
+  @override
+  void didUpdateWidget(NoorSongDetails old) {
+    super.didUpdateWidget(old);
+    if (old.song.videoId != song.videoId) _askAgain();
+  }
+
+  /// What could not be loaded before is asked for once more. Nothing is said
+  /// when it fails again: a tile only shows with something in it.
+  void _askAgain() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || song.isLocal) return;
+        final known = songDetailsProvider(song.videoId);
+        final now = ref.read(known);
+        if (!now.isLoading && now.valueOrNull == null) ref.invalidate(known);
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(connectionProvider, (was, now) {
+      if (was != now && now == Connection.online) _askAgain();
+    });
     final details = song.isLocal
         ? const AsyncData<SongDetails?>(null)
         : ref.watch(songDetailsProvider(song.videoId));
@@ -59,21 +98,10 @@ class NoorSongDetails extends ConsumerWidget {
     ];
 
     final rows = <Widget Function(double height)>[
-      if (details.isLoading)
-        (_) => const _Tile(
-            child: Center(child: NoorMorph(shape: NoorShape.wave, size: 34)))
-      else if (numbers.isNotEmpty)
+      if (numbers.isNotEmpty)
         (_) => _side([
               for (final (value, what) in numbers) _Number(value, what),
-            ])
-      else if (_why(ref, d) case final why?)
-        (_) => _Tile(
-            child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(why,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: NoorLook.small))),
+            ]),
       if (singers.isNotEmpty) _singers,
       if (albumName != null || label != null)
         (_) => _side([
@@ -102,7 +130,10 @@ class NoorSongDetails extends ConsumerWidget {
               height: corner,
               padding: EdgeInsets.only(left: corner + 18),
               alignment: Alignment.centerLeft,
-              child: _name(context, d),
+              child: Row(children: [
+                Expanded(child: _name(context, d)),
+                if (_wide) ...[const SizedBox(width: 10), _buttons()],
+              ]),
             ),
             const SizedBox(height: 14),
             for (final (i, row) in rows.indexed) ...[
@@ -127,7 +158,11 @@ class NoorSongDetails extends ConsumerWidget {
         alignment: Alignment.centerLeft,
         child: ConstrainedBox(
           constraints: BoxConstraints(
-              maxWidth: MediaQuery.sizeOf(context).width - 40 - corner - 18),
+              maxWidth: MediaQuery.sizeOf(context).width -
+                  40 -
+                  corner -
+                  18 -
+                  (_wide ? 58 : 0)),
           child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -146,14 +181,36 @@ class NoorSongDetails extends ConsumerWidget {
         ),
       );
 
-  /// Why there are no numbers, if that is worth a word.
-  String? _why(WidgetRef ref, SongDetails? d) => song.isLocal
-      ? 'A song on this phone.'
-      : d != null
-          ? null
-          : ref.watch(connectionProvider) == Connection.offline
-              ? "You're offline. The details need internet."
-              : 'The details could not be loaded right now.';
+  /// Room for the two buttons beside the name. A small phone has not.
+  bool get _wide => corner >= 98;
+
+  /// Across from the cover: like the song, and put it into a playlist.
+  Widget _buttons() {
+    final liked = ref.watch(isSongLikedProvider(song));
+    return Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+      NoorCircleButton(
+          icon: NoorGlyph.heart,
+          iconFilled: liked,
+          toggled: liked,
+          label: 'Like',
+          onTap: () {
+            HapticFeedback.mediumImpact();
+            sayDone(Overlay.maybeOf(context, rootOverlay: true),
+                ref.read(songActionsProvider).toggleLike(song));
+          }),
+      Builder(
+        builder: (context) => NoorCircleButton(
+            icon: NoorGlyph.playlist,
+            label: 'Add to a playlist',
+            onTap: () {
+              HapticFeedback.selectionClick();
+              final box = context.findRenderObject()! as RenderBox;
+              showPlaylistRing(context, song,
+                  from: box.localToGlobal(box.size.center(Offset.zero)));
+            }),
+      ),
+    ]);
+  }
 
   static Widget _side(List<Widget> tiles) => Row(children: [
         for (final (i, t) in tiles.indexed) ...[

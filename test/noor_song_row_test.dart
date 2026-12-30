@@ -661,10 +661,10 @@ void main() {
       }
     });
 
-    testWidgets('nothing found is said, not shown as holes', (t) async {
+    testWidgets('nothing found: neither a message nor an empty card',
+        (t) async {
       await open(t, null);
-      expect(find.text('The details could not be loaded right now.'),
-          findsOneWidget);
+      expect(find.textContaining('could not be loaded'), findsNothing);
       expect(find.textContaining('views', findRichText: true), findsNothing);
     });
   });

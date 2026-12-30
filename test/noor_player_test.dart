@@ -34,6 +34,7 @@ Future<void> start(WidgetTester t,
     double text = 1,
     bool still = false,
     SongDetails? details,
+    SongDetailsSource? source,
     List<Override> more = const [],
     PlaybackProgress at = place}) async {
   await startApp(t,
@@ -46,7 +47,7 @@ Future<void> start(WidgetTester t,
       overrides: [
         songPlaceProvider.overrideWithValue(at),
         ...more,
-        songDetailsSourceProvider.overrideWithValue(_Known(details)),
+        songDetailsSourceProvider.overrideWithValue(source ?? _Known(details)),
         playingListProvider.overrideWith(
             (ref) => PlayingList(id: 'l', title: 'L', songs: songs)),
       ]);
@@ -76,6 +77,15 @@ Future<void> slide(WidgetTester t, double dx, {int ms = 500}) async {
   await t.timedDragFrom(
       t.getCenter(cover()), Offset(dx, 0), Duration(milliseconds: ms));
   await rest(t);
+}
+
+/// No answer the first time.
+class _Late implements SongDetailsSource {
+  int asked = 0;
+  @override
+  Future<SongDetails?> fetch(String videoId) async => ++asked < 2
+      ? null
+      : SongDetails(videoId: videoId, channel: 'x', views: 1200, likes: 3);
 }
 
 void main() {
@@ -230,6 +240,34 @@ void main() {
     await openPlace(t, 0);
     await openPlace(t, 1);
     expect(find.byType(NoorSongDetails), findsNothing);
+  });
+
+  testWidgets('details that cannot be loaded: no empty card and no message',
+      (t) async {
+    await start(t);
+    stage(t).showDetails(true);
+    await rest(t);
+    expect(find.textContaining('could not be loaded'), findsNothing);
+    expect(find.textContaining('views'), findsNothing);
+    expect(labelled('Open Arijit Singh'), findsOneWidget);
+    // Beside the cover: like it, and put it into a playlist.
+    await t.tap(labelled('Like'));
+    await rest(t);
+    expect(box(t).read(likedProvider).map((s) => s.title), ['Kesariya']);
+    await t.tap(labelled('Add to a playlist'));
+    await rest(t);
+    expect(labelled('New playlist'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('details that failed once are asked for again', (t) async {
+    final source = _Late();
+    await start(t, source: source);
+    expect(source.asked, 1);
+    stage(t).showDetails(true);
+    await rest(t);
+    expect(source.asked, 2);
+    expect(find.text('views'), findsOneWidget);
   });
 
   group('who sings', () {

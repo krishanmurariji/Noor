@@ -476,4 +476,13 @@ be worked out again with every picture of the moving ring.
   this goes out, else signing in says "Your account could not be reached".
 * Google's package brings two permissions (fingerprint). The manifest takes
   them out again.
-* Not tried yet: signing in on a real phone.
+* Signing in works on the owner's phone (build 283). Not tried yet: the library
+  coming back on a second phone.
+
+**After the fourth phone test (30 December 2026).** SPEC 22, built.
+* `noor_page_route.dart`: a page knows where it was asked for (`from`). Singers
+  lies under every page, so going there closes the others; `giveWay` lets them
+  open as a hole from the Singers button instead.
+* The card's shape and its button follow the place of the slider
+  (`NoorCardShape`), no animation of their own: nothing runs at rest.
+* `NoorSoftArtwork` is gone; the Library uses the picture itself in grey.

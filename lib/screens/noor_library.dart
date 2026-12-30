@@ -16,6 +16,7 @@ import '../services/ytmusic_service.dart';
 import '../theme/noor_artwork.dart';
 import '../theme/noor_icons.dart';
 import '../theme/noor_look.dart';
+import '../theme/noor_page_route.dart';
 import '../theme/noor_shapes.dart';
 import '../widgets/noor3/list_parts.dart';
 import '../widgets/noor3/noor_buttons.dart';
@@ -46,7 +47,7 @@ String albumLine(AlbumRef a) => [
 /// What is kept, as large cards: Liked songs, then every playlist and album, each
 /// once there is something in it. Settings says which of them show, and can
 /// add History and the music on the phone. The songs of the open one stand
-/// under them, and its picture softly behind the top.
+/// under them, and its picture faintly behind the top right.
 class NoorLibrary extends ConsumerStatefulWidget {
   const NoorLibrary({super.key});
 
@@ -139,11 +140,10 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
       songs.where((s) => s.thumbnailUrl.isNotEmpty).firstOrNull?.thumbnailUrl ??
       '';
 
-  /// "Album, 2022, 12 songs".
-  static String _albumSays(AlbumRef a, [int songs = 0]) => [
+  /// "Album, 2022".
+  static String _albumSays(AlbumRef a) => [
         if (a.kind == 'Album') a.kind,
         if (albumLine(a).isNotEmpty) albumLine(a),
-        if (songs > 0) songCount(songs),
       ].join(', ');
 
   /// Every list there is, in the order they were put.
@@ -236,18 +236,7 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
             }
           },
           child: CustomScrollView(controller: _scroll, slivers: [
-            SliverToBoxAdapter(
-              child: NoorTopRow(
-                action: NoorCircleButton(
-                  icon: NoorGlyph.settings,
-                  label: 'Settings',
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    NoorStageScope.of(context)?.open(NoorPage.settings);
-                  },
-                ),
-              ),
-            ),
+            const SliverToBoxAdapter(child: NoorTopRow()),
             // Not before the saved lists are read: they would jump in one
             // after the other.
             if (ready && open == null)
@@ -267,11 +256,7 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
                     key: _slider,
                     items: cards,
                     open: at,
-                    line: body.line,
                     onPlay: list == null ? null : () => actions.playList(list),
-                    onShuffle: list == null
-                        ? null
-                        : () => actions.playList(list, shuffle: true),
                     onOpen: (id) => _open(id, open.id),
                     onOrder: (ids) {
                       if (!_binned) _order(ids);
@@ -293,16 +278,21 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
     );
   }
 
-  /// The picture of the open list, soft, behind the top of the page. It goes
-  /// up with the page.
+  /// The picture of the open list behind the top right of the page: large,
+  /// grey and faint. It goes up with the page.
   Widget _behind(String url) {
-    // To the end of the cards: the songs have the colour of the page.
+    final screen = MediaQuery.sizeOf(context).width;
+    final top = MediaQuery.paddingOf(context).top;
+    final width = math.min(screen * .92, 520.0);
+    // To the end of the cards: the songs have the colour of the page. A whole
+    // number, else its edge shows as a thin line.
     final height =
-        MediaQuery.paddingOf(context).top + 86 + NoorCardSlider.height + 10;
+        (top + 86 + NoorCardSlider.heightFor(screen) + 10).ceilToDouble();
+    final sharp = sizedImage(url, 640);
     return Positioned(
-      left: 0,
       right: 0,
       top: 0,
+      width: width,
       height: height,
       child: AnimatedBuilder(
         animation: _scroll,
@@ -319,34 +309,31 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
               AnimatedSwitcher(
                 duration: MediaQuery.disableAnimationsOf(context)
                     ? Duration.zero
-                    : NoorLook.sheet,
+                    : const Duration(milliseconds: 600),
                 child: SizedBox.expand(
-                    key: ValueKey(url), child: NoorSoftArtwork(url)),
-              ),
-              // Pale enough for the words on it, and nothing at the end.
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: const [
-                        0,
-                        .45,
-                        1
-                      ],
-                      colors: [
-                        NoorLook.page.withValues(alpha: .5),
-                        NoorLook.page.withValues(alpha: .6),
-                        NoorLook.page,
-                      ]),
+                  key: ValueKey(url),
+                  child: ColorFiltered(
+                      colorFilter: _faint,
+                      child: NoorArtwork(url: sharp.isEmpty ? url : sharp)),
                 ),
               ),
+              // It fades into the page to the left and downwards.
+              const _Fades(Alignment.centerLeft, Alignment.centerRight, .55),
+              const _Fades(Alignment.bottomCenter, Alignment.topCenter, .6),
             ]),
           ),
         ),
       ),
     );
   }
+
+  /// Black and white, and a quarter of it.
+  static const _faint = ColorFilter.matrix([
+    .2126, .7152, .0722, 0, 0, //
+    .2126, .7152, .0722, 0, 0,
+    .2126, .7152, .0722, 0, 0,
+    0, 0, 0, .28, 0,
+  ]);
 
   /// Over the top row while a playlist or an album is held.
   Widget _bin() {
@@ -420,8 +407,7 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
       );
 
   /// What stands under the cards, and what Play on the open card plays.
-  ({List<Widget> slivers, PlayingList? list, String? line}) _body(
-      NoorCardItem card,
+  ({List<Widget> slivers, PlayingList? list}) _body(NoorCardItem card,
       {required bool alone}) {
     final actions = ref.read(songActionsProvider);
     switch (card.id) {
@@ -443,7 +429,6 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
             access != LocalAccess.unsupported) {
           return (
             list: null,
-            line: null,
             slivers: [
               _none(
                   card,
@@ -465,7 +450,6 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
         if (songs.isEmpty) {
           return (
             list: null,
-            line: null,
             slivers: [
               _none(
                   card,
@@ -494,13 +478,12 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
         .watch(savedAlbumsProvider)
         .where((a) => a.id == card.id)
         .firstOrNull;
-    if (album == null) return (list: null, line: null, slivers: const []);
+    if (album == null) return (list: null, slivers: const []);
     final page = ref.watch(albumPageProvider(album));
     final songs = page.valueOrNull?.tracks ?? const <Song>[];
     final list = PlayingList(id: album.id, title: album.title, songs: songs);
     return (
       list: songs.isEmpty ? null : list,
-      line: _albumSays(album, songs.length),
       slivers: [
         ..._songs(card, NoorSongList.other, album.id, songs,
             list: list,
@@ -517,16 +500,15 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
     );
   }
 
-  ({List<Widget> slivers, PlayingList? list, String? line}) _songs(
+  ({List<Widget> slivers, PlayingList? list}) _songs(
       NoorCardItem card, NoorSongList kind, String id, List<Song> songs,
       {PlayingList? list,
       void Function(Song)? onTap,
       void Function(int, int)? onMove}) {
-    if (songs.isEmpty) return (list: null, line: null, slivers: const []);
+    if (songs.isEmpty) return (list: null, slivers: const []);
     final actions = ref.read(songActionsProvider);
     return (
       list: list ?? PlayingList(id: id, title: id, songs: songs),
-      line: null,
       slivers: [
         NoorSongSliver(
           key: ValueKey(card.id),
@@ -540,17 +522,36 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
   }
 }
 
+/// The colour of the page at [from], gone after [part] of the way to [to].
+class _Fades extends StatelessWidget {
+  const _Fades(this.from, this.to, this.part);
+  final Alignment from, to;
+  final double part;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+          decoration: BoxDecoration(
+              gradient: LinearGradient(begin: from, end: to, stops: [
+        // The very edge is all page, so no line shows there.
+        .04,
+        part
+      ], colors: [
+        NoorLook.page,
+        NoorLook.page.withValues(alpha: 0),
+      ])));
+}
+
 // ── One album, one playlist ─────────────────────────────────────────────────
 
 void openAlbumPage(BuildContext context, AlbumRef album) {
   HapticFeedback.selectionClick();
-  NoorStageScope.pages(context).push(MaterialPageRoute(
+  NoorStageScope.pages(context).push(NoorPageRoute(
       settings: NoorPage.list.route, builder: (_) => NoorAlbumPage(album)));
 }
 
 void openPlaylistPage(BuildContext context, String id) {
   HapticFeedback.selectionClick();
-  NoorStageScope.pages(context).push(MaterialPageRoute(
+  NoorStageScope.pages(context).push(NoorPageRoute(
       settings: NoorPage.list.route, builder: (_) => NoorPlaylistPage(id)));
 }
 

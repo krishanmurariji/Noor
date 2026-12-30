@@ -107,7 +107,10 @@ class _SideButton extends StatelessWidget {
     return NoorTap(
       onTap: () {
         HapticFeedback.selectionClick();
-        NoorStageScope.of(context)?.open(page);
+        // The page grows out of this button.
+        final box = context.findRenderObject()! as RenderBox;
+        NoorStageScope.of(context)
+            ?.open(page, from: box.localToGlobal(box.size.center(Offset.zero)));
       },
       selected: here,
       radius: 20,

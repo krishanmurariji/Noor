@@ -757,3 +757,25 @@ and singers return on a new phone.
   and both leave the music on the phone.
 * **Welcome:** four bars. When the account brings music, the app opens at once;
   a new account goes on to the singers.
+
+## 22. Changed by the owner after the fourth phone test
+
+30 December 2026. This goes before what sections 18 and 20 say of the same parts.
+
+* **Song details:** a card only shows with something in it. No card and no
+  message for what could not be loaded; it is asked for again when the details
+  open and when there is internet again. Across from the cover, right of the
+  name: like, and add to a playlist. A small phone has no room for these two.
+* **Singers:** the photos begin right under the title and stand closer and
+  larger.
+* **Library:** cards 86 % of the screen wide and about a third as high, corners
+  of 22, with the edge of the next one on the screen. One text: the name.
+  TalkBack still says how many songs. A round black Play sits in a gap in the
+  lower edge, on the right. No Shuffle. A swipe closes the gap of the card that
+  leaves and opens the one that comes; the picture moves slower than its card.
+* Behind the top right of the Library stands the picture of the open card,
+  black and white and faint. No Settings button there for now: Settings is on
+  Singers.
+* **Pages** come out of what was tapped as a growing circle with a darker wave
+  ahead of it: Library and Singers out of their buttons, a singer out of the
+  photo. Back goes into it again. Without movements they are just there.

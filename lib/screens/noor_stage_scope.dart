@@ -42,7 +42,7 @@ abstract interface class NoorStageControl {
   NavigatorState? get pages;
 
   /// Opens a main page (the first one: goes back to it). The player closes.
-  void open(NoorPage page);
+  void open(NoorPage page, {Offset? from});
 
   /// 0: the page, 1: the player, 2: the queue. The player needs a song.
   void moveTo(int place);
