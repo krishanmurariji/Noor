@@ -143,10 +143,10 @@ class DailyPicker {
       caseSensitive: false);
 
   /// The singer to show under a song: the first of its names.
-  static String firstSinger(Song s) => _names(s).firstOrNull ?? s.artist;
+  static String firstSinger(Song s) => namesOn(s).firstOrNull ?? s.artist;
 
   /// The names on a song, without "- Topic" and "VEVO".
-  static List<String> _names(Song s) => [
+  static List<String> namesOn(Song s) => [
         for (final n in splitNames([
           s.artist.replaceAll(
               RegExp(r'\s*-\s*topic$|\s*vevo$', caseSensitive: false), '')
@@ -157,7 +157,7 @@ class DailyPicker {
   /// The singer a song counts for: the first one that is kept in Singers, else
   /// the first. Null when it only names a label.
   String? singerOf(Song s) {
-    final names = _names(s);
+    final names = namesOn(s);
     for (final n in names) {
       for (final kept in savedSingers) {
         if (kept.name.toLowerCase() == n.toLowerCase()) return kept.name;
@@ -221,7 +221,7 @@ class DailyPicker {
             if (seen.add(s.name.toLowerCase())) s.name
         ];
       case 2:
-        return _loved == null ? const [] : _names(_loved!.$1);
+        return _loved == null ? const [] : namesOn(_loved!.$1);
       case 4:
         return [if (_favourite != null) _favourite!];
       default:

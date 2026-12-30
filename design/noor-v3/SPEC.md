@@ -856,3 +856,28 @@ This goes before what earlier sections say of the same parts.
   as on the player's cover. A heart shows on its cover for a moment: whole for
   a like, empty when it is taken back, then with Undo. One tap waits 0.26 s for
   the second. TalkBack has Like and Unlike as actions of the row.
+
+## 28. Suggestions, chosen by the owner on 30 December 2026
+
+Three suggestions, each with its own switch in Settings under **Suggestions**
+(key `noor_suggestions`). No page of their own, no filled areas and no words
+why: only a thin ring in `hint` (`#D9543A`), used for nothing else.
+
+* **Similar songs** (on): three songs behind the second one in Liked songs and
+  in every playlist. The ring is the line behind the cover. A plus puts the
+  song into the list and the next one takes its place; Undo. They play as a
+  list of their own; the list they stand in plays without them. Not while
+  offline, and not when somebody has scrolled down already.
+* **Similar artists** (on): up to five after the own ones on the Artists page.
+  The plus keeps the artist and the ring goes. While one is held, the x means
+  "not again". An artist that was removed is not suggested either.
+* **Playlist check** (off at first): the ring in Liked songs and in playlists
+  on a song that fits another playlist better, by its artists or by what it is
+  played together with. In its details "Fits better in Punjabi" with **Move**
+  (or **Add**, when it is in none) and an x for "not again". Noor never moves
+  a song by itself. It works on the phone alone and rather says nothing than
+  something wrong.
+* **Asking:** the music server is asked only for what is looked at, once a day
+  for each list, at most 16 times a day. The answers are kept in
+  `noor_suggested`, what was refused in `noor_suggestions_no`. "Clear listening
+  history" forgets the answers.

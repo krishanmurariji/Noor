@@ -84,7 +84,7 @@ void main() {
   group('the list', () {
     testWidgets('has every row of the old Settings, without the bar',
         (t) async {
-      await start(t, size: const Size(393, 1600));
+      await start(t, size: const Size(393, 2000));
       for (final row in [
         'Auto',
         'High',
@@ -93,6 +93,9 @@ void main() {
         'Resume on launch',
         'Gestures',
         'Voice control',
+        'Similar songs',
+        'Similar artists',
+        'Playlist check',
         'Clear listening history',
         'Fallback sources',
         'Automatic updates',
@@ -150,6 +153,10 @@ void main() {
       await start(t);
       await tap(t, 'Resume on launch');
       expect(await kept('noor_play_on_open'), true);
+      // Each suggestion on its own.
+      await tap(t, 'Similar artists');
+      expect(await kept('noor_suggestions'),
+          '{"songs":false,"artists":true,"playlists":false}');
     });
 
     testWidgets('clearing history asks first, and forgets what was heard',

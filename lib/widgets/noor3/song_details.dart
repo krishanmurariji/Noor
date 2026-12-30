@@ -10,10 +10,12 @@ import '../../providers/connection_provider.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/singer_provider.dart';
 import '../../providers/song_actions_provider.dart';
+import '../../providers/suggestions_provider.dart';
 import '../../screens/noor_library.dart' show openAlbumPage;
 import '../../screens/noor_singers.dart' show openSingerPage;
 import '../../services/daily_message.dart' show shortTitle;
 import '../../services/song_details.dart';
+import '../../services/suggestions.dart';
 import '../../services/ytmusic_service.dart';
 import '../../theme/noor_icons.dart';
 import '../../theme/noor_look.dart';
@@ -346,8 +348,12 @@ class _FadesIn extends StatelessWidget {
 /// each thing is, TalkBack says it in words. Numbers and the date stand free;
 /// what can be opened is a pill.
 class NoorSongFacts extends ConsumerStatefulWidget {
-  const NoorSongFacts(this.song, {super.key, required this.onHeight});
+  const NoorSongFacts(this.song,
+      {super.key, required this.onHeight, this.hint});
   final Song song;
+
+  /// A playlist it would fit better in.
+  final PlaylistHint? hint;
 
   /// How much room it takes, also when more is known.
   final void Function(double height) onHeight;
@@ -406,7 +412,12 @@ class _NoorSongFactsState extends ConsumerState<NoorSongFacts>
         _Person(n,
             key: ValueKey(n), high: pill, alone: alone, opens: !song.isLocal),
     ];
+    final fits = [
+      if (widget.hint case final hint?) (pill, _Fits(song, hint)),
+    ];
     return [
+      // On a small phone the end of the card is off the screen.
+      if (apart) ...fits,
       if (numbers.isNotEmpty) (line, _Numbers(numbers)),
       if (people.isNotEmpty) (pill, _shared(people)),
       // Side by side, or one under the other where words would be cut.
@@ -417,6 +428,7 @@ class _NoorSongFactsState extends ConsumerState<NoorSongFacts>
       // Nothing at all is known: at least the whole name.
       if (numbers.isEmpty && people.isEmpty && made.isEmpty)
         (pill, _Made(NoorGlyph.music, 'Song', song.title)),
+      if (!apart) ...fits,
     ];
   }
 
@@ -583,6 +595,92 @@ class _Made extends StatelessWidget {
                 label: said,
                 radius: high / 2,
                 child: ExcludeSemantics(child: row));
+      });
+}
+
+/// "Fits better in Punjabi": one tap moves it there, the × says no for good.
+class _Fits extends ConsumerWidget {
+  const _Fits(this.song, this.hint);
+  final Song song;
+  final PlaylistHint hint;
+
+  Future<void> _move(BuildContext context, WidgetRef ref) async {
+    HapticFeedback.mediumImpact();
+    // The row may be gone by the time there is something to say.
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    sayDone(
+        overlay,
+        await ref
+            .read(songActionsProvider)
+            .toggleInPlaylist(hint.playlist, song));
+  }
+
+  void _no(BuildContext context, WidgetRef ref) {
+    HapticFeedback.selectionClick();
+    final suggested = ref.read(suggestedProvider.notifier);
+    final what = Suggestions.refusal(song, hint.playlist.id);
+    suggested.refuse(what);
+    sayDone(Overlay.maybeOf(context, rootOverlay: true), (
+      said: hint.moves ? 'It stays where it is' : 'Not suggested again',
+      undo: () => suggested.refuse(what, no: false)
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      LayoutBuilder(builder: (context, box) {
+        final high = box.maxHeight;
+        final word = hint.moves ? 'Move' : 'Add';
+        final name = hint.playlist.name;
+        return Container(
+          height: high,
+          padding: const EdgeInsets.only(left: 14),
+          decoration: BoxDecoration(
+              border: Border.all(color: NoorLook.hint, width: 2),
+              borderRadius: BorderRadius.circular(high / 2)),
+          child: Row(children: [
+            if (box.maxWidth > 300) ...[
+              const NoorIcon(NoorGlyph.playlist, size: 18, color: NoorLook.ink),
+              const SizedBox(width: 10),
+            ],
+            Expanded(
+              child: Text('Fits ${hint.moves ? 'better ' : ''}in $name',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: NoorLook.row.copyWith(fontSize: 14, height: 1.15)),
+            ),
+            NoorTap(
+              onTap: () => _no(context, ref),
+              label: 'Do not suggest $name',
+              radius: 20,
+              child: const SizedBox(
+                width: 40,
+                height: double.infinity,
+                child: Center(
+                    child: NoorIcon(NoorGlyph.close,
+                        size: 15, color: NoorLook.soft)),
+              ),
+            ),
+            NoorTap(
+              onTap: () => _move(context, ref),
+              label: '$word to $name',
+              radius: high / 2,
+              child: ExcludeSemantics(
+                child: Container(
+                  margin: const EdgeInsets.all(4),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                      color: NoorLook.ink,
+                      borderRadius: BorderRadius.circular(high / 2)),
+                  child: Text(word,
+                      style: NoorLook.chip.copyWith(
+                          color: NoorLook.onInk, fontWeight: FontWeight.w500)),
+                ),
+              ),
+            ),
+          ]),
+        );
       });
 }
 

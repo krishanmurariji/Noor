@@ -239,6 +239,14 @@ class YtMusicService {
     return parseSongsPage(d);
   }
 
+  /// Songs like the one with [videoId], best first: what would play after it.
+  Future<List<Song>> similarSongs(String videoId) async =>
+      parseSimilarSongs(await _post('next', {
+        'videoId': videoId,
+        'playlistId': 'RDAMVM$videoId',
+        'isAudioOnly': true,
+      }));
+
   void close() => _client.close();
 }
 
@@ -412,6 +420,35 @@ Song? _songRow(Object? it,
     isOfficial: true,
   );
   return song.isPlayable ? song : null;
+}
+
+/// The songs of a song's radio, without cuttings and hour long mixes.
+List<Song> parseSimilarSongs(Map<String, dynamic> d) {
+  final out = <Song>[];
+  final seen = <String>{};
+  for (final r in _all(d, 'playlistPanelVideoRenderer')) {
+    final id = _at(r, ['videoId']);
+    final title = _short(_text(_at(r, ['title'])));
+    // "Arijit Singh & Sachin-Jigar • Apna Bana Le • 2022"
+    final by =
+        _short(_text(_at(r, ['longBylineText'])).split(' • ').first.trim());
+    if (id is! String || title.isEmpty || by.isEmpty || !seen.add(id)) continue;
+    final time =
+        _text(_at(r, ['lengthText'])).split(':').map(int.tryParse).toList();
+    if (time.length > 1 && !time.contains(null)) {
+      final seconds = time.fold(0, (s, n) => s * 60 + n!);
+      if (seconds < 95 || seconds > 720) continue;
+    }
+    final song = Song(
+      videoId: id,
+      title: title,
+      artist: by,
+      thumbnailUrl: sizedImage(_thumb(_at(r, ['thumbnail'])), 544),
+      isOfficial: true,
+    );
+    if (song.isPlayable) out.add(song);
+  }
+  return out;
 }
 
 AlbumRef? _albumTile(Object? it, String artist) {

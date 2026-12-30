@@ -6,10 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/song.dart';
+import '../providers/connection_provider.dart';
 import '../providers/listening_provider.dart';
 import '../providers/queue_rules.dart';
 import '../providers/singer_provider.dart';
 import '../providers/song_actions_provider.dart';
+import '../providers/suggestions_provider.dart';
 import '../services/ytmusic_service.dart';
 import '../theme/noor_icons.dart';
 import '../theme/noor_look.dart';
@@ -55,7 +57,34 @@ final keptSingersProvider =
   );
 });
 
-/// The singers you keep, scattered around the one you play most. Holding one
+/// Artists like the ones that are kept. Looking at them is what asks for them.
+final similarArtistsProvider = Provider.autoDispose<List<ArtistRef>>((ref) {
+  if (!ref.watch(
+      suggestSwitchesProvider.select((s) => s.contains(Suggest.artists)))) {
+    return const [];
+  }
+  final kept = ref.watch(keptSingersProvider).singers;
+  if (kept.isEmpty) return const [];
+  // Again when the internet is back.
+  ref.watch(connectionProvider);
+  final finder = ref.read(suggestedProvider.notifier);
+  Future.microtask(() => finder.findArtists(kept));
+  final (artists, refused) =
+      ref.watch(suggestedProvider.select((s) => (s.artists, s.refused)));
+  final have = {
+    for (final a in kept) ...[a.id, a.name.toLowerCase()]
+  };
+  return [
+    for (final a in artists)
+      if (!have.contains(a.id) &&
+          !have.contains(a.name.toLowerCase()) &&
+          !refused.contains(SuggestedNotifier.artistRefusal(a.id)))
+        a
+  ].take(kSimilarArtists).toList();
+});
+
+/// The singers you keep, scattered around the one you play most, then a few
+/// like them, each in a coloured ring with a plus to keep them. Holding one
 /// puts an × on each: a tap on it takes them away, a tap anywhere else or Back
 /// ends that.
 class NoorSingers extends ConsumerStatefulWidget {
@@ -78,9 +107,30 @@ class _NoorSingersState extends ConsumerState<NoorSingers> {
     final kept = ref.read(savedSingersProvider.notifier);
     final at =
         ref.read(savedSingersProvider).indexWhere((a) => a.id == singer.id);
+    // Not back at once as a suggestion.
+    final suggested = ref.read(suggestedProvider.notifier);
+    final no = SuggestedNotifier.artistRefusal(singer.id);
+    suggested.refuse(no);
+    if (at < 0) {
+      NoorToast.show(context, 'Not suggested again',
+          action: 'Undo', onAction: () => suggested.refuse(no, no: false));
+      return;
+    }
     kept.toggle(singer);
-    NoorToast.show(context, 'Removed',
-        action: 'Undo', onAction: () => kept.restore(singer, at));
+    NoorToast.show(context, 'Removed', action: 'Undo', onAction: () {
+      suggested.refuse(no, no: false);
+      kept.restore(singer, at);
+    });
+  }
+
+  void _keep(ArtistRef singer) {
+    HapticFeedback.mediumImpact();
+    final kept = ref.read(savedSingersProvider.notifier);
+    if (kept.isSaved(singer.id)) return;
+    kept.toggle(singer);
+    NoorToast.show(context, 'Kept in Artists', action: 'Undo', onAction: () {
+      if (kept.isSaved(singer.id)) kept.toggle(singer);
+    });
   }
 
   @override
@@ -116,6 +166,8 @@ class _NoorSingersState extends ConsumerState<NoorSingers> {
             else ...[
               _Scatter(
                 singers: singers,
+                similar: ref.watch(similarArtistsProvider),
+                onKeep: _keep,
                 onTap: (a, at) => editing
                     ? _edit(false)
                     : openSingerPage(context, artist: a, from: at),
@@ -177,12 +229,17 @@ const _places = [
 class _Scatter extends StatelessWidget {
   const _Scatter(
       {required this.singers,
+      required this.similar,
+      required this.onKeep,
       required this.onTap,
       required this.onHold,
       required this.onRemove,
       required this.editing});
   final List<ArtistRef> singers;
-  final void Function(ArtistRef) onRemove;
+
+  /// Suggested ones, after them.
+  final List<ArtistRef> similar;
+  final void Function(ArtistRef) onRemove, onKeep;
 
   /// With the middle of the picture on the screen.
   final void Function(ArtistRef, Offset) onTap;
@@ -218,14 +275,14 @@ class _Scatter extends StatelessWidget {
         final tall = math.max(1.0, 1 + (line - 19) / 95);
         double y(int i) => _placeOf(i).$2 * k * tall;
         var height = 0.0;
-        for (var i = 0; i < singers.length; i++) {
+        for (var i = 0; i < singers.length + similar.length; i++) {
           height = math.max(height, y(i) + _placeOf(i).$3 * k / 2 + line + 8);
         }
         final still = MediaQuery.disableAnimationsOf(context);
         return SizedBox(
           height: height + 24,
           child: Stack(clipBehavior: Clip.none, children: [
-            for (final (i, a) in singers.indexed)
+            for (final (i, a) in [...singers, ...similar].indexed)
               _placed(context, i, a, k, left, y(i), line, still),
           ]),
         );
@@ -234,6 +291,7 @@ class _Scatter extends StatelessWidget {
   Widget _placed(BuildContext context, int i, ArtistRef a, double k,
       double left, double y, double line, bool still) {
     final (px, _, pw) = _placeOf(i);
+    final suggested = i >= singers.length;
     final x = left + px * k;
     final size = pw * k;
     final side = math.min(x - left, 393 * k - (x - left));
@@ -253,9 +311,12 @@ class _Scatter extends StatelessWidget {
             excludeFromSemantics: true,
             onLongPress: editing ? null : onHold,
             child: Semantics(
+                hint: suggested ? 'Suggested' : null,
                 customSemanticsActions: {
-                  CustomSemanticsAction(label: 'Remove ${a.name}'): () =>
-                      onRemove(a),
+                  CustomSemanticsAction(
+                      label: suggested
+                          ? 'Do not suggest ${a.name}'
+                          : 'Remove ${a.name}'): () => onRemove(a),
                 },
                 child: Builder(
                     builder: (context) => NoorTap(
@@ -270,7 +331,13 @@ class _Scatter extends StatelessWidget {
                             NoorPicture(
                                 shape: NoorShape.wave,
                                 size: size,
-                                gap: i == 0 ? 10 : null,
+                                gap: suggested
+                                    ? 8
+                                    : i == 0
+                                        ? 10
+                                        : null,
+                                line: suggested ? NoorLook.hint : NoorLook.line,
+                                lineWidth: suggested ? 2.2 : 1,
                                 icon: NoorGlyph.person,
                                 url: photo),
                             SizedBox(height: i == 0 ? 2 : 6),
@@ -284,13 +351,34 @@ class _Scatter extends StatelessWidget {
                             ),
                           ]),
                         )))),
+        if (suggested && !editing)
+          Positioned(
+            right: (wide - size) / 2 - 8,
+            top: size - 40,
+            child: NoorTap(
+              onTap: () => onKeep(a),
+              label: 'Keep ${a.name}',
+              radius: 24,
+              around: const EdgeInsets.all(9),
+              child: Container(
+                width: 30,
+                height: 30,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                    shape: BoxShape.circle, color: NoorLook.ink),
+                child: const NoorIcon(NoorGlyph.plus,
+                    size: 15, color: NoorLook.onInk),
+              ),
+            ),
+          ),
         if (editing)
           Positioned(
             right: (wide - size) / 2 - 8,
             top: -8,
             child: NoorTap(
               onTap: () => onRemove(a),
-              label: 'Remove ${a.name}',
+              label:
+                  suggested ? 'Do not suggest ${a.name}' : 'Remove ${a.name}',
               radius: 16,
               around: const EdgeInsets.all(8),
               child: TweenAnimationBuilder<double>(

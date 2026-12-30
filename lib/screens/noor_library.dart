@@ -13,6 +13,7 @@ import '../providers/local_music_provider.dart';
 import '../providers/queue_rules.dart';
 import '../providers/singer_provider.dart';
 import '../providers/song_actions_provider.dart';
+import '../providers/suggestions_provider.dart';
 import '../services/ytmusic_service.dart';
 import '../theme/noor_artwork.dart';
 import '../theme/noor_icons.dart';
@@ -509,6 +510,7 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
       return _songs(card, NoorSongList.playlist, PlayingList.playlist, songs,
           list: PlayingList(
               id: PlayingList.playlist, title: playlist.name, songs: songs),
+          into: playlist,
           onMove: (from, to) => ref
               .read(playlistProvider.notifier)
               .moveSong(playlist.id, songs[from].videoId, to));
@@ -543,11 +545,16 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
   ({List<Widget> slivers, PlayingList? list}) _songs(
       NoorCardItem card, NoorSongList kind, String id, List<Song> songs,
       {PlayingList? list,
+      Playlist? into,
       void Function(Song)? onTap,
       void Function(int, int)? onMove}) {
     if (songs.isEmpty) return (list: null, slivers: const []);
     final actions = ref.read(songActionsProvider);
     final all = list ?? PlayingList(id: id, title: id, songs: songs);
+    final suggests = kind == NoorSongList.liked || into != null;
+    final similar = suggests
+        ? ref.watch(similarSongsProvider(into?.id ?? PlayingList.liked))
+        : const <Song>[];
     return (
       list: all,
       slivers: [
@@ -557,10 +564,37 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
           list: kind,
           onPlay: onTap ?? (song) => actions.playFrom(all, song),
           onMove: onMove,
+          similar: similar,
+          similarTo: card.name,
+          onPlaySimilar: (song) => _playSimilar(ref, similar, song),
+          onAddSimilar: (song) => _addSimilar(context, ref, into, song),
+          hints: suggests ? ref.watch(playlistCheckProvider) : const {},
         ),
       ]
     );
   }
+}
+
+/// The suggested songs play one after the other, as a list of their own: they
+/// are not part of the list they stand in.
+void _playSimilar(WidgetRef ref, List<Song> similar, Song song) =>
+    ref.read(songActionsProvider).playList(
+        PlayingList(id: 'similar', title: 'Similar songs', songs: similar),
+        start: song);
+
+/// Puts a suggested song into the playlist, or into Liked songs.
+Future<void> _addSimilar(
+    BuildContext context, WidgetRef ref, Playlist? into, Song song) async {
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  final actions = ref.read(songActionsProvider);
+  if (into != null) {
+    return sayDone(overlay, await actions.toggleInPlaylist(into, song));
+  }
+  final done = actions.toggleLike(song);
+  sayDone(overlay, (
+    said: done.said,
+    undo: () => ref.read(likedProvider.notifier).remove(song.videoId)
+  ));
 }
 
 /// The colour of the page at [from], gone after [part] of the way to [to].
@@ -678,6 +712,8 @@ class NoorPlaylistPage extends ConsumerWidget {
     final actions = ref.read(songActionsProvider);
     final list = PlayingList(
         id: PlayingList.playlist, title: playlist?.name ?? '', songs: songs);
+    final similar =
+        songs.isEmpty ? const <Song>[] : ref.watch(similarSongsProvider(id));
     return Material(
       color: NoorLook.page,
       child: CustomScrollView(slivers: [
@@ -712,6 +748,11 @@ class NoorPlaylistPage extends ConsumerWidget {
             onMove: (from, to) => ref
                 .read(playlistProvider.notifier)
                 .moveSong(id, songs[from].videoId, to),
+            similar: similar,
+            similarTo: playlist!.name,
+            onPlaySimilar: (song) => _playSimilar(ref, similar, song),
+            onAddSimilar: (song) => _addSimilar(context, ref, playlist, song),
+            hints: ref.watch(playlistCheckProvider),
           ),
         SliverToBoxAdapter(child: SizedBox(height: noorPageEnd(context))),
       ]),

@@ -22,6 +22,7 @@ class NoorPicture extends StatelessWidget {
     this.child,
     this.fill = NoorLook.raised,
     this.line = NoorLook.line,
+    this.lineWidth = 1,
     this.wave = kNoorWave,
   });
 
@@ -46,6 +47,7 @@ class NoorPicture extends StatelessWidget {
 
   /// The colour of the ring.
   final Color line;
+  final double lineWidth;
 
   /// How deep the wave is: 0 is a circle (a paused song).
   final double wave;
@@ -89,7 +91,8 @@ class NoorPicture extends StatelessWidget {
           : SizedBox.square(
               dimension: size,
               child: CustomPaint(
-                painter: NoorRingPainter(shape: shape, line: line, wave: wave),
+                painter: NoorRingPainter(
+                    shape: shape, line: line, width: lineWidth, wave: wave),
                 child: Center(child: picture),
               ),
             ),
@@ -99,11 +102,13 @@ class NoorPicture extends StatelessWidget {
 
 /// The cover of a song in a list. The outline of a second one lies under it, a
 /// little to the right, like a record that looks out of its sleeve. It is dark
-/// while the song plays.
+/// while the song plays, and has the colour of [hint] when Noor suggests
+/// something.
 class NoorSongPicture extends StatelessWidget {
-  const NoorSongPicture({super.key, required this.url, this.playing = false});
+  const NoorSongPicture(
+      {super.key, required this.url, this.playing = false, this.hint = false});
   final String url;
-  final bool playing;
+  final bool playing, hint;
 
   static const size = 46.0, out = 10.0, width = size + out;
 
@@ -118,8 +123,16 @@ class NoorSongPicture extends StatelessWidget {
               size: const Size.square(size),
               painter: NoorRingPainter(
                   shape: NoorShape.wave,
-                  line: playing ? NoorLook.ink : NoorLook.soft,
-                  width: playing ? 1.8 : 1),
+                  line: hint
+                      ? NoorLook.hint
+                      : playing
+                          ? NoorLook.ink
+                          : NoorLook.soft,
+                  width: hint
+                      ? 2.4
+                      : playing
+                          ? 1.8
+                          : 1),
             ),
           ),
           NoorPicture(shape: NoorShape.wave, size: size, url: url),

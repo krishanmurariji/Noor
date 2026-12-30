@@ -57,6 +57,9 @@ import 'package:noor/widgets/noor3/noor_switch.dart';
 import 'package:noor/widgets/noor3/noor_top.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:noor/providers/suggestions_provider.dart';
+import 'package:noor/widgets/noor3/song_row.dart';
+import 'package:noor/services/suggestions.dart';
 import '../../test/support/fake_account.dart';
 import '../../test/support/noor_frame.dart' as frame;
 import 'stand_in_art.dart';
@@ -312,6 +315,57 @@ void main() {
               await t.pump();
               await t.pump(const Duration(milliseconds: 350));
             }, rest: 0));
+  }
+  // Suggestions: in a list, in the details, among the artists, in Settings.
+  for (final (name, size, text) in const [
+    ('', Size(393, 852), 1.0),
+    ('-small', Size(280, 653), 1.0),
+    ('-large', Size(393, 852), 1.6),
+  ]) {
+    testWidgets(
+        'suggest: songs$name',
+        (t) => _library(t, 'suggest-songs$name', '0',
+                size: size,
+                text: text,
+                more: [
+                  similarSongsProvider.overrideWith((ref, _) => [
+                        for (final (id, n, by) in [_so, _b, _l])
+                          _song(id, n, by)
+                      ]),
+                ]));
+    testWidgets(
+        'suggest: playlist$name',
+        (t) => _library(t, 'suggest-playlist$name', '0',
+                size: size,
+                text: text,
+                more: [
+                  playlistCheckProvider.overrideWith((ref) => {
+                        for (final (i, s)
+                            in ref.watch(playlistProvider).first.songs.indexed)
+                          if (i == 1 || i == 4)
+                            s.videoId: PlaylistHint(
+                                ref.watch(playlistProvider)[2],
+                                moves: true)
+                      }),
+                ], then: () async {
+              await t.pump(const Duration(seconds: 1));
+              await t.tap(find.byType(NoorSongRow).at(1));
+            }));
+    testWidgets(
+        'suggest: artists$name',
+        (t) =>
+            _singers(t, 'suggest-artists$name', size: size, text: text, more: [
+              keptSingersProvider.overrideWith(
+                  (ref) => (singers: _eleven.take(6).toList(), played: true)),
+              similarArtistsProvider
+                  .overrideWith((ref) => _eleven.skip(6).toList()),
+            ]));
+    testWidgets(
+        'suggest: settings$name',
+        (t) => _settings(t, 'suggest-settings$name',
+            size: size,
+            text: text,
+            then: () => t.drag(find.byType(ListView), const Offset(0, -380))));
   }
   testWidgets(
       'song row: queue',
@@ -776,6 +830,7 @@ Future<void> _library(WidgetTester t, String name, String? open,
         bool empty = false,
         bool silent = false,
         int rest = 20,
+        List<Override> more = const [],
         Size size = const Size(393, 852),
         double text = 1}) =>
     _frame(t, name, 0,
@@ -804,6 +859,7 @@ Future<void> _library(WidgetTester t, String name, String? open,
                 ])
               },
         more: [
+          ...more,
           libraryOpenProvider.overrideWith((ref) => open),
           keptSingersProvider
               .overrideWith((ref) => (singers: _eleven, played: true)),
@@ -839,6 +895,7 @@ class _Online extends ConnectionNotifier {
 Future<void> _singers(WidgetTester t, String name,
     {Future<void> Function()? then,
     bool loading = false,
+    List<Override> more = const [],
     Size size = const Size(393, 852),
     double text = 1}) {
   final songs = [for (final (id, n, by) in _nine) _song(id, n, by)];
@@ -848,8 +905,10 @@ Future<void> _singers(WidgetTester t, String name,
       size: size,
       text: text,
       more: [
-        keptSingersProvider
-            .overrideWith((ref) => (singers: _eleven, played: true)),
+        ...more,
+        if (more.isEmpty)
+          keptSingersProvider
+              .overrideWith((ref) => (singers: _eleven, played: true)),
         if (loading)
           singerPageProvider
               .overrideWith((ref, id) => Completer<ArtistPage>().future)
@@ -949,6 +1008,7 @@ Future<void> _settings(WidgetTester t, String name,
       text: text,
       then: then,
       prefs: {
+        SuggestSwitches.key: '{}',
         kEqualizerKey: '{"on":true,"preset":"Bass Boost","custom":[]}'
       },
       more: [
@@ -1088,8 +1148,11 @@ Future<void> _frame(WidgetTester t, String name, int place,
     Map<String, Object> prefs = const {},
     Size size = const Size(393, 852),
     double text = 1}) async {
-  SharedPreferences.setMockInitialValues(
-      {'noor_hint_slide_cover': true, ...prefs});
+  SharedPreferences.setMockInitialValues({
+    'noor_hint_slide_cover': true,
+    SuggestSwitches.key: SuggestSwitches.allOff,
+    ...prefs
+  });
   await shot(
       t,
       name,

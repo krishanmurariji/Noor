@@ -12,6 +12,7 @@ import '../providers/gesture_settings_provider.dart';
 import '../providers/library_provider.dart';
 import '../providers/library_shows_provider.dart';
 import '../providers/listening_provider.dart';
+import '../providers/suggestions_provider.dart';
 import '../services/audio_quality.dart';
 import '../services/backup_settings.dart';
 import '../services/equalizer_settings.dart';
@@ -255,6 +256,7 @@ class NoorSettings extends ConsumerWidget {
     final quality = ref.watch(soundQualityProvider);
     final eq = ref.watch(equalizerProvider);
     final phones = ref.watch(systemEqualizerProvider).valueOrNull ?? false;
+    final suggests = ref.watch(suggestSwitchesProvider);
     final resume = ref.watch(playOnOpenProvider);
     final auto = ref.watch(updaterProvider.select((u) => u.auto));
 
@@ -337,6 +339,24 @@ class NoorSettings extends ConsumerWidget {
           line: 'Google Assistant, Gemini or Bixby',
           onTap: () => _go(context, const NoorVoice()),
         ),
+      const SettingsPart('**Suggestions**'),
+      for (final (icon, s) in const [
+        (NoorGlyph.music, Suggest.songs),
+        (NoorGlyph.singers, Suggest.artists),
+        (NoorGlyph.playlist, Suggest.playlists),
+      ])
+        SettingsRow(
+          key: ValueKey('suggest-${s.name}'),
+          icon: icon,
+          title: s.title,
+          line: s.line,
+          on: suggests.contains(s),
+          onTap: () => ref
+              .read(suggestSwitchesProvider.notifier)
+              .set(s, !suggests.contains(s)),
+        ),
+      const SettingsNote('These come from what you play. The list of what you '
+          'played stays on this phone.'),
       const SettingsPart('**Your** data'),
       SettingsRow(
         icon: NoorGlyph.trash,
@@ -503,10 +523,12 @@ class _Clear extends ConsumerWidget {
     final history = ref.read(historyProvider.notifier);
     final listening = ref.read(listeningProvider.notifier);
     final daily = ref.read(dailyProvider.notifier);
+    final suggested = ref.read(suggestedProvider.notifier);
     _stage(context)?.closeSheet();
     await history.clear();
     await listening.clear();
     await daily.clear();
+    await suggested.clear();
     if (overlay != null && overlay.mounted) {
       NoorToast.showIn(overlay, 'History cleared');
     }

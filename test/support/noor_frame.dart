@@ -9,6 +9,7 @@ import 'package:noor/models/song.dart';
 import 'package:noor/providers/connection_provider.dart';
 import 'package:noor/providers/player_provider.dart';
 import 'package:noor/providers/room_provider.dart';
+import 'package:noor/providers/suggestions_provider.dart';
 import 'package:noor/screens/noor_dock.dart';
 import 'package:noor/screens/noor_stage.dart';
 import 'package:noor/screens/noor_stage_scope.dart';
@@ -200,6 +201,8 @@ Future<void> startApp(
   SharedPreferences.setMockInitialValues({
     'noor_hint_swipe_up': true,
     'noor_hint_slide_cover': true,
+    // On only where a test is about them: they ask the music server.
+    SuggestSwitches.key: SuggestSwitches.allOff,
     ...prefs,
   });
   t.view.devicePixelRatio = 1;

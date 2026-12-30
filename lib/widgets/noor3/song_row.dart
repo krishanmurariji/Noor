@@ -12,11 +12,13 @@ import '../../providers/gesture_settings_provider.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/now_playing_provider.dart';
 import '../../providers/song_actions_provider.dart';
+import '../../services/suggestions.dart' show PlaylistHint;
 import '../../theme/noor_icons.dart';
 import '../../theme/noor_look.dart';
 import '../../theme/noor_shapes.dart';
 import '../noor_toast.dart';
 import 'list_parts.dart';
+import 'noor_buttons.dart';
 import 'noor_picture.dart';
 import 'noor_tap.dart';
 import 'play_pause.dart';
@@ -77,10 +79,20 @@ class NoorSongRow extends ConsumerStatefulWidget {
     this.opened = false,
     this.onMove,
     this.ground = NoorLook.page,
+    this.says,
+    this.onAdd,
+    this.addLabel = 'Add',
   });
 
   final Song song;
   final NoorSongList list;
+
+  /// Noor suggests something about it: a coloured ring, and this for TalkBack.
+  final String? says;
+
+  /// A suggested song: the plus puts it into the list.
+  final VoidCallback? onAdd;
+  final String addLabel;
 
   /// Its place in the list, for TalkBack's "Move up" and the queue.
   final int index, count;
@@ -319,6 +331,7 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
               onMove(widget.index, widget.index + 1),
       },
       expanded: widget.opened,
+      hint: widget.says,
       child: NoorTap(
         onTap: _tapped,
         radius: 18,
@@ -328,7 +341,10 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
           padding: const EdgeInsets.only(left: 20),
           child: Row(children: [
             Stack(children: [
-              NoorSongPicture(url: _song.thumbnailUrl, playing: playing),
+              NoorSongPicture(
+                  url: _song.thumbnailUrl,
+                  playing: playing,
+                  hint: widget.says != null),
               _Heart(_heart, whole: _likes),
             ]),
             const SizedBox(width: 12),
@@ -379,6 +395,18 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
             )
           else
             const SizedBox(width: 8),
+          if (widget.onAdd case final add?)
+            NoorCircleButton(
+              icon: NoorGlyph.plus,
+              size: 40,
+              iconSize: 17,
+              label: widget.addLabel,
+              onTap: () {
+                if (_open) return _shut();
+                HapticFeedback.mediumImpact();
+                add();
+              },
+            ),
           _PlayButton(song: _song, onTap: _play),
           const SizedBox(width: 16),
         ]),
@@ -619,9 +647,24 @@ class NoorSongSliver extends StatefulWidget {
     this.ground = NoorLook.page,
     this.lifted = NoorLook.raised,
     this.raised = NoorLook.bar,
+    this.similar = const [],
+    this.similarTo = '',
+    this.onPlaySimilar,
+    this.onAddSimilar,
+    this.hints = const {},
   });
 
   final List<Song> songs;
+
+  /// Suggested songs: they stand behind the second song, each with a plus that
+  /// puts it into the list, called [similarTo].
+  final List<Song> similar;
+  final String similarTo;
+  final void Function(Song song)? onPlaySimilar, onAddSimilar;
+
+  /// The songs that would fit better in another playlist, by video id.
+  final Map<String, PlaylistHint> hints;
+
   final NoorSongList list;
   final void Function(Song song)? onPlay;
 
@@ -641,6 +684,10 @@ class _NoorSongSliverState extends State<NoorSongSliver>
   /// The open song, and the one that closes while it opens.
   String? _opened, _closing;
   late final AnimationController _in = _new(), _out = _new(), _grow = _new();
+
+  /// 1 when the suggested songs have their whole height.
+  late final AnimationController _come = _new()..value = 1;
+  bool _similar = true;
   AnimationController _new() =>
       AnimationController(vsync: this, duration: NoorLook.sheet);
 
@@ -665,8 +712,15 @@ class _NoorSongSliverState extends State<NoorSongSliver>
   @override
   void didUpdateWidget(NoorSongSliver old) {
     super.didUpdateWidget(old);
+    // They come a moment after the list. Whoever is further down already must
+    // not see the songs move away.
+    if (old.similar.isEmpty || !_similar) {
+      _similar = widget.similar.isEmpty ||
+          (Scrollable.maybeOf(context)?.position.pixels ?? 0) <= 1;
+      if (_similar && widget.similar.isNotEmpty) _run(_come, 0, 1);
+    }
     // It left the list.
-    if (_opened != null && !_keys().contains(_opened)) {
+    if (_opened != null && !_items().any((i) => i.key == _opened)) {
       _opened = null;
       _in.value = 0;
     }
@@ -677,6 +731,7 @@ class _NoorSongSliverState extends State<NoorSongSliver>
     _in.dispose();
     _out.dispose();
     _grow.dispose();
+    _come.dispose();
     super.dispose();
   }
 
@@ -686,6 +741,25 @@ class _NoorSongSliverState extends State<NoorSongSliver>
     return [
       for (final s in songs)
         '${s.videoId}/${seen.update(s.videoId, (n) => n + 1, ifAbsent: () => 0)}'
+    ];
+  }
+
+  /// Where the suggested songs begin.
+  int get _secondPlace => math.min(2, songs.length);
+
+  /// Every row: the songs, with their place in the list, and the suggested
+  /// ones, which have none.
+  List<({Song song, int? at, String key})> _items() {
+    final keys = _keys();
+    final own = [
+      for (final (i, s) in songs.indexed) (song: s, at: i, key: keys[i])
+    ];
+    return [
+      ...own.take(_secondPlace),
+      if (_similar)
+        for (final s in widget.similar)
+          (song: s, at: null, key: 'similar/${s.videoId}'),
+      ...own.skip(_secondPlace),
     ];
   }
 
@@ -755,8 +829,11 @@ class _NoorSongSliverState extends State<NoorSongSliver>
   double _more(String key) =>
       _openness(key) * ((key == _opened ? _high : _closingHigh) + _rim);
 
-  Widget _row(int i, String key, [Color? on]) => Builder(builder: (context) {
-        final song = songs[i];
+  Widget _row(({Song song, int? at, String key}) item, [Color? on]) =>
+      Builder(builder: (context) {
+        final (:song, :at, :key) = item;
+        final own = at != null;
+        final hint = own ? widget.hints[song.videoId] : null;
         final open = key == _opened;
         final e = _openness(key);
         final ground =
@@ -770,15 +847,25 @@ class _NoorSongSliverState extends State<NoorSongSliver>
             child: Column(children: [
               NoorSongRow(
                 song: song,
-                list: widget.list,
-                index: i,
+                list: own ? widget.list : NoorSongList.other,
+                index: at ?? 0,
                 count: songs.length,
+                says: !own
+                    ? 'Suggested'
+                    : hint == null
+                        ? null
+                        : 'Fits ${hint.moves ? 'better ' : ''}in '
+                            '${hint.playlist.name}',
+                onAdd: own ? null : () => widget.onAddSimilar?.call(song),
+                addLabel: 'Add ${song.title} to ${widget.similarTo}',
                 ground: ground,
                 opened: open,
                 onOpen: () => _toggle(key, context),
-                onPlay:
-                    widget.onPlay == null ? null : () => widget.onPlay!(song),
-                onMove: widget.onMove,
+                onPlay: switch (own ? widget.onPlay : widget.onPlaySimilar) {
+                  null => null,
+                  final play => () => play(song),
+                },
+                onMove: own ? widget.onMove : null,
               ),
               if (e > 0)
                 Expanded(
@@ -792,7 +879,7 @@ class _NoorSongSliverState extends State<NoorSongSliver>
                           alignment: Alignment.topCenter,
                           minHeight: 0,
                           maxHeight: double.infinity,
-                          child: NoorSongFacts(song, onHeight: (h) {
+                          child: NoorSongFacts(song, hint: hint, onHeight: (h) {
                             if (mounted && key == _opened) {
                               _heightIs(h, context);
                             }
@@ -809,31 +896,53 @@ class _NoorSongSliverState extends State<NoorSongSliver>
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-        animation: Listenable.merge([_in, _out, _grow]),
+        animation: Listenable.merge([_in, _out, _grow, _come]),
         builder: (context, _) => _list(context),
       );
 
   Widget _list(BuildContext context) {
     final height = NoorSongRow.heightOf(context);
     final move = widget.onMove;
-    final keys = _keys();
-    double? extent(int i, _) =>
-        i < 0 || i >= keys.length ? null : height + _more(keys[i]);
+    final items = _items();
+    double? extent(int i, _) => i < 0 || i >= items.length
+        ? null
+        : (height + _more(items[i].key)) *
+            (items[i].at == null ? _come.value : 1);
+    Widget row(int i, [Color? on]) {
+      final child = _row(items[i], on);
+      if (items[i].at != null || _come.value == 1) return child;
+      // Cut off while it grows.
+      return ClipRect(
+        child: OverflowBox(
+            alignment: Alignment.topCenter,
+            minHeight: height,
+            maxHeight: height,
+            child: child),
+      );
+    }
+
     if (move == null) {
       return SliverVariedExtentList.builder(
         itemExtentBuilder: extent,
-        itemCount: songs.length,
+        itemCount: items.length,
         itemBuilder: (_, i) =>
-            KeyedSubtree(key: ValueKey(keys[i]), child: _row(i, keys[i])),
+            KeyedSubtree(key: ValueKey(items[i].key), child: row(i)),
       );
     }
     return SliverReorderableList(
       itemExtentBuilder: extent,
-      itemCount: songs.length,
+      itemCount: items.length,
       onReorderStart: (_) => HapticFeedback.selectionClick(),
-      onReorderItem: move,
+      onReorderItem: (from, to) {
+        final at = items[from].at;
+        if (at == null) return;
+        // Suggested songs it was dropped behind are not places in the list.
+        final rest = [...items]..removeAt(from);
+        final place = rest.take(to).where((i) => i.at != null).length;
+        if (place != at) move(at, place);
+      },
       proxyDecorator: (child, i, _) {
-        final at = i.clamp(0, songs.length - 1);
+        final at = i.clamp(0, items.length - 1);
         return Transform.scale(
           scale: 1.03,
           child: Material(
@@ -841,16 +950,18 @@ class _NoorSongSliverState extends State<NoorSongSliver>
             borderRadius: BorderRadius.circular(18),
             clipBehavior: Clip.antiAlias,
             child: DefaultTextStyle(
-                style: NoorLook.body, child: _row(at, keys[at], widget.lifted)),
+                style: NoorLook.body, child: row(at, widget.lifted)),
           ),
         );
       },
       itemBuilder: (_, i) => _HoldToMove(
-          key: ValueKey(keys[i]),
+          key: ValueKey(items[i].key),
           index: i,
           // An open card is not carried about.
-          enabled: songs.length > 1 && keys[i] != _opened,
-          child: _row(i, keys[i])),
+          enabled: songs.length > 1 &&
+              items[i].at != null &&
+              items[i].key != _opened,
+          child: row(i)),
     );
   }
 }

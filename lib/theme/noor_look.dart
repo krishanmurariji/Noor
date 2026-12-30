@@ -39,6 +39,10 @@ abstract final class NoorLook {
   /// The same on [panel].
   static const lineOnPanel = Color(0xFFA3A097);
 
+  /// The thin ring around what Noor suggests, and nothing else. Never for
+  /// text.
+  static const hint = Color(0xFFD9543A);
+
   /// A switch that is off.
   static const switchOff = Color(0xFF7A786F);
 
