@@ -8,8 +8,8 @@ import '../providers/song_actions_provider.dart';
 import '../theme/noor_look.dart';
 import '../widgets/noor3/noor_heading.dart';
 import '../widgets/noor3/noor_small_sheet.dart';
-import '../widgets/noor3/playlist_sheets.dart';
 import '../widgets/noor3/song_row.dart';
+import 'noor_dock.dart';
 import 'noor_stage_scope.dart';
 
 /// What plays after the song. It starts with the next one: the song that
@@ -25,7 +25,6 @@ class NoorQueueSheet extends ConsumerWidget {
     final mode = ref.watch(playModeProvider);
     final repeats = mode == NoorPlayMode.repeatSong;
     final songs = ref.watch(upcomingProvider);
-    final title = ref.watch(nowPlayingProvider.select((n) => n.song?.title));
     // Whoever leads the room decides the order.
     final guest = ref.watch(roomProvider.select((r) => r.isListener));
 
@@ -41,30 +40,29 @@ class NoorQueueSheet extends ConsumerWidget {
             const SizedBox(height: 9),
             const NoorHandle(),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 17, 20, 10),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  NoorHeading(
-                      switch (mode) {
-                        NoorPlayMode.inOrder => '**Queue**',
-                        NoorPlayMode.shuffle => '**Queue** shuffled',
-                        NoorPlayMode.repeatSong => '**Queue** on hold',
-                      },
-                      style: NoorLook.sheetTitle.copyWith(
-                          fontSize: 28, height: 32 / 28, letterSpacing: -.5)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                        repeats ? '$title repeats' : songCount(songs.length),
-                        textAlign: TextAlign.end,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: NoorLook.small.copyWith(fontSize: 13)),
+              padding: const EdgeInsets.fromLTRB(20, 9, 20, 2),
+              child: Row(children: [
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: NoorHeading(
+                          switch (mode) {
+                            NoorPlayMode.inOrder => '**Queue**',
+                            NoorPlayMode.shuffle => '**Queue** shuffled',
+                            NoorPlayMode.repeatSong => '**Queue** on hold',
+                          },
+                          style: NoorLook.sheetTitle.copyWith(
+                              fontSize: 28,
+                              height: 32 / 28,
+                              letterSpacing: -.5)),
+                    ),
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 12),
+                const NoorModeButton(),
+              ]),
             ),
           ]),
         ),

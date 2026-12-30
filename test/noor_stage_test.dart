@@ -576,7 +576,10 @@ void main() {
     expect(rows[0], lessThan(rows[1]));
     expect(find.descendant(of: list, matching: find.text('Raataan')),
         findsNothing);
-    expect(find.text('2 songs'), findsOneWidget);
+    expect(find.text('2 songs'), findsNothing,
+        reason: 'the button for the play mode stands there');
+    expect(find.descendant(of: list, matching: labelled('Play mode')),
+        findsOneWidget);
     await t.tap(find.descendant(of: list, matching: find.text('Kesariya')));
     await rest(t);
     expect(player.did, ['play Kesariya']);

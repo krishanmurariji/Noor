@@ -779,3 +779,19 @@ and singers return on a new phone.
 * **Pages** come out of what was tapped as a growing circle with a darker wave
   ahead of it: Library and Singers out of their buttons, a singer out of the
   photo. Back goes into it again. Without movements they are just there.
+
+## 23. Changed by the owner after build 284
+
+30 December 2026. This goes before what sections 5 and 20 say of the same parts.
+
+* **Queue, its head:** no number of songs. On the right one round button goes
+  through the play modes. "Queue", "Queue shuffled" or "Queue on hold" says
+  which; no message, and no "… repeats".
+* **From the player to the queue** nothing disappears and comes back. The name
+  (word by word), the time and the singers go to their new places together with
+  the cover, and follow the finger. The pill of the first singer closes around
+  the photo. The time stands over the name in the queue too, so the two do not
+  cross.
+* **Library cards** show the song that plays from the list, else the one that
+  played from it last. A song in two lists counts for the one it plays in.
+  Albums keep their cover.

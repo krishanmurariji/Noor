@@ -486,3 +486,9 @@ be worked out again with every picture of the moving ring.
 * The card's shape and its button follow the place of the slider
   (`NoorCardShape`), no animation of their own: nothing runs at rest.
 * `NoorSoftArtwork` is gone; the Library uses the picture itself in grey.
+
+**After build 284 (30 December 2026).** SPEC 23, built.
+* `noor_flight.dart`: both places of the name, time and singers stay laid out
+  (`Offstage`); `_Places` is measured when the movement begins.
+* `list_song_provider.dart`: which song each list played last. New name in
+  `SharedPreferences`: `noor_list_songs`.

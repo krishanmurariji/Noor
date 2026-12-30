@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/song.dart';
 import '../providers/home_order_provider.dart';
 import '../providers/library_provider.dart';
+import '../providers/list_song_provider.dart';
 import '../providers/library_shows_provider.dart';
 import '../providers/local_music_provider.dart';
 import '../providers/queue_rules.dart';
@@ -136,10 +137,6 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
     });
   }
 
-  static String _art(List<Song> songs) =>
-      songs.where((s) => s.thumbnailUrl.isNotEmpty).firstOrNull?.thumbnailUrl ??
-      '';
-
   /// "Album, 2022".
   static String _albumSays(AlbumRef a) => [
         if (a.kind == 'Album') a.kind,
@@ -158,6 +155,11 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
     final phone = shows.contains(LibraryPart.phone)
         ? ref.watch(myMusicProvider)
         : const <Song>[];
+    final last = ref.watch(listSongsProvider);
+    final played = ref.watch(historyProvider);
+    // The song that plays from the list, or did the last time.
+    String picture(String list, List<Song> songs) =>
+        listPicture(songs, last: last[list], history: played);
     late final List<NoorCardItem> cards;
     cards = applyHomeOrder([
       if (history.isNotEmpty)
@@ -166,14 +168,14 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
             name: 'History',
             icon: NoorGlyph.history,
             line: songCount(history.length),
-            url: _art(history)),
+            url: listPicture(history)),
       if (liked.isNotEmpty)
         NoorCardItem(
             id: NoorList.liked,
             name: 'Liked songs',
             icon: NoorGlyph.heart,
             line: songCount(liked.length),
-            url: _art(liked)),
+            url: picture(PlayingList.liked, liked)),
       if (shows.contains(LibraryPart.phone))
         NoorCardItem(
             line: phone.isEmpty ? '' : songCount(phone.length),
@@ -181,7 +183,7 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
             id: NoorList.local,
             name: 'Local music',
             icon: NoorGlyph.phone,
-            url: _art(phone)),
+            url: picture(PlayingList.local, phone)),
       if (shows.contains(LibraryPart.playlists))
         for (final p in ref.watch(filledPlaylistsProvider))
           NoorCardItem(
@@ -189,7 +191,7 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
               name: p.name,
               icon: NoorGlyph.playlist,
               line: 'Playlist, ${songCount(p.songs.length)}',
-              url: _art(p.songs),
+              url: picture(p.id, p.songs),
               onRemove: () => _removePlaylist(cards, p)),
       if (shows.contains(LibraryPart.albums))
         for (final a in ref.watch(savedAlbumsProvider))

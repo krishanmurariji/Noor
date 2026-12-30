@@ -20,6 +20,7 @@ import 'models/song.dart';
 import 'providers/account_provider.dart';
 import 'providers/last_played_provider.dart';
 import 'providers/library_provider.dart';
+import 'providers/list_song_provider.dart';
 import 'providers/listening_provider.dart';
 import 'providers/player_provider.dart';
 import 'providers/queue_rules.dart';
@@ -128,6 +129,8 @@ class NebulaApp extends ConsumerWidget {
       if (album != null && !album.has(song) && !inQueue) {
         ref.read(playingListProvider.notifier).state = null;
       }
+      // The card of the list it plays in shows its picture from now on.
+      ref.read(listSongsProvider.notifier).played(song);
     });
     // Signed in with Google: the library follows its changes.
     ref.listen(accountProvider, (_, __) {});

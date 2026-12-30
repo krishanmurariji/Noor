@@ -562,7 +562,7 @@ void main() {
           },
           place: 2);
       expect(find.text('Swipe any song left to add it here.'), findsOneWidget);
-      expect(find.text('0 songs'), findsOneWidget);
+      expect(find.text('0 songs'), findsNothing);
     });
   });
 

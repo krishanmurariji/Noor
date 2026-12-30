@@ -198,6 +198,33 @@ NoorGlyph noorModeIcon(NoorPlayMode mode) => switch (mode) {
       NoorPlayMode.repeatSong => NoorGlyph.repeatOne,
     };
 
+/// Tap for the next play mode.
+class NoorModeButton extends ConsumerWidget {
+  const NoorModeButton({super.key, this.size = 48, this.says = false});
+  final double size;
+
+  /// A message says what was chosen. Above the queue the heading does.
+  final bool says;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(playModeProvider);
+    return NoorCircleButton(
+      icon: noorModeIcon(mode),
+      label: 'Play mode, ${mode.title}. Tap for ${mode.next.title}',
+      size: size,
+      iconSize: 18,
+      filled: mode != NoorPlayMode.inOrder,
+      line: NoorLook.lineOnPanel,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        ref.read(playModeProvider.notifier).set(mode.next);
+        if (says) NoorToast.show(context, mode.next.said);
+      },
+    );
+  }
+}
+
 // ── The cards ─────────────────────────────────────────────────────────────
 
 /// The song on the page, the next song in the player: one card whose contents
@@ -495,19 +522,7 @@ class _QueueCard extends ConsumerWidget {
             ),
           ),
           const SizedBox(width: 10),
-          NoorCircleButton(
-            icon: noorModeIcon(mode),
-            label: 'Play mode, ${mode.title}. Tap for ${mode.next.title}',
-            size: 44,
-            iconSize: 18,
-            filled: mode != NoorPlayMode.inOrder,
-            line: NoorLook.lineOnPanel,
-            onTap: () {
-              HapticFeedback.selectionClick();
-              ref.read(playModeProvider.notifier).set(mode.next);
-              NoorToast.show(context, mode.next.said);
-            },
-          ),
+          const NoorModeButton(size: 44, says: true),
         ]),
       ),
     );

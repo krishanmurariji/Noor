@@ -15,7 +15,10 @@ import 'package:noor/services/ytmusic_service.dart';
 import 'package:noor/theme/noor_shapes.dart';
 import 'package:noor/widgets/noor3/noor_picture.dart';
 import 'package:noor/screens/noor_player_sheet.dart';
+import 'package:noor/screens/noor_queue_sheet.dart';
 import 'package:noor/screens/noor_singers.dart';
+import 'package:noor/widgets/noor3/noor_flight.dart';
+import 'package:noor/widgets/noor3/singer_group.dart';
 import 'package:noor/widgets/noor3/song_details.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -268,6 +271,114 @@ void main() {
     await rest(t);
     expect(source.asked, 2);
     expect(find.text('views'), findsOneWidget);
+  });
+
+  testWidgets('the time stands over the name, in the player and the queue',
+      (t) async {
+    await start(t);
+    for (final at in [1, 2]) {
+      await openPlace(t, at);
+      final sheet = find.byType(NoorPlayerSheet);
+      expect(
+          t
+              .getCenter(find.descendant(
+                  of: sheet,
+                  matching: find.textContaining('01:00', findRichText: true)))
+              .dy,
+          lessThan(t
+              .getCenter(
+                  find.descendant(of: sheet, matching: find.text('Kesariya')))
+              .dy));
+    }
+  });
+
+  group('into the queue', () {
+    for (final (name, by, size, text) in const [
+      ('Kesariya', 'Arijit Singh', Size(393, 852), 1.0),
+      (
+        'A long name that needs more than one line here',
+        'Aa One, Bb Two, Cc Three, Dd Four, Ee Five',
+        Size(393, 852),
+        1.0
+      ),
+      ('Party', 'Aa One, Bb Two', Size(280, 653), 1.35),
+    ]) {
+      testWidgets('$by: name, time and singers go there, none disappears',
+          (t) async {
+        await start(t, playing: on(song(name, by)), size: size, text: text);
+        for (final to in [2, 1]) {
+          stage(t).moveTo(to);
+          await t.pump();
+          var seen = 0;
+          for (var i = 0; i < 40; i++) {
+            await t.pump(const Duration(milliseconds: 16));
+            final words = find.byWidgetPredicate(
+                (w) => w is CustomPaint && w.painter is NoorWordFlight);
+            if (words.evaluate().isEmpty) continue;
+            seen++;
+            final flight =
+                t.widget<CustomPaint>(words).painter! as NoorWordFlight;
+            expect(flight.words, isNotEmpty);
+            // No word goes from or to another word's place.
+            for (final (i, a) in flight.words.indexed) {
+              for (final b in flight.words.skip(i + 1)) {
+                expect(a.from.deflate(1).overlaps(b.from.deflate(1)), isFalse);
+                expect(a.to.deflate(1).overlaps(b.to.deflate(1)), isFalse);
+              }
+            }
+            expect(find.byType(NoorSingerFlight), findsOneWidget);
+            expect(find.textContaining('01:00', findRichText: true),
+                findsOneWidget);
+            expect(t.takeException(), isNull);
+          }
+          expect(seen, greaterThan(5));
+          await rest(t);
+          expect(find.byType(NoorSingerFlight), findsNothing);
+          expect(
+              find.textContaining('01:00', findRichText: true), findsOneWidget);
+        }
+      });
+    }
+
+    testWidgets('they begin and end just where they stand', (t) async {
+      await start(t);
+      final name = find.descendant(
+          of: find.byType(NoorPlayerSheet), matching: find.text('Kesariya'));
+      final big = t.getRect(name);
+      stage(t).moveTo(2);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 32));
+      final flight = t
+          .widget<CustomPaint>(find.byWidgetPredicate(
+              (w) => w is CustomPaint && w.painter is NoorWordFlight))
+          .painter! as NoorWordFlight;
+      final sheet = t.getTopLeft(find.byType(NoorPlayerSheet));
+      expect(flight.words.single.from.left, closeTo(big.left, 1));
+      await rest(t);
+      final small = t.getRect(name);
+      expect(flight.words.single.to.center.dx, closeTo(small.center.dx, 1));
+      expect(flight.words.single.to.center.dy, closeTo(small.center.dy, 2));
+      expect(sheet.dx, 0);
+    });
+
+    testWidgets('one button for the mode, no number and no second text',
+        (t) async {
+      await start(t);
+      await openPlace(t, 2);
+      expect(find.textContaining(RegExp(r'^\d+ songs?$')), findsNothing);
+      for (final (mode, head) in [
+        (NoorPlayMode.shuffle, 'Queue shuffled'),
+        (NoorPlayMode.repeatSong, 'Queue on hold'),
+        (NoorPlayMode.inOrder, 'Queue'),
+      ]) {
+        await t.tap(find.descendant(
+            of: find.byType(NoorQueueSheet), matching: labelled('Play mode')));
+        await rest(t);
+        expect(box(t).read(playModeProvider), mode);
+        expect(find.text(head, findRichText: true), findsOneWidget);
+        expect(find.textContaining('repeats'), findsNothing);
+      }
+    });
   });
 
   group('who sings', () {

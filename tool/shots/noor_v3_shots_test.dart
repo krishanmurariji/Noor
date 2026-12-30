@@ -132,6 +132,37 @@ void main() {
   testWidgets('the frame: page', (t) => _frame(t, 'frame-page', 0));
   testWidgets('the frame: player', (t) => _frame(t, 'frame-player', 1));
   testWidgets('the frame: queue', (t) => _frame(t, 'frame-queue', 2));
+  for (final (name, ms, by) in const [
+    ('to-queue-1', 90, 'Arijit Singh'),
+    ('to-queue-2', 150, 'Arijit Singh'),
+    ('to-queue-3', 230, 'Arijit Singh'),
+    ('to-queue-many-1', 90, 'Arijit Singh, Karan Aujla, Shubh, AP Dhillon'),
+    ('to-queue-many-2', 150, 'Arijit Singh, Karan Aujla, Shubh, AP Dhillon'),
+    ('to-queue-many-3', 230, 'Arijit Singh, Karan Aujla, Shubh, AP Dhillon'),
+  ]) {
+    testWidgets(
+        'into the queue: $name',
+        (t) => _frame(t, name, 1,
+                rest: 0,
+                song: _song(
+                    'kesariya',
+                    by.contains(',')
+                        ? 'Party All Night With The Whole Family'
+                        : 'Kesariya',
+                    by), then: () async {
+              NoorStageScope.of(t.element(find.byType(NoorDock)))!.moveTo(2);
+              await t.pump();
+              await t.pump(Duration(milliseconds: ms));
+            }));
+  }
+  testWidgets(
+      'into the queue: on hold',
+      (t) => _frame(t, 'queue-hold', 2, then: () async {
+            for (var i = 0; i < 2; i++) {
+              await t.tap(find.bySemanticsLabel(RegExp('^Play mode')));
+              await t.pump(const Duration(milliseconds: 300));
+            }
+          }));
   final party = _song('kesariya', 'Party All Night',
       'Arijit Singh, Karan Aujla, Jubin Nautiyal, Shreya Ghoshal, Shubh, Diljit Dosanjh, AP Dhillon');
   testWidgets('the player: seven singers',

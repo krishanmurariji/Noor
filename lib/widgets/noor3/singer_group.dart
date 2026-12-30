@@ -8,8 +8,24 @@ import '../../services/ytmusic_service.dart';
 import '../../theme/noor_icons.dart';
 import '../../theme/noor_look.dart';
 import '../../theme/noor_shapes.dart';
+import 'noor_flight.dart';
 import 'noor_picture.dart';
 import 'noor_tap.dart';
+
+/// The keys of the photos in a [NoorSingerGroup] or [NoorSingerStack], by
+/// name ("+3" for the rest), so they can go from one to the other.
+class NoorSingerSpots {
+  /// The first singer's photo with the name, as a whole.
+  final pill = GlobalKey();
+  final _photos = <String, GlobalKey>{};
+  GlobalKey photo(String id) => _photos.putIfAbsent(id, GlobalKey.new);
+
+  /// Where each is now, those that lie on top last.
+  Map<String, Rect> placesIn(RenderBox within) => {
+        for (final MapEntry(:key, :value) in _photos.entries)
+          if (noorPlaceOf(value, within) case final place?) key: place,
+      };
+}
 
 /// At most this many singers show their photo, the rest is a number.
 const _most = 5;
@@ -27,7 +43,9 @@ class NoorSingerGroup extends StatelessWidget {
       {super.key,
       required this.most,
       required this.onTap,
-      this.photosOnly = false});
+      this.photosOnly = false,
+      this.spots});
+  final NoorSingerSpots? spots;
   final List<String> names;
   final double most;
   final VoidCallback onTap;
@@ -69,8 +87,10 @@ class NoorSingerGroup extends StatelessWidget {
         rest.take(rest.length <= math.min(n, _most - 1) ? n : n - 1).toList();
     final more = rest.length - others.length;
     final circles = [
-      for (final n in others) _Circle(name: n, size: _size),
-      if (more > 0) _Circle(more: more, size: _size),
+      for (final n in others)
+        _Circle(key: spots?.photo(n), name: n, size: _size),
+      if (more > 0)
+        _Circle(key: spots?.photo('+$more'), more: more, size: _size),
     ];
     return NoorTap(
       onTap: onTap,
@@ -82,7 +102,10 @@ class NoorSingerGroup extends StatelessWidget {
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: most, minHeight: 44),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (!photosOnly) Flexible(child: _First(names.first)),
+            if (!photosOnly)
+              Flexible(
+                  child: _First(names.first,
+                      key: spots?.pill, photo: spots?.photo(names.first))),
             if (circles.isNotEmpty)
               SizedBox(
                 // The first circle lies over the end of the pill.
@@ -105,7 +128,8 @@ class NoorSingerGroup extends StatelessWidget {
 /// under the other.
 class NoorSingerStack extends StatelessWidget {
   const NoorSingerStack(this.names,
-      {super.key, required this.height, required this.onTap});
+      {super.key, required this.height, required this.onTap, this.spots});
+  final NoorSingerSpots? spots;
   final List<String> names;
 
   /// All of it. One singer alone is this large.
@@ -134,11 +158,16 @@ class NoorSingerStack extends StatelessWidget {
             for (final (i, name) in shown.indexed)
               Positioned(
                   top: i * step * size,
-                  child: _Circle(name: name, size: size, alone: n == 1)),
+                  child: _Circle(
+                      key: spots?.photo(name),
+                      name: name,
+                      size: size,
+                      alone: n == 1)),
             if (more > 0)
               Positioned(
                   top: shown.length * step * size,
-                  child: _Circle(more: more, size: size)),
+                  child: _Circle(
+                      key: spots?.photo('+$more'), more: more, size: size)),
           ]),
         ),
       ),
@@ -146,9 +175,89 @@ class NoorSingerStack extends StatelessWidget {
   }
 }
 
+/// The singers on their way from the group to the stack. Each photo goes to
+/// its own place; the pill of the first closes around the photo. Who is only
+/// at one end comes out of the number there, or goes into it.
+class NoorSingerFlight extends StatelessWidget {
+  const NoorSingerFlight(
+      {super.key,
+      required this.from,
+      required this.to,
+      required this.pill,
+      required this.at});
+  final Map<String, Rect> from, to;
+  final (String, Rect)? pill;
+  final double at;
+
+  @override
+  Widget build(BuildContext context) {
+    if (from.isEmpty || to.isEmpty) return const SizedBox.shrink();
+    final ids = [
+      ...{...from.keys, ...to.keys}
+    ];
+    // As they lie in the end: the later ones on top.
+    int order(String id) => id.startsWith('+') ? ids.length : ids.indexOf(id);
+    ids.sort((a, b) => order(a).compareTo(order(b)));
+    Rect rest(Map<String, Rect> all) =>
+        all.entries.where((e) => e.key.startsWith('+')).firstOrNull?.value ??
+        all.values.last;
+    final (first, pillAt) = pill ?? ('', Rect.zero);
+    final last = to[first] ?? to.values.first;
+    final around = Rect.lerp(pillAt, last, at)!;
+    final gone = (1 - at * 2.5).clamp(0.0, 1.0);
+    return Stack(clipBehavior: Clip.none, children: [
+      if (pill != null)
+        Positioned.fromRect(
+          rect: around,
+          child: Opacity(
+            opacity: (1 - at * 1.2).clamp(0.0, 1.0),
+            child: Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                  color: NoorLook.raised,
+                  borderRadius: BorderRadius.circular(around.height / 2),
+                  border: Border.all(color: NoorLook.line)),
+              child: gone == 0 || !from.containsKey(first)
+                  ? null
+                  : OverflowBox(
+                      alignment: Alignment.centerLeft,
+                      maxWidth: pillAt.width,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 47, right: 15),
+                        child: Opacity(
+                            opacity: gone,
+                            child: Text(first,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: _First.style)),
+                      ),
+                    ),
+            ),
+          ),
+        ),
+      for (final id in ids)
+        Positioned.fromRect(
+          rect: Rect.lerp(from[id] ?? rest(from), to[id] ?? rest(to), at)!,
+          child: Opacity(
+            opacity: (from.containsKey(id) ? 1.0 : at) *
+                (to.containsKey(id) ? 1.0 : 1 - at),
+            child: LayoutBuilder(
+                builder: (_, box) => id.startsWith('+')
+                    ? _Circle(
+                        more: int.tryParse(id.substring(1)) ?? 0,
+                        size: box.maxWidth)
+                    : _Circle(
+                        name: id, size: box.maxWidth, alone: to.length == 1)),
+          ),
+        ),
+    ]);
+  }
+}
+
 class _First extends ConsumerWidget {
-  const _First(this.name);
+  const _First(this.name, {super.key, this.photo});
   final String name;
+  final Key? photo;
 
   static final style = NoorLook.row.copyWith(fontSize: 13.5);
 
@@ -167,6 +276,7 @@ class _First extends ConsumerWidget {
           border: Border.all(color: NoorLook.line)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         NoorPicture(
+            key: this.photo,
             shape: NoorShape.round,
             size: 34,
             fill: NoorLook.panel,
@@ -186,7 +296,11 @@ class _First extends ConsumerWidget {
 /// the one under it.
 class _Circle extends ConsumerWidget {
   const _Circle(
-      {this.name, this.more = 0, required this.size, this.alone = false});
+      {super.key,
+      this.name,
+      this.more = 0,
+      required this.size,
+      this.alone = false});
   final String? name;
   final int more;
   final double size;

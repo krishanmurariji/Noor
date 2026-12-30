@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:noor/models/song.dart';
 import 'package:noor/providers/home_order_provider.dart';
 import 'package:noor/providers/library_provider.dart';
+import 'package:noor/providers/list_song_provider.dart';
 import 'package:noor/providers/library_shows_provider.dart';
 import 'package:noor/providers/local_music_provider.dart';
 import 'package:noor/providers/now_playing_provider.dart';
@@ -321,6 +322,21 @@ void main() {
       expect(slider(t).items.single.url, 'localart://7');
       expect(row('Kesariya'), findsOneWidget);
     });
+  });
+
+  testWidgets('a card shows the song played last from its list', (t) async {
+    await start(t, prefs: {
+      'nebula_history': saved(songs),
+      'nebula_liked': saved(songs.sublist(0, 3)),
+      'noor_list_songs': jsonEncode({'liked': songs[2].videoId}),
+    });
+    String picture(String name) =>
+        slider(t).items.firstWhere((i) => i.name == name).url;
+    expect(picture('Liked songs'), songs[2].thumbnailUrl);
+    expect(picture('History'), songs[0].thumbnailUrl);
+    await box(t).read(listSongsProvider.notifier).played(songs[1]);
+    await rest(t);
+    expect(picture('Liked songs'), songs[1].thumbnailUrl);
   });
 
   testWidgets('a card opens for its button as it comes to the front',

@@ -14,6 +14,7 @@ import '../services/song_details.dart';
 import '../theme/noor_icons.dart';
 import '../theme/noor_look.dart';
 import '../widgets/noor3/noor_buttons.dart';
+import '../widgets/noor3/noor_flight.dart';
 import '../widgets/noor3/noor_small_sheet.dart';
 import '../widgets/noor3/singer_group.dart';
 import '../widgets/noor3/song_details.dart';
@@ -88,9 +89,47 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
   late final AnimationController _d = AnimationController(
       vsync: this, duration: NoorLook.sheet, value: widget.details ? 1 : 0);
 
+  // What goes over into the queue with the cover, at both of its places.
+  final _stack = GlobalKey();
+  final _nameBig = GlobalKey(), _nameSmall = GlobalKey();
+  final _timeBig = GlobalKey(), _timeSmall = GlobalKey();
+  final _saidBig = GlobalKey(), _saidSmall = GlobalKey();
+  final _singersBig = NoorSingerSpots(), _singersSmall = NoorSingerSpots();
+  _Places? _places;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.p.addListener(_leaves);
+  }
+
+  /// On its way between the player and the queue.
+  bool _between = false;
+  void _leaves() {
+    final p = widget.p.value, now = p > 1 && p < 2;
+    // Before the first picture of the movement, while all lies still.
+    if (now && !_between) _measure();
+    _between = now;
+  }
+
+  void _measure() {
+    final stack = _stack.currentContext?.findRenderObject();
+    if (stack is! RenderBox || !stack.hasSize) return;
+    _places = _Places(
+        words: noorWords(_nameBig, _nameSmall, stack),
+        time: (noorPlaceOf(_timeBig, stack), noorPlaceOf(_timeSmall, stack)),
+        said: (noorPlaceOf(_saidBig, stack), noorPlaceOf(_saidSmall, stack)),
+        singers: (_singersBig.placesIn(stack), _singersSmall.placesIn(stack)),
+        pill: noorPlaceOf(_singersBig.pill, stack));
+  }
+
   @override
   void didUpdateWidget(NoorPlayerSheet old) {
     super.didUpdateWidget(old);
+    if (old.p != widget.p) {
+      old.p.removeListener(_leaves);
+      widget.p.addListener(_leaves);
+    }
     if (old.details == widget.details) return;
     final to = widget.details ? 1.0 : 0.0;
     MediaQuery.disableAnimationsOf(context)
@@ -100,6 +139,7 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
 
   @override
   void dispose() {
+    widget.p.removeListener(_leaves);
     _d.dispose();
     super.dispose();
   }
@@ -134,14 +174,22 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
     // Loading or failed: said where the second line of the name would be.
     final status = now.loading || now.failed ? now.line : null;
 
+    // Another song or other singers while it moves: other places.
+    if (_between) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _measure();
+      });
+    }
+    final nameStyle = NoorLook.sheetTitle.copyWith(
+        fontSize: 20,
+        height: 1.2,
+        letterSpacing: -.3,
+        fontWeight: FontWeight.w500);
     Text title(int lines) => Text(shortTitle(song),
+        key: _nameBig,
         maxLines: lines,
         overflow: TextOverflow.ellipsis,
-        style: NoorLook.sheetTitle.copyWith(
-            fontSize: 20,
-            height: 1.2,
-            letterSpacing: -.3,
-            fontWeight: FontWeight.w500));
+        style: nameStyle);
     final said = status == null
         ? null
         : Semantics(
@@ -175,7 +223,7 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
                   Flexible(child: title(said == null ? 2 : 1)),
                   ...heart
                 ]),
-                if (said != null) said,
+                if (said != null) KeyedSubtree(key: _saidBig, child: said),
               ]),
         ),
         if (singers.isNotEmpty) ...[
@@ -184,27 +232,35 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
               most: width * (many ? .54 : .42),
               // Too narrow for two names: the photos alone.
               photosOnly: width / textScale < 260,
+              spots: _singersBig,
               onTap: details),
         ],
       ]),
     );
+    // The time stands over the name, as in the player: so they do not cross
+    // on their way.
     final smallName = Column(mainAxisSize: MainAxisSize.min, children: [
+      if (said == null) ...[
+        // A small phone with large text: smaller, but all of it.
+        FittedBox(
+            fit: BoxFit.scaleDown, child: _Time(key: _timeSmall, small: true)),
+        const SizedBox(height: 6),
+      ],
       Text(shortTitle(song),
+          key: _nameSmall,
           // Beside a small cover large text has room for one line.
           maxLines: size.smallCover < 66 * textScale ? 1 : 2,
           textAlign: TextAlign.center,
           overflow: TextOverflow.ellipsis,
           style: NoorLook.row
-              .copyWith(fontSize: 17, height: 1.25, letterSpacing: -.2)),
-      const SizedBox(height: 6),
-      if (said != null)
-        said
-      else
-        // A small phone with large text: smaller, but all of it.
-        const FittedBox(fit: BoxFit.scaleDown, child: _Time(small: true)),
+              .copyWith(fontSize: 17, height: 1.25, letterSpacing: -.25)),
+      if (said != null) ...[
+        const SizedBox(height: 6),
+        KeyedSubtree(key: _saidSmall, child: said),
+      ],
     ]);
     final header = _Header(details: widget.details);
-    const time = Center(child: _Time());
+    final time = Center(child: _Time(key: _timeBig));
     final small = size.smallCover;
 
     return NoorPull(
@@ -222,13 +278,16 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
           final late_ = math.max(0.0, 2 * t - 1);
           final big = early * (1 - math.min(1.0, 2 * d));
           final told = early * math.max(0.0, 2 * d - 1);
+          // On the way the name, the time and the singers go from the one
+          // place to the other. Both places stay laid out, to know where.
+          final places = t > 0 && t < 1 ? _places : null;
           return DecoratedBox(
             decoration: BoxDecoration(
               color: NoorLook.page,
               borderRadius: BorderRadius.vertical(
                   top: Radius.circular(NoorLook.sheetCorner.x * (1 - t))),
             ),
-            child: Stack(children: [
+            child: Stack(key: _stack, children: [
               Positioned(
                 top: 9,
                 left: 0,
@@ -241,18 +300,20 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
                   right: 20,
                   top: at(22, size.top + 14),
                   child: header),
-              if (early > 0)
-                Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 80,
-                    child: Opacity(opacity: early, child: time)),
-              if (big > 0)
-                Positioned(
-                    left: 20,
-                    right: 20,
-                    top: size.coverTop + size.cover + 8,
-                    child: Opacity(opacity: big, child: bigName)),
+              Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 80,
+                  child: Offstage(
+                      offstage: early == 0 || places?.time.$2 != null,
+                      child: Opacity(opacity: early, child: time))),
+              Positioned(
+                  left: 20,
+                  right: 20,
+                  top: size.coverTop + size.cover + 8,
+                  child: Offstage(
+                      offstage: big == 0 || places != null,
+                      child: Opacity(opacity: big, child: bigName))),
               if (told > 0) ...[
                 Positioned(
                   left: 20,
@@ -272,23 +333,42 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
                   child: cover,
                 ),
               ),
-              if (late_ > 0)
-                Positioned(
-                  left: 20 + small + 10,
-                  right: 20,
-                  top: size.smallCoverTop,
-                  height: small,
-                  child: Opacity(
-                    opacity: late_,
-                    child: Row(children: [
-                      Expanded(child: smallName),
-                      const SizedBox(width: 10),
-                      if (singers.isNotEmpty)
-                        NoorSingerStack(singers,
-                            height: many ? small : size.singer, onTap: details)
-                      else
-                        SizedBox(width: size.singer),
-                    ]),
+              Positioned(
+                left: 20 + small + 10,
+                right: 20,
+                top: size.smallCoverTop,
+                height: small,
+                child: Offstage(
+                    offstage: late_ == 0 || places != null,
+                    child: Opacity(
+                      opacity: late_,
+                      child: Row(children: [
+                        Expanded(child: smallName),
+                        const SizedBox(width: 10),
+                        if (singers.isNotEmpty)
+                          NoorSingerStack(singers,
+                              height: many ? small : size.singer,
+                              spots: _singersSmall,
+                              onTap: details)
+                        else
+                          SizedBox(width: size.singer),
+                      ]),
+                    )),
+              ),
+              if (places != null)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: _Flight(
+                      places: places,
+                      at: t,
+                      // Out of the details nothing but the time is there yet.
+                      seen: math.max(1 - math.min(1.0, 2 * d), late_),
+                      aside: width * .21,
+                      style: nameStyle,
+                      first: singers.firstOrNull ?? '',
+                      said: said,
+                      time: const _Time(),
+                    ),
                   ),
                 ),
             ]),
@@ -296,6 +376,98 @@ class _NoorPlayerSheetState extends ConsumerState<NoorPlayerSheet>
         },
       ),
     );
+  }
+}
+
+/// Where everything is that goes from the player to the queue: first there,
+/// then here.
+class _Places {
+  const _Places(
+      {required this.words,
+      required this.time,
+      required this.said,
+      required this.singers,
+      required this.pill});
+  final List<NoorWord> words;
+  final (Rect?, Rect?) time, said;
+  final (Map<String, Rect>, Map<String, Rect>) singers;
+  final Rect? pill;
+}
+
+/// The name, the time and the singers between the player and the queue.
+class _Flight extends StatelessWidget {
+  const _Flight(
+      {required this.places,
+      required this.at,
+      required this.seen,
+      required this.aside,
+      required this.style,
+      required this.first,
+      required this.said,
+      required this.time});
+  final _Places places;
+  final double at, seen, aside;
+  final TextStyle style;
+  final String first;
+  final Widget? said;
+  final Widget time;
+
+  @override
+  Widget build(BuildContext context) {
+    final limit = MediaQuery.sizeOf(context).width - 20;
+    final (big, small) = places.singers;
+    // The whole name goes the same way around the cover.
+    var right = 0.0;
+    for (final w in places.words) {
+      right = math.max(right, lerpDouble(w.from.right, w.to.right, at)!);
+    }
+    // Up to the photos, which go along on the right.
+    double left(Iterable<Rect> all) =>
+        all.fold(limit + 10, (least, r) => math.min(least, r.left));
+    final free = lerpDouble(
+            left([...big.values, if (places.pill != null) places.pill!]),
+            left(small.values),
+            at)! -
+        8;
+    // One thing with the same words here and there.
+    Widget moves((Rect?, Rect?) way, Widget child, {double by = 0}) {
+      final (from, to) = way;
+      if (from == null || to == null) return const SizedBox.shrink();
+      final now = Rect.lerp(from, to, at)!;
+      return Positioned.fromRect(
+        rect: now.translate(noorAside(at, by, now.right, limit), 0),
+        child: FittedBox(child: child),
+      );
+    }
+
+    return Stack(children: [
+      Positioned.fill(
+        child: Opacity(
+          opacity: seen,
+          child: Stack(children: [
+            Positioned.fill(
+              child: NoorSingerFlight(
+                  from: big,
+                  to: small,
+                  pill: places.pill == null ? null : (first, places.pill!),
+                  at: at),
+            ),
+            Positioned.fill(
+              child: CustomPaint(
+                painter: NoorWordFlight(
+                    words: places.words,
+                    at: at,
+                    aside: noorAside(at, aside, right, free),
+                    style: style,
+                    scaler: MediaQuery.textScalerOf(context)),
+              ),
+            ),
+            if (said case final said?) moves(places.said, said),
+          ]),
+        ),
+      ),
+      moves(places.time, time, by: aside),
+    ]);
   }
 }
 
@@ -344,7 +516,7 @@ class _Header extends ConsumerWidget {
 
 /// "02:46 | 04:28".
 class _Time extends ConsumerWidget {
-  const _Time({this.small = false});
+  const _Time({super.key, this.small = false});
 
   /// Beside the small cover.
   final bool small;
