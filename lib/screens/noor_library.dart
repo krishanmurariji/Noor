@@ -221,61 +221,105 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
     final list = body?.list;
     final actions = ref.read(songActionsProvider);
 
+    final cardsRow = open == null || body == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(top: 18),
+            child: NoorCardSlider(
+              items: cards,
+              open: at,
+              onPlay: list == null ? null : () => actions.playList(list),
+              onOpen: (id) => _open(id, open.id),
+              onOrder: (ids) {
+                if (!_binned) _order(ids);
+                _binned = false;
+              },
+              onHeld: (p) =>
+                  setState(() => _held = p?.onRemove == null ? null : p),
+            ),
+          );
+
+    // The name and the cards stay; only the songs scroll. On a screen too low
+    // for that, such as a tablet's lying down with a keyboard, all of it does.
+    final screen = MediaQuery.sizeOf(context);
+    final stays = cardsRow != null &&
+        screen.height - _topHeight(context) - noorPageEnd(context) >=
+            2 * NoorSongRow.heightOf(context);
+    final Widget page;
+    if (stays) {
+      page = Column(children: [
+        // There is nothing to scroll in it. It tells TalkBack that the next
+        // card is only partly on the screen.
+        SingleChildScrollView(
+            child: Column(children: [const NoorTopRow(), cardsRow])),
+        Expanded(
+          child: Stack(children: [
+            CustomScrollView(controller: _scroll, slivers: [
+              const SliverToBoxAdapter(child: SizedBox(height: 10)),
+              ...body!.slivers,
+              SliverToBoxAdapter(child: SizedBox(height: noorPageEnd(context))),
+            ]),
+            // The songs go under the cards softly, without an edge.
+            const Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: 14,
+              child: IgnorePointer(
+                  child:
+                      _Fades(Alignment.topCenter, Alignment.bottomCenter, 1)),
+            ),
+          ]),
+        ),
+      ]);
+    } else {
+      page = CustomScrollView(controller: _scroll, slivers: [
+        const SliverToBoxAdapter(child: NoorTopRow()),
+        // Not before the saved lists are read: they would jump in one
+        // after the other.
+        if (ready && open == null)
+          SliverToBoxAdapter(
+            child: NoorEmpty(
+                shape: NoorShape.wave,
+                icon: NoorGlyph.heart,
+                title: 'Nothing here yet',
+                line: 'Songs you like, your playlists and the albums you '
+                    'keep show here. Search for a song to begin.'),
+          ),
+        if (cardsRow != null) ...[
+          SliverToBoxAdapter(child: cardsRow),
+          const SliverToBoxAdapter(child: SizedBox(height: 10)),
+          ...body!.slivers,
+        ],
+        SliverToBoxAdapter(child: SizedBox(height: noorPageEnd(context))),
+      ]);
+    }
+
     return Material(
       color: NoorLook.page,
       child: Stack(children: [
-        if (ready && open != null) _behind(open.url),
-        CustomScrollView(controller: _scroll, slivers: [
-          const SliverToBoxAdapter(child: NoorTopRow()),
-          // Not before the saved lists are read: they would jump in one
-          // after the other.
-          if (ready && open == null)
-            SliverToBoxAdapter(
-              child: NoorEmpty(
-                  shape: NoorShape.wave,
-                  icon: NoorGlyph.heart,
-                  title: 'Nothing here yet',
-                  line: 'Songs you like, your playlists and the albums you '
-                      'keep show here. Search for a song to begin.'),
-            ),
-          if (open != null && body != null) ...[
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 18),
-                child: NoorCardSlider(
-                  items: cards,
-                  open: at,
-                  onPlay: list == null ? null : () => actions.playList(list),
-                  onOpen: (id) => _open(id, open.id),
-                  onOrder: (ids) {
-                    if (!_binned) _order(ids);
-                    _binned = false;
-                  },
-                  onHeld: (p) =>
-                      setState(() => _held = p?.onRemove == null ? null : p),
-                ),
-              ),
-            ),
-            const SliverToBoxAdapter(child: SizedBox(height: 10)),
-            ...body.slivers,
-          ],
-          SliverToBoxAdapter(child: SizedBox(height: noorPageEnd(context))),
-        ]),
+        if (ready && open != null) _behind(open.url, stays: stays),
+        page,
         _bin(),
       ]),
     );
   }
 
+  /// From the top of the screen to the first song.
+  static double _topHeight(BuildContext context) =>
+      MediaQuery.paddingOf(context).top +
+      86 +
+      NoorCardSlider.heightFor(MediaQuery.sizeOf(context).width) +
+      10;
+
   /// The picture of the open list behind the top right of the page: large,
-  /// grey and faint. It goes up with the page.
-  Widget _behind(String url) {
+  /// grey and faint. It goes up with the page, when the cards do.
+  Widget _behind(String url, {required bool stays}) {
     final screen = MediaQuery.sizeOf(context).width;
-    final top = MediaQuery.paddingOf(context).top;
     final width = math.min(screen * .92, 520.0);
     // To the end of the cards: the songs have the colour of the page. A whole
     // number, else its edge shows as a thin line.
-    final height =
-        (top + 86 + NoorCardSlider.heightFor(screen) + 10).ceilToDouble();
+    final height = _topHeight(context).ceilToDouble();
     final sharp = sizedImage(url, 640);
     return Positioned(
       right: 0,
@@ -287,7 +331,7 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
         builder: (_, child) => Transform.translate(
             offset: Offset(
                 0,
-                _scroll.hasClients
+                !stays && _scroll.hasClients
                     ? -_scroll.offset.clamp(0.0, height).toDouble()
                     : 0),
             child: child),

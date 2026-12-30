@@ -833,3 +833,22 @@ The same in the Library, albums, playlists, singers, search and the queue.
 * **While the app opens:** `page` with the logo in the middle, 120 wide,
   instead of the white screen with the girl. Android draws it first and
   `NoorOpening` (`lib/widgets/noor3/noor_mark.dart`) after it, both the same.
+
+## 27. Changed by the owner on 30 December 2026, evening
+
+This goes before what earlier sections say of the same parts.
+
+* **Play and pause** go over into each other as before version 3: the arrow
+  opens, its two arms swing up and are the two bars, in 0.4 s, and back. In
+  the rows the black grows from around the icon. While a song loads the icon
+  stays and an arc runs along the edge of the button. Everywhere the same:
+  rows, the song card, the player and Home.
+* **Library:** the name and the cards stay where they are. Only the songs
+  scroll, and go under the cards softly. On a very low screen all of it
+  scrolls as before.
+* **Song details in a list:** icons instead of words. In the first line views
+  (eye), likes (heart) and when it came out (calendar), without boxes. Then the
+  artists as pills with their photo, then album (record) and label (tag). A
+  pill is something that opens; the rest has no box. TalkBack says the words.
+  With large text or on a small phone the album and the label stand one under
+  the other. The details in the player are as they were.

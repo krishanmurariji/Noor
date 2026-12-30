@@ -505,6 +505,39 @@ void main() {
     });
   });
 
+  testWidgets('the songs scroll, the name and the cards stay', (t) async {
+    await start(t, tab: NoorList.liked, prefs: {
+      'nebula_liked':
+          saved([for (var i = 0; i < 40; i++) song('Song $i', 'A')]),
+      'nebula_history': saved(songs)
+    });
+    final top = t.getRect(find.byType(NoorCardSlider));
+    await t.drag(row('Song 4'), const Offset(0, -500));
+    await rest(t);
+    expect(t.getRect(find.byType(NoorCardSlider)), top);
+    expect(find.text('Noor'), findsOneWidget);
+    // No song shows through between the cards.
+    expect(row('Song 0').hitTestable(), findsNothing);
+    // Another list begins at its first song.
+    box(t).read(libraryOpenProvider.notifier).state = NoorList.history;
+    await rest(t);
+    box(t).read(libraryOpenProvider.notifier).state = NoorList.liked;
+    await rest(t);
+    expect(t.getRect(row('Song 0')).top, greaterThan(top.bottom - 14));
+  });
+
+  testWidgets('on a very low screen all of it scrolls', (t) async {
+    await start(t,
+        size: const Size(700, 380),
+        tab: NoorList.liked,
+        prefs: {'nebula_liked': saved(songs)});
+    final top = t.getRect(find.byType(NoorCardSlider));
+    await t.drag(find.byType(CustomScrollView).last, const Offset(0, -80));
+    await rest(t);
+    expect(t.getRect(find.byType(NoorCardSlider)).top, lessThan(top.top));
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('holding a liked song and dragging it moves it', (t) async {
     await start(t, tab: NoorList.liked, prefs: {'nebula_liked': saved(songs)});
     final g = await t.startGesture(t.getCenter(row('Raataan')));

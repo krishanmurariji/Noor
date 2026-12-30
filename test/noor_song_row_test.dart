@@ -240,18 +240,18 @@ void main() {
         await t.tap(row('Raataan'));
         await rest(t);
         expect(high(t, 'Raataan'), greaterThan(plain + 100));
-        expect(find.text('views'), findsOneWidget);
+        expect(labelled('2.5M views'), findsOneWidget);
         expect(find.text('Pathaan'), findsOneWidget);
         expect(labelled('Open Singer of Raataan'), findsOneWidget);
         await t.tap(row('Kesariya'));
         await rest(t);
         expect(high(t, 'Raataan'), plain);
         expect(high(t, 'Kesariya'), greaterThan(plain + 100));
-        expect(find.text('views'), findsOneWidget);
+        expect(labelled('2.5M views'), findsOneWidget);
         await t.tap(row('Kesariya'));
         await rest(t);
         expect(high(t, 'Kesariya'), plain);
-        expect(find.text('views'), findsNothing);
+        expect(labelled('2.5M views'), findsNothing);
         expect(player.did, isEmpty);
         expect(t.takeException(), isNull);
       });
@@ -268,7 +268,7 @@ void main() {
       final waiting = high(t, 'Raataan');
       expect(waiting, greaterThan(plain + 40));
       expect(labelled('Loading'), findsOneWidget);
-      expect(find.text('Artist'), findsNothing,
+      expect(labelled('Open Singer of Raataan'), findsNothing,
           reason: 'known already, but it would be pushed down');
       answer.complete(known);
       // From here on it only grows, and no tile comes later than another.
@@ -278,10 +278,10 @@ void main() {
         final now = high(t, 'Raataan');
         expect(now, greaterThanOrEqualTo(before - .01));
         before = now;
-        expect(find.text('views').evaluate().length,
-            find.text('Artist').evaluate().length);
+        expect(labelled('2.5M views').evaluate().length,
+            labelled('Open Singer of Raataan').evaluate().length);
       }
-      expect(find.text('views'), findsOneWidget);
+      expect(labelled('2.5M views'), findsOneWidget);
       expect(find.text('Pathaan'), findsOneWidget);
       expect(before, greaterThan(waiting + 100));
     });

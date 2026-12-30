@@ -183,19 +183,10 @@ class _NoorSongDetailsState extends ConsumerState<NoorSongDetails>
 }
 
 /// What is known of [song], as rows of tiles: views and likes, who sings it,
-/// album and label. A row is only there with something in it. [released]: with
-/// when it came out, where that does not stand beside the name.
+/// album and label. A row is only there with something in it.
 List<Widget Function(double height)> noorSongTiles(BuildContext context,
-    WidgetRef ref, Song song, SongDetails? d, List<String> singers,
-    {bool released = false}) {
-  final albumName = albumNameFor(d);
-  final album = albumName == null
-      ? null
-      : ref
-          .watch(albumNamedProvider(
-              '$albumName\n${singerNamesFor(song, d).join('|')}'))
-          .valueOrNull;
-  final label = d?.credits.where((c) => c.$1 == 'Label').firstOrNull?.$2;
+    WidgetRef ref, Song song, SongDetails? d, List<String> singers) {
+  final (albumName, album, label) = _madeFor(ref, song, d);
   final numbers = [
     if (d?.views case final v?) (SongDetails.compactCount(v), 'views'),
     if (d?.likes case final v?) (SongDetails.compactCount(v), 'likes'),
@@ -205,9 +196,6 @@ List<Widget Function(double height)> noorSongTiles(BuildContext context,
       _Fact('Album', album?.title ?? albumName,
           onTap: album == null ? null : () => openAlbumPage(context, album)),
     if (label != null) _Fact('Label', label),
-    if (released)
-      if (d?.published case final v?)
-        _Fact('Released', SongDetails.monthYear(v)),
   ];
   return [
     if (numbers.isNotEmpty)
@@ -220,6 +208,22 @@ List<Widget Function(double height)> noorSongTiles(BuildContext context,
   ];
 }
 
+/// The album by name, its page once that is found, and the label.
+(String?, AlbumRef?, String?) _madeFor(
+    WidgetRef ref, Song song, SongDetails? d) {
+  final name = albumNameFor(d);
+  return (
+    name,
+    name == null
+        ? null
+        : ref
+            .watch(albumNamedProvider(
+                '$name\n${singerNamesFor(song, d).join('|')}'))
+            .valueOrNull,
+    d?.credits.where((c) => c.$1 == 'Label').firstOrNull?.$2,
+  );
+}
+
 const _gap = 8.0;
 
 Widget _side(List<Widget> tiles) => Row(children: [
@@ -229,17 +233,18 @@ Widget _side(List<Widget> tiles) => Row(children: [
       ],
     ]);
 
+Widget _singers(Song song, List<String> singers, double height) => _shared([
+      for (final n in singers)
+        _Singer(n,
+            key: ValueKey(n),
+            photo: height - (singers.length == 1 ? 16 : 20),
+            alone: singers.length == 1,
+            opens: !song.isLocal),
+    ]);
+
 /// One takes the whole width, two share it, more go on to the right: the
 /// third is cut, so it shows that there are more.
-Widget _singers(Song song, List<String> singers, double height) {
-  final tiles = [
-    for (final n in singers)
-      _Singer(n,
-          key: ValueKey(n),
-          photo: height - (singers.length == 1 ? 16 : 20),
-          alone: singers.length == 1,
-          opens: !song.isLocal),
-  ];
+Widget _shared(List<Widget> tiles) {
   if (tiles.length < 3) return _side(tiles);
   return LayoutBuilder(
     builder: (_, box) => ListView.separated(
@@ -337,7 +342,9 @@ class _FadesIn extends StatelessWidget {
       );
 }
 
-/// The same in a list, under the row of a song that was tapped.
+/// The same in a list, under the row of a song that was tapped. Icons say what
+/// each thing is, TalkBack says it in words. Numbers and the date stand free;
+/// what can be opened is a pill.
 class NoorSongFacts extends ConsumerStatefulWidget {
   const NoorSongFacts(this.song, {super.key, required this.onHeight});
   final Song song;
@@ -345,12 +352,16 @@ class NoorSongFacts extends ConsumerStatefulWidget {
   /// How much room it takes, also when more is known.
   final void Function(double height) onHeight;
 
-  static double tileOf(BuildContext context) =>
-      58 * math.max(1, MediaQuery.textScalerOf(context).scale(100) / 100);
+  static double _text(BuildContext context) =>
+      math.max(1, MediaQuery.textScalerOf(context).scale(100) / 100);
 
-  /// The room for [rows] of tiles; one while it loads.
-  static double heightOf(BuildContext context, [int rows = 1]) =>
-      math.max(1, rows) * (tileOf(context) + _gap) + 6;
+  /// How high the line of numbers is, and a pill.
+  static double _line(BuildContext context) => 40 * _text(context);
+  static double _pill(BuildContext context) => 50 * _text(context);
+  static const _end = 8.0;
+
+  /// The room while it loads.
+  static double heightOf(BuildContext context) => _pill(context) + _gap + _end;
 
   @override
   ConsumerState<NoorSongFacts> createState() => _NoorSongFactsState();
@@ -366,6 +377,49 @@ class _NoorSongFactsState extends ConsumerState<NoorSongFacts>
     _askAgain(ref, widget.song);
   }
 
+  /// The rows, each with its height.
+  List<(double, Widget)> _rows(SongDetails? d, List<String> singers) {
+    final song = widget.song;
+    final line = NoorSongFacts._line(context);
+    final pill = NoorSongFacts._pill(context);
+    final (albumName, album, label) = _madeFor(ref, song, d);
+    final numbers = [
+      if (d?.views case final v?)
+        (NoorGlyph.eye, SongDetails.compactCount(v), 'views'),
+      if (d?.likes case final v?)
+        (NoorGlyph.heart, SongDetails.compactCount(v), 'likes'),
+      if (d?.published case final v?)
+        (NoorGlyph.calendar, SongDetails.monthYear(v), 'released'),
+    ];
+    final apart = MediaQuery.sizeOf(context).width < 340 ||
+        NoorSongFacts._text(context) > 1.2;
+    final made = [
+      if (albumName != null)
+        _Made(NoorGlyph.album, 'Album', album?.title ?? albumName,
+            alone: apart || label == null,
+            onTap: album == null ? null : () => openAlbumPage(context, album)),
+      if (label != null) _Made(NoorGlyph.label, 'Label', label),
+    ];
+    final alone = singers.length == 1;
+    final people = [
+      for (final n in singers)
+        _Person(n,
+            key: ValueKey(n), high: pill, alone: alone, opens: !song.isLocal),
+    ];
+    return [
+      if (numbers.isNotEmpty) (line, _Numbers(numbers)),
+      if (people.isNotEmpty) (pill, _shared(people)),
+      // Side by side, or one under the other where words would be cut.
+      if (apart)
+        for (final m in made) (pill, m)
+      else if (made.isNotEmpty)
+        (pill, _side(made)),
+      // Nothing at all is known: at least the whole name.
+      if (numbers.isEmpty && people.isEmpty && made.isEmpty)
+        (pill, _Made(NoorGlyph.music, 'Song', song.title)),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final song = widget.song;
@@ -373,15 +427,11 @@ class _NoorSongFactsState extends ConsumerState<NoorSongFacts>
       if (was != now && now == Connection.online) _askAgain(ref, song);
     });
     final (d, singers) = allKnown(song);
-    var rows = singers == null
-        ? const <Widget Function(double)>[]
-        : noorSongTiles(context, ref, song, d, singers, released: true);
-    // Nothing at all is known: at least the whole name.
-    if (rows.isEmpty && singers != null) {
-      rows = [(_) => _Fact('Song', song.title)];
-    }
-    final tile = NoorSongFacts.tileOf(context);
-    final height = NoorSongFacts.heightOf(context, rows.length);
+    final rows =
+        singers == null ? const <(double, Widget)>[] : _rows(d, singers);
+    final height = singers == null
+        ? NoorSongFacts.heightOf(context)
+        : rows.fold(NoorSongFacts._end, (h, r) => h + r.$1 + _gap);
     if (height != _said) {
       _said = height;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -389,20 +439,151 @@ class _NoorSongFactsState extends ConsumerState<NoorSongFacts>
       });
     }
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 18),
       child: singers == null
-          ? SizedBox(height: tile, child: const _Waits())
+          ? SizedBox(
+              height: NoorSongFacts._pill(context), child: const _Waits())
           : _FadesIn(
               waited: waited,
-              child: Column(children: [
-                for (final row in rows) ...[
-                  SizedBox(height: tile, child: row(tile)),
-                  const SizedBox(height: _gap),
-                ],
-              ]),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final (high, row) in rows) ...[
+                      SizedBox(height: high, child: row),
+                      const SizedBox(height: _gap),
+                    ],
+                  ]),
             ),
     );
   }
+}
+
+/// Views, likes and the date in one line, each after its icon.
+class _Numbers extends StatelessWidget {
+  const _Numbers(this.all);
+  final List<(NoorGlyph, String, String)> all;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+        // A small phone: smaller, but all of it.
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(children: [
+          const SizedBox(width: 6),
+          for (final (i, (icon, value, what)) in all.indexed) ...[
+            if (i > 0) const SizedBox(width: 26),
+            Semantics(
+              label: what == 'released' ? 'Released $value' : '$value $what',
+              child: ExcludeSemantics(
+                child: Row(children: [
+                  NoorIcon(icon, size: 18, color: NoorLook.soft),
+                  const SizedBox(width: 8),
+                  Text(value,
+                      style: NoorLook.section
+                          .copyWith(height: 1.2, letterSpacing: -.5)),
+                ]),
+              ),
+            ),
+          ],
+          const SizedBox(width: 6),
+        ]),
+      );
+}
+
+BoxDecoration _pillOf(double high) => BoxDecoration(
+    color: NoorLook.raised, borderRadius: BorderRadius.circular(high / 2));
+
+/// Who sings it: the photo and the name. Opens the page.
+class _Person extends ConsumerWidget {
+  const _Person(this.name,
+      {super.key,
+      required this.high,
+      required this.alone,
+      required this.opens});
+  final String name;
+  final double high;
+  final bool alone, opens;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final singer = opens ? ref.watch(songSingerProvider(name)) : null;
+    final url = singer?.photoUrl ?? '';
+    return NoorTap(
+      onTap: opens
+          ? () => openSingerPage(context, artist: singer, name: name)
+          : null,
+      label: opens ? 'Open $name' : name,
+      radius: high / 2,
+      child: ExcludeSemantics(
+        child: Container(
+          height: high,
+          padding: const EdgeInsets.only(left: 5, right: 16),
+          decoration: _pillOf(high),
+          child: Row(children: [
+            NoorPicture(
+                shape: NoorShape.wave,
+                size: high - 10,
+                fill: NoorLook.panel,
+                icon: NoorGlyph.person,
+                iconSize: 18,
+                url: url.isEmpty ? '' : sizedImage(url, 160)),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Text(name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: NoorLook.row),
+            ),
+            if (alone && opens)
+              const NoorIcon(NoorGlyph.forward, size: 17, color: NoorLook.ink),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// The album or the label after its icon. Only an album that opens is a pill.
+class _Made extends StatelessWidget {
+  const _Made(this.icon, this.what, this.value,
+      {this.onTap, this.alone = false});
+  final NoorGlyph icon;
+  final String what, value;
+  final VoidCallback? onTap;
+
+  /// It has the whole line, so there is room for the arrow.
+  final bool alone;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (_, box) {
+        final high = box.maxHeight;
+        final row = Container(
+          height: high,
+          padding: EdgeInsets.only(left: onTap == null ? 6 : 16, right: 14),
+          decoration: onTap == null ? null : _pillOf(high),
+          child: Row(children: [
+            NoorIcon(icon,
+                size: 18, color: onTap == null ? NoorLook.soft : NoorLook.ink),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(value,
+                  maxLines: onTap == null ? 2 : 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: NoorLook.row.copyWith(fontSize: 14, height: 1.2)),
+            ),
+            if (alone && onTap != null)
+              const NoorIcon(NoorGlyph.forward, size: 17, color: NoorLook.ink),
+          ]),
+        );
+        final said = '$what $value';
+        return onTap == null
+            ? Semantics(label: said, child: ExcludeSemantics(child: row))
+            : NoorTap(
+                onTap: onTap,
+                label: said,
+                radius: high / 2,
+                child: ExcludeSemantics(child: row));
+      });
 }
 
 /// What could not be loaded before is asked for once more. Nothing is said

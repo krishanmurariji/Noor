@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -13,10 +15,9 @@ import '../../theme/noor_icons.dart';
 import '../../theme/noor_look.dart';
 import '../noor_toast.dart';
 import 'list_parts.dart';
-import 'noor_buttons.dart';
 import 'noor_picture.dart';
-import 'noor_spinner.dart';
 import 'noor_tap.dart';
+import 'play_pause.dart';
 import 'playlist_ring.dart';
 import 'song_details.dart';
 
@@ -429,22 +430,9 @@ class _PlayButton extends ConsumerWidget {
       final mine = n.live && n.song?.videoId == song.videoId;
       return (mine && n.playing, mine && n.loading);
     }));
-    if (loading) {
-      return Semantics(
-        label: 'Loading',
-        child: Container(
-          width: 40,
-          height: 40,
-          margin: const EdgeInsets.all(4),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-              shape: BoxShape.circle, border: Border.all(color: NoorLook.line)),
-          child: const NoorSpinner(size: 16, color: NoorLook.ink),
-        ),
-      );
-    }
-    return NoorCircleButton(
-      icon: playing ? NoorGlyph.pause : NoorGlyph.play,
+    return NoorPlayCircle(
+      playing: playing,
+      loading: loading,
       label: '${playing ? 'Pause' : 'Play'} ${song.title}',
       size: 40,
       iconSize: 14,
@@ -657,7 +645,14 @@ class _NoorSongSliverState extends State<NoorSongSliver>
             _rim;
         final free = MediaQuery.sizeOf(row).height - noorPageEnd(row) + 16;
         if (end <= free) return;
-        final to = scroll.pixels + end - free;
+        // Its first line stays in sight, also when the card is higher than the
+        // list.
+        final list = scroll.context.notificationContext?.findRenderObject();
+        final top = list is RenderBox ? list.localToGlobal(Offset.zero).dy : 0;
+        final by =
+            math.min(end - free, box.localToGlobal(Offset.zero).dy - top);
+        if (by <= 0) return;
+        final to = scroll.pixels + by;
         MediaQuery.disableAnimationsOf(row)
             ? scroll.jumpTo(to)
             : scroll.animateTo(to,

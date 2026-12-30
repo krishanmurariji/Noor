@@ -23,6 +23,7 @@ import '../widgets/noor3/noor_picture.dart';
 import '../widgets/noor3/noor_spinner.dart';
 import '../widgets/noor3/noor_tap.dart';
 import '../widgets/noor3/noor_top.dart';
+import '../widgets/noor3/play_pause.dart';
 import '../widgets/noor_toast.dart';
 import 'noor_dock.dart';
 import 'noor_stage_scope.dart';
@@ -508,10 +509,13 @@ class _Middle extends ConsumerWidget {
               alignment: Alignment.center,
               decoration: const BoxDecoration(
                   color: NoorLook.ink, shape: BoxShape.circle),
-              child: loads
-                  ? NoorSpinner(size: button * .4, color: NoorLook.onInk)
-                  : NoorIcon(plays ? NoorGlyph.pause : NoorGlyph.play,
-                      size: button * .38, color: NoorLook.onInk),
+              child: Stack(alignment: Alignment.center, children: [
+                NoorPlayPause(
+                    playing: plays, size: button * .38, color: NoorLook.onInk),
+                if (loads)
+                  NoorSpinner(
+                      size: button - 8, color: NoorLook.onInk, line: 1.8),
+              ]),
             ),
           ),
           Positioned(

@@ -12,8 +12,8 @@ import '../theme/noor_look.dart';
 import '../theme/noor_shapes.dart';
 import '../widgets/noor3/noor_buttons.dart';
 import '../widgets/noor3/noor_picture.dart';
-import '../widgets/noor3/noor_spinner.dart';
 import '../widgets/noor3/noor_tap.dart';
+import '../widgets/noor3/play_pause.dart';
 import '../widgets/noor_toast.dart';
 import 'noor_stage_scope.dart';
 
@@ -427,22 +427,9 @@ class NoorPlayButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final (playing, loading) =
         ref.watch(nowPlayingProvider.select((n) => (n.playing, n.loading)));
-    if (loading) {
-      return Semantics(
-        label: 'Loading',
-        child: Container(
-          width: size,
-          height: size,
-          margin: EdgeInsets.all(math.max(0, 48 - size) / 2),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-              shape: BoxShape.circle, border: Border.all(color: line)),
-          child: const NoorSpinner(size: 18, color: NoorLook.ink),
-        ),
-      );
-    }
-    return NoorCircleButton(
-      icon: playing ? NoorGlyph.pause : NoorGlyph.play,
+    return NoorPlayCircle(
+      playing: playing,
+      loading: loading,
       label: playing ? 'Pause' : 'Play',
       size: size,
       iconSize: 16,
