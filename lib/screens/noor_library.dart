@@ -16,6 +16,7 @@ import '../providers/queue_rules.dart';
 import '../providers/singer_provider.dart';
 import '../providers/song_actions_provider.dart';
 import '../providers/suggestions_provider.dart';
+import '../services/suggestions.dart';
 import '../services/ytmusic_service.dart';
 import '../theme/noor_artwork.dart';
 import '../theme/noor_icons.dart';
@@ -568,7 +569,8 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
           onMove: onMove,
           similar: similar,
           similarTo: card.name,
-          onPlaySimilar: (song) => _playSimilar(ref, similar, song),
+          onPlaySimilar: (song) =>
+              _playSimilar(ref, card.name, songs, similar, song),
           onAddSimilar: (song) => _addSimilar(context, ref, into, song),
           onRefuseSimilar: (song) => _refuseSimilar(context, ref, song),
           hints: suggests ? ref.watch(playlistCheckProvider) : const {},
@@ -578,13 +580,15 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
   }
 }
 
-const _similarId = 'similar';
-
-/// The suggested songs play one after the other, as a list of their own: they
-/// are not part of the list they stand in.
-void _playSimilar(WidgetRef ref, List<Song> similar, Song song) =>
+/// Plays a suggested song in the list it stands in: the queue is the whole
+/// list as it is on the screen, with all its suggested songs.
+void _playSimilar(WidgetRef ref, String name, List<Song> songs,
+        List<Song> similar, Song song) =>
     ref.read(songActionsProvider).playList(
-        PlayingList(id: _similarId, title: 'Similar songs', songs: similar),
+        PlayingList(
+            id: PlayingList.similar,
+            title: name,
+            songs: Suggestions.among(songs, similar)),
         start: song);
 
 /// Puts a suggested song into the playlist, or into Liked songs.
@@ -608,10 +612,10 @@ void _refuseSimilar(BuildContext context, WidgetRef ref, Song song) {
   final suggested = ref.read(suggestedProvider.notifier);
   final no = SuggestedNotifier.songRefusal(song);
   suggested.refuse(no);
-  // While the suggested songs play it does not come later on either. When it
+  // While the list plays with its suggested songs it does not come later on either. When it
   // is the one that plays, it plays to its end.
   final playing = ref.read(playingListProvider);
-  if (playing?.id == _similarId &&
+  if (playing?.id == PlayingList.similar &&
       ref.read(nowPlayingProvider).song?.videoId != song.videoId) {
     ref.read(playingListProvider.notifier).state =
         playing!.without((s) => s.videoId == song.videoId);
@@ -775,7 +779,8 @@ class NoorPlaylistPage extends ConsumerWidget {
                 .moveSong(id, songs[from].videoId, to),
             similar: similar,
             similarTo: playlist!.name,
-            onPlaySimilar: (song) => _playSimilar(ref, similar, song),
+            onPlaySimilar: (song) =>
+                _playSimilar(ref, playlist.name, songs, similar, song),
             onAddSimilar: (song) => _addSimilar(context, ref, playlist, song),
             onRefuseSimilar: (song) => _refuseSimilar(context, ref, song),
             hints: ref.watch(playlistCheckProvider),

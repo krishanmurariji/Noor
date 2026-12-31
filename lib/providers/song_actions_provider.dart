@@ -350,7 +350,9 @@ class SongActions {
       _ref.read(userQueueProvider.notifier).state = q!.list.isEmpty ? null : q;
     }
     final playingList = _ref.read(playingListProvider);
-    if (playingList != null && playingList.own && playingList.songs.any(same)) {
+    if (playingList != null &&
+        playingList.follows &&
+        playingList.songs.any(same)) {
       _ref.read(playingListProvider.notifier).state = playingList.without(same);
     }
     // The song that plays, or waits in the song card after a restart.

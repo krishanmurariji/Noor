@@ -17,7 +17,14 @@ class PlayingList {
 
   /// Never kept as the playing list: a song knows its playlist by itself.
   static const playlist = 'playlist';
+
+  /// One of the listener's lists together with the songs suggested in it, as
+  /// it stands on the screen: a suggested song was tapped.
+  static const similar = 'similar';
   bool get own => id == history || id == liked || id == local;
+
+  /// A song that is deleted leaves it.
+  bool get follows => own || id == similar;
   PlayingList without(bool Function(Song) gone) => PlayingList(
       id: id, title: title, songs: songs.where((s) => !gone(s)).toList());
 

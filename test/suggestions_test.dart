@@ -7,6 +7,7 @@ import 'package:noor/providers/library_provider.dart';
 import 'package:noor/providers/listening_provider.dart';
 import 'package:noor/providers/queue_rules.dart';
 import 'package:noor/providers/singer_provider.dart';
+import 'package:noor/providers/song_actions_provider.dart';
 import 'package:noor/providers/suggestions_provider.dart';
 import 'package:noor/screens/noor_library.dart';
 import 'package:noor/screens/noor_stage_scope.dart';
@@ -360,8 +361,21 @@ void main() {
       await rest(t);
       await t.tap(find.text('Delete').hitTestable());
       await rest(t);
-      expect(
-          names(box(t).read(playingListProvider)!.songs), ['Near1', 'Near2']);
+      expect(names(box(t).read(playingListProvider)!.songs),
+          ['Kesariya', 'Raataan', 'Near1', 'Near2', 'Chaleya', 'Satranga']);
+      // So does one of the list's own.
+      await box(t).read(songActionsProvider).deleteEverywhere(own[2]);
+      await rest(t);
+      expect(names(box(t).read(playingListProvider)!.songs),
+          ['Kesariya', 'Raataan', 'Near1', 'Near2', 'Satranga']);
+    });
+
+    testWidgets('in a playlist the whole playlist is the queue', (t) async {
+      await start(t, prefs: some, tab: 'p0');
+      await t.tap(labelled('Play Near1'));
+      await rest(t);
+      expect(names(player.queue!),
+          ['Road1', 'Road2', 'Near1', 'Near2', 'Near3', 'Road3']);
     });
 
     testWidgets('two taps like it', (t) async {
@@ -382,13 +396,23 @@ void main() {
       expect(box(t).read(likedSongsProvider), hasLength(4));
     });
 
-    testWidgets('they play on their own, the list plays without them',
+    testWidgets('one plays in the whole list; an own song without them',
         (t) async {
       await start(t, prefs: some);
       await t.tap(labelled('Play Near2'));
       await rest(t);
       expect(player.did, ['play Near2']);
-      expect(names(player.queue!), ['Near1', 'Near2', 'Near3']);
+      const whole = [
+        'Kesariya',
+        'Raataan',
+        'Near1',
+        'Near2',
+        'Near3',
+        'Chaleya',
+        'Satranga'
+      ];
+      expect(names(player.queue!), whole);
+      expect(names(box(t).read(playQueueProvider)(near[1])), whole);
       await t.tap(labelled('Play Kesariya'));
       await rest(t);
       expect(names(player.queue!), isNot(contains('Near1')));

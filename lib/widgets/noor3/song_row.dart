@@ -12,7 +12,7 @@ import '../../providers/gesture_settings_provider.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/now_playing_provider.dart';
 import '../../providers/song_actions_provider.dart';
-import '../../services/suggestions.dart' show PlaylistHint;
+import '../../services/suggestions.dart' show PlaylistHint, Suggestions;
 import '../../theme/noor_icons.dart';
 import '../../theme/noor_look.dart';
 import '../../theme/noor_shapes.dart';
@@ -755,9 +755,6 @@ class _NoorSongSliverState extends State<NoorSongSliver>
     ];
   }
 
-  /// Where the suggested songs begin.
-  int get _secondPlace => math.min(2, songs.length);
-
   /// Every row: the songs, with their place in the list, and the suggested
   /// ones, which have none.
   List<({Song song, int? at, String key})> _items() {
@@ -766,11 +763,11 @@ class _NoorSongSliverState extends State<NoorSongSliver>
       for (final (i, s) in songs.indexed) (song: s, at: i, key: keys[i])
     ];
     return [
-      ...own.take(_secondPlace),
+      ...own.take(Suggestions.place),
       if (_similar)
         for (final s in widget.similar)
           (song: s, at: null, key: 'similar/${s.videoId}'),
-      ...own.skip(_secondPlace),
+      ...own.skip(Suggestions.place),
     ];
   }
 

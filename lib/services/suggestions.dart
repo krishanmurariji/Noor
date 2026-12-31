@@ -24,6 +24,13 @@ abstract final class Suggestions {
   /// The song as one name for all its uploads.
   static String keyOf(Song s) => s.songKey.isEmpty ? s.videoId : s.songKey;
 
+  /// Suggested songs stand behind this many of the list's own.
+  static const place = 2;
+
+  /// The list as it stands on the screen.
+  static List<Song> among(List<Song> own, List<Song> similar) =>
+      [...own.take(place), ...similar, ...own.skip(place)];
+
   // ── Similar songs ─────────────────────────────────────────────────────────
 
   /// The songs of a list to ask for similar ones: of the six played most the
