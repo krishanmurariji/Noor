@@ -118,8 +118,13 @@ class SuggestedNotifier extends StateNotifier<Suggested> {
 
   static const key = 'noor_suggested', noKey = 'noor_suggestions_no';
 
-  /// Requests a day, however many playlists there are.
-  static const most = 16;
+  /// Requests a day, however many playlists there are. An answer is about
+  /// 40 kB.
+  static const most = 48;
+
+  /// Goes up when songs are picked in another way: what is kept from today is
+  /// then not good enough any more.
+  static const _way = 2;
 
   late final Future<void> loaded;
 
@@ -127,6 +132,10 @@ class SuggestedNotifier extends StateNotifier<Suggested> {
   final _days = <String, String>{};
   static const _artists = 'artists';
   String _day = '';
+
+  /// The songs that were shown in each list on the days before, the last ones
+  /// at the end: every day brings others.
+  final _shown = <String, List<String>>{};
   int _asked = 0;
 
   /// Counts the times everything was cleared: an answer to what was heard
@@ -157,8 +166,20 @@ class SuggestedNotifier extends StateNotifier<Suggested> {
         final days = d['days'];
         if (days is Map) {
           for (final e in days.entries) {
-            if (e.key is String && e.value is String) {
+            if (e.key is String &&
+                e.value is String &&
+                (e.key == _artists || d['way'] == _way)) {
               _days[e.key as String] = e.value as String;
+            }
+          }
+        }
+        final shown = d['shown'];
+        if (shown is Map) {
+          for (final e in shown.entries) {
+            if (e.key is String && e.value is List) {
+              _shown[e.key as String] = [
+                ...(e.value as List).whereType<String>()
+              ];
             }
           }
         }
@@ -198,6 +219,7 @@ class SuggestedNotifier extends StateNotifier<Suggested> {
     final text = jsonEncode({
       'day': _day,
       'asked': _asked,
+      'way': _way,
       'days': {
         for (final e in _days.entries)
           if (e.key == _artists || lists.contains(e.key)) e.key: e.value
@@ -205,6 +227,10 @@ class SuggestedNotifier extends StateNotifier<Suggested> {
       'songs': {
         for (final e in state.songs.entries)
           if (lists.contains(e.key)) e.key: [for (final s in e.value) s.toMap()]
+      },
+      'shown': {
+        for (final e in _shown.entries)
+          if (lists.contains(e.key)) e.key: e.value
       },
       'artists': [for (final a in state.artists) a.toMap()],
     });
@@ -272,11 +298,9 @@ class SuggestedNotifier extends StateNotifier<Suggested> {
           const [];
 
   Future<void> findSongs(String list) => _once(list, Suggest.songs, () async {
-        final day = DateTime.utc(_now.year, _now.month, _now.day)
-            .difference(DateTime.utc(2026))
-            .inDays;
-        final seeds = Suggestions.seeds(
-            _songsOf(list), _ref.read(listeningProvider).listens, day);
+        final own = _songsOf(list);
+        final listens = _ref.read(listeningProvider).listens;
+        final seeds = Suggestions.seeds(own, listens, _now);
         if (seeds.isEmpty) return null;
         final answers = (await Future.wait([
           for (final s in seeds) _ask((yt) => yt.similarSongs(s.videoId))
@@ -285,17 +309,33 @@ class SuggestedNotifier extends StateNotifier<Suggested> {
             .toList();
         if (answers.isEmpty || !mounted) return null;
         final refused = state.refused;
-        final found = Suggestions.similar([
-          for (final a in answers)
+        final shown = [
+          ...?_shown[list],
+          for (final s in state.songs[list]?.take(kSimilarSongs) ?? <Song>[])
+            Suggestions.keyOf(s)
+        ];
+        _shown[list] =
+            shown.length > 60 ? shown.sublist(shown.length - 60) : shown;
+        final found = Suggestions.similar(
             [
-              for (final s in a)
-                if (!refused.contains(songRefusal(s))) s
-            ]
-        ], known: [
-          ..._ref.read(likedSongsProvider),
-          for (final p in _ref.read(playlistProvider)) ...p.songs,
-          ..._ref.read(historyProvider),
-        ], before: state.songs[list]?.take(3) ?? const []);
+              for (final a in answers)
+                [
+                  for (final s in a)
+                    if (!refused.contains(songRefusal(s))) s
+                ]
+            ],
+            own: own,
+            known: [
+              ..._ref.read(likedSongsProvider),
+              for (final p in _ref.read(playlistProvider)) ...p.songs,
+              ..._ref.read(historyProvider),
+              for (final l in listens) l.song,
+            ],
+            before: {...shown},
+            refused: [
+              for (final no in refused)
+                if (no.startsWith(_song)) no.substring(_song.length)
+            ]);
         return state.copyWith(songs: {...state.songs, list: found});
       });
 
@@ -312,7 +352,8 @@ class SuggestedNotifier extends StateNotifier<Suggested> {
       });
 
   /// The song in all its uploads, in every list.
-  static String songRefusal(Song s) => 'song/${Suggestions.keyOf(s)}';
+  static String songRefusal(Song s) => '$_song${Suggestions.keyOf(s)}';
+  static const _song = 'song/';
   static String artistRefusal(String id) => 'artist/$id';
 
   /// Not to be suggested again; [no] false takes that back.
@@ -335,6 +376,7 @@ class SuggestedNotifier extends StateNotifier<Suggested> {
     await loaded;
     if (!mounted) return;
     _days.clear();
+    _shown.clear();
     state = Suggested(refused: state.refused);
     await _save();
   }

@@ -861,11 +861,12 @@ This goes before what earlier sections say of the same parts.
 
 Three suggestions, each with its own switch in Settings under **Suggestions**
 (key `noor_suggestions`). No page of their own, no filled areas and no words
-why: only a thin ring in `hint` (`#D9543A`), used for nothing else.
+why. A thin ring in `hint` (`#D9543A`) marks artists and the playlist check
+and is used for nothing else; suggested songs have only a thumb (31 December).
 
 * **Similar songs** (on): three songs behind the second one in Liked songs and
-  in every playlist. The ring is the line behind the cover. A plus puts the
-  song into the list and the next one takes its place; Undo. Swiped to the
+  in every playlist. The cover looks like all others; a thumbs up beside
+  Play tells it is suggested. The thumb puts the song into the list and the next one takes its place; Undo. Swiped to the
   left, the third button is **Delete** in place of Like: the song goes and is
   not suggested again in any list; Undo. Two taps like it. Tapped to
   play, the queue is the whole list as it stands on the screen, with its
@@ -875,12 +876,19 @@ why: only a thin ring in `hint` (`#D9543A`), used for nothing else.
   The plus keeps the artist and the ring goes. While one is held, the x means
   "not again". An artist that was removed is not suggested either.
 * **Playlist check** (off at first): the ring in Liked songs and in playlists
-  on a song that fits another playlist better, by its artists or by what it is
+  (the line behind the cover) on a song that fits another playlist better, by its artists or by what it is
   played together with. In its details "Fits better in Punjabi" with **Move**
   (or **Add**, when it is in none) and an x for "not again". Noor never moves
   a song by itself. It works on the phone alone and rather says nothing than
   something wrong.
+* **Which songs:** six songs of the list are asked about each day, the ones
+  played most, lately more than long ago. First come artists the list has many
+  songs of; every third one is by somebody new. An answer that knows other
+  songs of the list counts more, so one odd song does not decide. Never what is
+  in the library or was heard, nor another upload of it; no jukeboxes,
+  karaoke, slowed copies, remixes or trailers unless the list has such songs.
+  An artist whose songs were deleted falls back. Other songs every day.
 * **Asking:** the music server is asked only for what is looked at, once a day
-  for each list, at most 16 times a day. The answers are kept in
+  for each list, at most 48 times a day (about 40 kB each). The answers are kept in
   `noor_suggested`, what was refused in `noor_suggestions_no`. "Clear listening
   history" forgets the answers.

@@ -14,6 +14,7 @@ import 'package:noor/screens/noor_stage_scope.dart';
 import 'package:noor/services/listening_log.dart';
 import 'package:noor/services/suggestions.dart';
 import 'package:noor/services/ytmusic_service.dart';
+import 'package:noor/theme/noor_icons.dart';
 import 'package:noor/theme/noor_look.dart';
 import 'package:noor/widgets/noor3/noor_picture.dart';
 import 'package:noor/widgets/noor3/song_row.dart';
@@ -76,6 +77,7 @@ Future<void> start(WidgetTester t,
     bool offline = false,
     Size size = const Size(393, 852),
     double text = 1,
+    DateTime? at,
     Music? answers}) async {
   music = answers ?? Music();
   await startApp(t,
@@ -85,7 +87,7 @@ Future<void> start(WidgetTester t,
       size: size,
       text: text,
       overrides: [
-        clockProvider.overrideWithValue(() => now),
+        clockProvider.overrideWithValue(() => at ?? now),
         ytMusicProvider.overrideWithValue(music),
         libraryOpenProvider.overrideWith((ref) => tab),
       ]);
@@ -113,19 +115,37 @@ void main() {
   setUpAll(realLetters);
 
   group('which songs are asked about', () {
-    test('of the six played most the next two every day', () {
-      final songs = many('S', 9, 'A');
+    test('of the eighteen played most the next six every day', () {
+      final songs = many('S', 20, 'A');
       final heard = [
+        // Often, but long ago.
+        for (var i = 0; i < 3; i++)
+          Listen(songs[18], now.subtract(const Duration(days: 80))),
         for (final i in [7, 7, 8]) Listen(songs[i], now)
       ];
       final days = [
-        for (var d = 0; d < 3; d++) names(Suggestions.seeds(songs, heard, d))
+        for (var d = 0; d < 3; d++)
+          names(Suggestions.seeds(songs, heard, now.add(Duration(days: d))))
       ];
-      expect(days, [
-        ['S8', 'S9'],
-        ['S1', 'S2'],
-        ['S3', 'S4']
-      ]);
+      for (final day in days) {
+        expect(day, hasLength(6));
+      }
+      expect({
+        for (final day in days) ...day
+      }, {
+        'S8', 'S9', 'S19', //
+        for (var i = 1; i <= 7; i++) 'S$i',
+        for (var i = 10; i <= 17; i++) 'S$i',
+      });
+      expect(days.singleWhere((d) => d.contains('S8')).take(3),
+          ['S8', 'S9', 'S19']);
+    });
+
+    test('no jukebox, unless there is nothing else', () {
+      final box = song('Best 90s Songs Jukebox', 'Label');
+      expect(names(Suggestions.seeds([box, own[0]], const [], now)),
+          [own[0].title]);
+      expect(Suggestions.seeds([box], const [], now), [box]);
     });
 
     test('never the music on the phone itself', () {
@@ -135,24 +155,77 @@ void main() {
           artist: 'y',
           thumbnailUrl: '',
           localUri: 'content://media/1');
-      expect(Suggestions.seeds(const [mine], const [], 5), isEmpty);
+      expect(Suggestions.seeds(const [mine], const [], now), isEmpty);
     });
   });
 
-  test('in both answers comes first; nothing known; artists take turns', () {
-    final a = [song('One', 'Anu'), song('Two', 'Anu'), song('Known', 'B')];
-    final b = [song('Three', 'Cem'), song('Two', 'Anu')];
-    final found = Suggestions.similar([
-      a,
-      b
-    ], known: [
-      const Song(
-          videoId: 'otherupload', title: 'Known', artist: 'B', thumbnailUrl: '')
-    ]);
-    expect(names(found), ['Two', 'Three', 'One']);
-    expect(
-        names(Suggestions.similar([a], known: const [], before: [a[0]])).last,
-        'One');
+  group('which songs are suggested', () {
+    test('in both answers comes first; nothing known; artists take turns', () {
+      final a = [song('One1', 'Anu'), song('Two2', 'Anu'), song('Known', 'B')];
+      final b = [song('Three', 'Cem'), song('Two2', 'Anu')];
+      final found = Suggestions.similar([
+        a,
+        b
+      ], known: [
+        const Song(
+            videoId: 'otherupload',
+            title: 'Known',
+            artist: 'Some channel',
+            thumbnailUrl: '')
+      ]);
+      expect(names(found), ['Two2', 'Three', 'One1']);
+      expect(
+          names(Suggestions.similar([a], before: {Suggestions.keyOf(a[0])}))
+              .last,
+          'One1');
+    });
+
+    test('artists of the list first, every third one is by somebody new', () {
+      final mine = many('Mine', 6, 'Arijit');
+      final found = Suggestions.similar([
+        [...many('Pop', 5, 'Selena'), ...many('More', 5, 'Arijit')],
+        [...many('Rap', 5, 'Drake'), ...many('More', 5, 'Arijit')],
+      ], own: mine);
+      final by = [for (final s in found.take(6)) s.artist];
+      expect(by.take(3), ['Arijit', 'Arijit', 'Selena']);
+      expect(by[5], isNot('Arijit'));
+      // Nobody takes all the places that are left.
+      expect(by, contains('Drake'));
+    });
+
+    test('an answer that knows the list counts more', () {
+      final mine = many('Mine', 6, 'Arijit');
+      final found = Suggestions.similar([
+        [mine[0], song('Stray', 'Selena')],
+        [...mine, song('Fits', 'Shreya')],
+      ], own: mine);
+      expect(names(found), ['Fits', 'Stray']);
+    });
+
+    test('no jukebox or slowed copy, unless the list has such songs', () {
+      final answer = [
+        song('Hits Jukebox', 'Label'),
+        song('Pal (Slowed + Reverb)', 'Chan'),
+        song('Pal', 'Jubin'),
+      ];
+      expect(names(Suggestions.similar([answer], own: own)), ['Pal']);
+      expect(
+          names(Suggestions.similar([answer],
+              own: [song('Ranjha (Slowed + Reverb)', 'Chan')])),
+          contains('Pal (Slowed + Reverb)'));
+    });
+
+    test('an artist whose songs were deleted falls back', () {
+      final answer = [song('Loud', 'Badshah'), song('Soft', 'Anuv')];
+      expect(names(Suggestions.similar([answer])), ['Loud', 'Soft']);
+      expect(
+          names(Suggestions.similar([
+            answer
+          ], refused: [
+            for (final s in many('No', 2, 'Badshah')) Suggestions.keyOf(s)
+          ])),
+          ['Soft', 'Loud']);
+    });
   });
 
   group('the right playlist', () {
@@ -280,7 +353,7 @@ void main() {
       'nebula_playlists': lists({'Road': many('Road', 3, 'Driver')}),
     };
 
-    testWidgets('three behind the second song, ringed; asked once a day',
+    testWidgets('three behind the second song, with a thumb; asked once a day',
         (t) async {
       await start(t, prefs: some);
       expect(rows(t), [
@@ -292,9 +365,15 @@ void main() {
         'Chaleya',
         'Satranga'
       ]);
-      expect(ringed(t, 'Near1'), isTrue);
-      expect(ringed(t, 'Chaleya'), isFalse);
-      expect(music.asked, hasLength(2));
+      // Only the thumb tells them from the others.
+      Finder thumb(String title) => find.descendant(
+          of: row(title),
+          matching: find.byWidgetPredicate(
+              (w) => w is NoorIcon && w.glyph == NoorGlyph.thumb));
+      expect(ringed(t, 'Near1'), isFalse);
+      expect(thumb('Near1'), findsOneWidget);
+      expect(thumb('Chaleya'), findsNothing);
+      expect(music.asked, hasLength(4));
       expect(t.hasRunningAnimations, isFalse);
       final kept = (await SharedPreferences.getInstance())
           .getString(SuggestedNotifier.key)!;
@@ -302,9 +381,42 @@ void main() {
       await start(t, prefs: {...some, SuggestedNotifier.key: kept});
       expect(rows(t), contains('Near3'));
       expect(music.asked, isEmpty);
+
+      // The next day others come, and the day after that others again.
+      Future<List<String>> later(int days) async {
+        final kept = (await SharedPreferences.getInstance())
+            .getString(SuggestedNotifier.key)!;
+        await t.pumpWidget(const SizedBox());
+        await start(t,
+            prefs: {...some, SuggestedNotifier.key: kept},
+            at: now.add(Duration(days: days)));
+        expect(music.asked, hasLength(4));
+        return rows(t).sublist(2, 5);
+      }
+
+      expect(await later(1), ['Near4', 'Near5', 'Near6']);
+      expect(await later(2), ['Near1', 'Near2', 'Near3']);
     });
 
-    testWidgets('plus puts it into Liked songs, the next one comes; Undo',
+    testWidgets('what an older Noor kept from today is found again', (t) async {
+      final today = '${now.year}-${now.month}-${now.day}';
+      await start(t, prefs: {
+        ...some,
+        SuggestedNotifier.key: jsonEncode({
+          'day': today,
+          'asked': 2,
+          'days': {PlayingList.liked: today},
+          'songs': {
+            PlayingList.liked: [song('Oldpick', 'Somebody').toMap()]
+          },
+        }),
+      });
+      expect(music.asked, hasLength(4));
+      expect(rows(t), contains('Near1'));
+      expect(rows(t), isNot(contains('Oldpick')));
+    });
+
+    testWidgets('the thumb puts it into Liked songs, the next one comes; Undo',
         (t) async {
       await start(t, prefs: some);
       await t.tap(labelled('Add Near2 to Liked songs'));
@@ -387,7 +499,7 @@ void main() {
       expect(names(box(t).read(likedSongsProvider)), contains('Near2'));
     });
 
-    testWidgets('plus puts it into the playlist it stands in', (t) async {
+    testWidgets('the thumb puts it into the playlist it stands in', (t) async {
       await start(t, prefs: some, tab: 'p0');
       await t.tap(labelled('Add Near1 to Road'));
       await rest(t);
@@ -446,7 +558,7 @@ void main() {
             offline: offline,
             answers: Music()..broken = broken);
         expect(rows(t), names(own));
-        expect(music.asked, hasLength(broken ? 2 : 0));
+        expect(music.asked, hasLength(broken ? 4 : 0));
         await t.pumpWidget(const SizedBox());
       }
     });

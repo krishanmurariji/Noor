@@ -88,10 +88,12 @@ class NoorSongRow extends ConsumerStatefulWidget {
   final Song song;
   final NoorSongList list;
 
-  /// Noor suggests something about it: a coloured ring, and this for TalkBack.
+  /// What Noor suggests about it, for TalkBack. A song of the list itself has
+  /// a coloured ring for it too.
   final String? says;
 
-  /// A suggested song: the plus puts it into the list.
+  /// A suggested song: the thumb puts it into the list. The thumb alone tells it
+  /// from the others.
   final VoidCallback? onAdd;
   final String addLabel;
 
@@ -353,7 +355,7 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
               NoorSongPicture(
                   url: _song.thumbnailUrl,
                   playing: playing,
-                  hint: widget.says != null),
+                  hint: widget.says != null && widget.onAdd == null),
               _Heart(_heart, whole: _likes),
             ]),
             const SizedBox(width: 12),
@@ -406,7 +408,7 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
             const SizedBox(width: 8),
           if (widget.onAdd case final add?)
             NoorCircleButton(
-              icon: NoorGlyph.plus,
+              icon: NoorGlyph.thumb,
               size: 40,
               iconSize: 17,
               label: widget.addLabel,
@@ -666,7 +668,7 @@ class NoorSongSliver extends StatefulWidget {
 
   final List<Song> songs;
 
-  /// Suggested songs: they stand behind the second song, each with a plus that
+  /// Suggested songs: they stand behind the second song, each with a thumb that
   /// puts it into the list, called [similarTo], and a Delete behind it that
   /// takes it away for good.
   final List<Song> similar;

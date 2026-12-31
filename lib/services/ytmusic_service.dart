@@ -157,16 +157,16 @@ class YtMusicService {
   static const _artistsOnly = 'EgWKAQIgAWoKEAkQChAFEAMQBA==';
   static const _albumsOnly = 'EgWKAQIYAWoKEAkQChAFEAMQBA==';
 
-  Future<Map<String, dynamic>> _post(
-      String path, Map<String, dynamic> body) async {
+  Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body,
+      {String agent = 'Mozilla/5.0'}) async {
     final http.Response r;
     try {
       r = await _client
           .post(Uri.parse('$_base$path?prettyPrint=false'),
-              headers: const {
+              headers: {
                 'Content-Type': 'application/json',
                 'Origin': 'https://music.youtube.com',
-                'User-Agent': 'Mozilla/5.0',
+                'User-Agent': agent,
               },
               body: jsonEncode({'context': _context, ...body}))
           .timeout(const Duration(seconds: 15));
@@ -240,12 +240,17 @@ class YtMusicService {
   }
 
   /// Songs like the one with [videoId], best first: what would play after it.
+  /// The server only packs its answer for who has "gzip" in the name too:
+  /// 40 kB in place of 470.
   Future<List<Song>> similarSongs(String videoId) async =>
-      parseSimilarSongs(await _post('next', {
-        'videoId': videoId,
-        'playlistId': 'RDAMVM$videoId',
-        'isAudioOnly': true,
-      }));
+      parseSimilarSongs(await _post(
+          'next',
+          {
+            'videoId': videoId,
+            'playlistId': 'RDAMVM$videoId',
+            'isAudioOnly': true,
+          },
+          agent: 'Mozilla/5.0 (gzip)'));
 
   void close() => _client.close();
 }
