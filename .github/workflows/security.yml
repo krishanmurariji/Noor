@@ -3,8 +3,10 @@ name: Security
 on:
   push:
     branches: [main, master, "claude/**"]
-    paths-ignore: ["website/**", ".github/workflows/pages.yml", "tool/probes/**",
-                   ".github/workflows/artist-probe.yml"]
+    # Only what these two checks read. New advisories for packages that did
+    # not change are found by the weekly run.
+    paths: ["pubspec.lock", "tool/osv_check.py", "firebase/**",
+            "firebase.json", ".github/workflows/security.yml"]
   pull_request:
   schedule:
     - cron: "17 3 * * 1" # Mondays: new advisories for unchanged packages

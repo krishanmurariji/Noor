@@ -16,8 +16,14 @@ on:
     tags: ["v*"]
     # The website alone is not a new version of the app (phones would
     # otherwise update to an identical build).
-    paths-ignore: ["website/**", ".github/workflows/pages.yml", "tool/probes/**",
-                   ".github/workflows/artist-probe.yml"]
+    # Nor are the design files, the guides and the other checks.
+    paths-ignore: ["website/**", "design/**", "docs/**", "**/*.md",
+                   "tool/probes/**", "integration_test/**", "firebase/**",
+                   ".github/workflows/pages.yml",
+                   ".github/workflows/artist-probe.yml",
+                   ".github/workflows/ci.yml",
+                   ".github/workflows/security.yml",
+                   ".github/workflows/emulator.yml"]
   workflow_dispatch:
 
 permissions:
@@ -51,6 +57,11 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+
+      # On claude/** this is the only place the code is checked (ci.yml would
+      # do the same work a second time). Nothing is published when it fails.
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Test
         run: flutter test

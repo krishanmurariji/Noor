@@ -11,8 +11,12 @@ on:
   workflow_dispatch:
   push:
     branches: ["claude/**"]
-    paths: ["lib/**", "android/**", "integration_test/**", "pubspec.yaml",
-            ".github/workflows/emulator.yml"]
+    # The slowest check, so only when the part that talks to the phone
+    # changed: playing, downloading, rooms, the Android side. Changes to
+    # screens alone skip it; start it by hand before a release to master.
+    paths: ["lib/services/**", "lib/main.dart", "android/**",
+            "integration_test/**", "test_driver/**", "pubspec.yaml",
+            "pubspec.lock", ".github/workflows/emulator.yml"]
 
 concurrency:
   group: emulator-${{ github.ref }}
