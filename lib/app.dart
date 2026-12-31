@@ -12,6 +12,7 @@ import 'services/audio_devices.dart';
 import 'services/updater.dart';
 import 'services/app_log.dart';
 import 'services/cpu_watch.dart';
+import 'services/music_guard.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -104,7 +105,7 @@ class NebulaApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeProvider);
     // What Noor is up to, for the processor watchdog's log line.
-    CpuWatch.instance.playing =
+    CpuWatch.instance.playing = MusicGuard.instance.playing =
         () => ref.read(playerProvider).status == NebulaPlayerStatus.playing;
     CpuWatch.instance.describe = () {
       final p = ref.read(playerProvider).status.name;

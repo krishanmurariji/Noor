@@ -141,6 +141,26 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
+    /**
+     * Asks Android again to keep Noor alive while it plays, with the music
+     * notification that is there. The audio service does this by itself only
+     * when a paused song starts, and has no public way to repeat it, so its
+     * own step is called by name (test/music_guard_test.dart checks that the
+     * names still exist). Null when it worked, else what Android said.
+     */
+    private fun protectMusic(): String? = try {
+        val service = com.ryanheise.audioservice.AudioService::class.java
+        val running = service.getDeclaredField("instance")
+            .apply { isAccessible = true }.get(null)
+        if (running == null) "the music service is not running" else {
+            service.getDeclaredMethod("enterPlayingState")
+                .apply { isAccessible = true }.invoke(running)
+            null
+        }
+    } catch (e: Exception) {
+        (e.cause ?: e).toString().take(200)
+    }
+
     /// Processor time Noor has used so far (ms), and each of its threads'
     /// (clock ticks, from /proc), so a busy background can be traced to
     /// its thread by name.
@@ -257,6 +277,7 @@ class MainActivity : AudioServiceActivity() {
                 when (call.method) {
                     "recent" -> result.success(recentExits())
                     "cpu" -> result.success(cpuNow())
+                    "protect" -> result.success(protectMusic())
                     "crash" -> {
                         val f = File(filesDir, "last_crash.txt")
                         val text = if (f.exists()) f.readText().take(4000) else null

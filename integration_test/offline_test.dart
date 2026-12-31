@@ -67,6 +67,12 @@ void main() {
       await idle(t, const Duration(seconds: 3));
       await shot(b, t, '06b_phone_song_playing');
       report('local songs: phone song tapped offline');
+      // On a real Android: the music protection can be asked for again while
+      // a song plays. MusicGuard depends on it.
+      final refused = await const MethodChannel('noor/exits')
+          .invokeMethod<String>('protect');
+      expect(refused, isNull, reason: 'Android refused the music protection');
+      report('music protection: asked for again');
     } else {
       report('local songs: phone song NOT listed');
     }

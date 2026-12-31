@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'app_log.dart';
+import 'music_guard.dart';
 import 'native_ready.dart';
 
 const _channel = MethodChannel('noor/exits');
@@ -66,6 +67,9 @@ class CpuWatch {
       _wasProtected = protected;
     } else if (!away0) {
       _wasProtected = null;
+    }
+    if (away0 && importance > 0 && !protected) {
+      await MusicGuard.instance.renew();
     }
     final lastTotal = _lastTotal, lastAt = _lastAt;
     if (log && lastTotal != null && lastAt != null) {

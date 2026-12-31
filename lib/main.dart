@@ -15,6 +15,7 @@ import 'theme/noor_licenses.dart';
 import 'services/app_log.dart';
 import 'services/exit_reasons.dart';
 import 'services/cpu_watch.dart';
+import 'services/music_guard.dart';
 import 'package:path_provider/path_provider.dart';
 import 'services/audio_handler.dart';
 import 'services/launch_requests.dart';
@@ -72,6 +73,7 @@ Future<void> main() async {
   nlog('[N] Noor ${AppVersion.label} started');
   unawaited(logPastExits());
   unawaited(CpuWatch.instance.start());
+  unawaited(MusicGuard.instance.start());
 
   unawaited(_removeLegacyApiKey());
   runApp(const _Bootstrap());
