@@ -69,8 +69,10 @@ class _NoorMorphState extends State<NoorMorph> with TickerProviderStateMixin {
     } else if (widget.loading) {
       if (_rest.value > 0) _rest.animateBack(0);
       if (!_loop.isAnimating) _loop.repeat();
-    } else if (_rest.value < 1) {
-      // Nothing moves any more once it has its shape.
+    } else if (_loop.isAnimating) {
+      // Nothing moves any more once it has its shape. Asked of the loop, not
+      // of the shape: a picture that is there one frame later finds the shape
+      // still whole, and the loop would then never stop.
       _rest.animateTo(1, curve: Curves.easeInOut).whenComplete(() {
         if (mounted && !widget.loading) _loop.stop();
       });
