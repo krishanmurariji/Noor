@@ -501,6 +501,8 @@ class _HandlerPlayer implements FollowPlayer {
   @override
   Duration get position => h.player.position;
   @override
+  Duration? get duration => h.player.duration;
+  @override
   bool get playing => h.player.playing;
   @override
   bool get loading => _loading();
