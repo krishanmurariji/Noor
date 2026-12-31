@@ -316,6 +316,63 @@ void main() {
       expect(names(box(t).read(likedSongsProvider)), names(own));
     });
 
+    testWidgets('swiped: Delete in place of Like, gone for good; Undo',
+        (t) async {
+      await start(t, prefs: some);
+      Future<void> delete(String name) async {
+        await t.timedDrag(find.text(name), const Offset(-170, 0),
+            const Duration(milliseconds: 300));
+        await rest(t);
+        expect(find.text('Like'), findsNothing);
+        await t.tap(find.text('Delete').hitTestable());
+        await rest(t);
+      }
+
+      await delete('Near2');
+      expect(rows(t), containsAllInOrder(['Near1', 'Near3', 'Near4']));
+      expect(rows(t), isNot(contains('Near2')));
+      expect(names(box(t).read(likedSongsProvider)), names(own));
+      await t.tap(find.text('Undo'));
+      await rest(t);
+      expect(rows(t), containsAllInOrder(['Near1', 'Near2', 'Near3']));
+
+      await delete('Near2');
+      // Another day, asked anew, and in another list.
+      final no = (await SharedPreferences.getInstance())
+          .getString(SuggestedNotifier.noKey)!;
+      for (final tab in [null, 'p0']) {
+        await t.pumpWidget(const SizedBox());
+        await start(t, prefs: {...some, SuggestedNotifier.noKey: no}, tab: tab);
+        expect(music.asked, isNotEmpty);
+        expect(rows(t), containsAll(['Near1', 'Near3', 'Near4']));
+        expect(rows(t), isNot(contains('Near2')));
+      }
+    });
+
+    testWidgets('deleted while they play: it does not come later on',
+        (t) async {
+      await start(t, prefs: some);
+      await t.tap(labelled('Play Near1'));
+      await rest(t);
+      expect(names(box(t).read(playingListProvider)!.songs), contains('Near3'));
+      await t.timedDrag(find.text('Near3'), const Offset(-170, 0),
+          const Duration(milliseconds: 300));
+      await rest(t);
+      await t.tap(find.text('Delete').hitTestable());
+      await rest(t);
+      expect(
+          names(box(t).read(playingListProvider)!.songs), ['Near1', 'Near2']);
+    });
+
+    testWidgets('two taps like it', (t) async {
+      await start(t, prefs: some);
+      await t.tap(find.text('Near2'));
+      await t.pump(const Duration(milliseconds: 80));
+      await t.tap(find.text('Near2'));
+      await rest(t);
+      expect(names(box(t).read(likedSongsProvider)), contains('Near2'));
+    });
+
     testWidgets('plus puts it into the playlist it stands in', (t) async {
       await start(t, prefs: some, tab: 'p0');
       await t.tap(labelled('Add Near1 to Road'));

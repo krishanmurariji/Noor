@@ -865,7 +865,9 @@ why: only a thin ring in `hint` (`#D9543A`), used for nothing else.
 
 * **Similar songs** (on): three songs behind the second one in Liked songs and
   in every playlist. The ring is the line behind the cover. A plus puts the
-  song into the list and the next one takes its place; Undo. They play as a
+  song into the list and the next one takes its place; Undo. Swiped to the
+  left, the third button is **Delete** in place of Like: the song goes and is
+  not suggested again in any list; Undo. Two taps like it. They play as a
   list of their own; the list they stand in plays without them. Not while
   offline, and not when somebody has scrolled down already.
 * **Similar artists** (on): up to five after the own ones on the Artists page.

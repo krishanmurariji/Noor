@@ -368,6 +368,17 @@ void main() {
             then: () => t.drag(find.byType(ListView), const Offset(0, -380))));
   }
   testWidgets(
+      'suggest: swiped',
+      (t) => _library(t, 'suggest-swiped', '0', more: [
+            similarSongsProvider.overrideWith((ref, _) => [
+                  for (final (id, n, by) in [_so, _b, _l]) _song(id, n, by)
+                ]),
+          ], then: () async {
+            await t.pump(const Duration(seconds: 1));
+            await t.timedDrag(find.text('Born to Shine'), const Offset(-170, 0),
+                const Duration(milliseconds: 400));
+          }));
+  testWidgets(
       'song row: queue',
       (t) => _frame(t, 'queue-opened', 2, then: () async {
             await t.tap(find.descendant(

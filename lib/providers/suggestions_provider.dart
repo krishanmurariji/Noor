@@ -284,13 +284,18 @@ class SuggestedNotifier extends StateNotifier<Suggested> {
             .nonNulls
             .toList();
         if (answers.isEmpty || !mounted) return null;
-        final found = Suggestions.similar(answers,
-            known: [
-              ..._ref.read(likedSongsProvider),
-              for (final p in _ref.read(playlistProvider)) ...p.songs,
-              ..._ref.read(historyProvider),
-            ],
-            before: state.songs[list]?.take(3) ?? const []);
+        final refused = state.refused;
+        final found = Suggestions.similar([
+          for (final a in answers)
+            [
+              for (final s in a)
+                if (!refused.contains(songRefusal(s))) s
+            ]
+        ], known: [
+          ..._ref.read(likedSongsProvider),
+          for (final p in _ref.read(playlistProvider)) ...p.songs,
+          ..._ref.read(historyProvider),
+        ], before: state.songs[list]?.take(3) ?? const []);
         return state.copyWith(songs: {...state.songs, list: found});
       });
 
@@ -306,6 +311,8 @@ class SuggestedNotifier extends StateNotifier<Suggested> {
             artists: Suggestions.artists([for (final p in pages) p.similar]));
       });
 
+  /// The song in all its uploads, in every list.
+  static String songRefusal(Song s) => 'song/${Suggestions.keyOf(s)}';
   static String artistRefusal(String id) => 'artist/$id';
 
   /// Not to be suggested again; [no] false takes that back.
@@ -348,6 +355,7 @@ final similarSongsProvider =
   Future.microtask(() => finder.findSongs(list));
   final found = ref.watch(suggestedProvider.select((s) => s.songs[list]));
   if (found == null || found.isEmpty) return const [];
+  final refused = ref.watch(suggestedProvider.select((s) => s.refused));
   // One that was added belongs to the list now.
   final own = list == PlayingList.liked
       ? ref.watch(likedSongsProvider)
@@ -357,7 +365,10 @@ final similarSongsProvider =
   };
   return [
     for (final s in found)
-      if (!have.contains(s.videoId) && !have.contains(Suggestions.keyOf(s))) s
+      if (!have.contains(s.videoId) &&
+          !have.contains(Suggestions.keyOf(s)) &&
+          !refused.contains(SuggestedNotifier.songRefusal(s)))
+        s
   ].take(kSimilarSongs).toList();
 });
 

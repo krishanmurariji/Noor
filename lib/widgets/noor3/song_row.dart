@@ -82,6 +82,7 @@ class NoorSongRow extends ConsumerStatefulWidget {
     this.says,
     this.onAdd,
     this.addLabel = 'Add',
+    this.onRefuse,
   });
 
   final Song song;
@@ -93,6 +94,9 @@ class NoorSongRow extends ConsumerStatefulWidget {
   /// A suggested song: the plus puts it into the list.
   final VoidCallback? onAdd;
   final String addLabel;
+
+  /// Its Delete: not to be suggested again. It is in no list yet.
+  final VoidCallback? onRefuse;
 
   /// Its place in the list, for TalkBack's "Move up" and the queue.
   final int index, count;
@@ -255,6 +259,8 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
         sayDone(overlay, _actions.toggleQueue(_song));
       case _Action.like:
         sayDone(overlay, _actions.toggleLike(_song));
+      case _Action.refuse:
+        widget.onRefuse?.call();
       case _Action.delete:
         sayDone(overlay, await _actions.deleteEverywhere(_song));
       case _Action.next:
@@ -290,11 +296,14 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
           ? (_Action.queue, NoorGlyph.check, 'Queued', 'Take out of the queue')
           : (_Action.queue, NoorGlyph.queue, 'Queue', 'Add to queue'),
       playlist,
-      widget.list.deletes
-          ? (_Action.delete, NoorGlyph.trash, 'Delete', 'Delete')
-          : liked
-              ? (_Action.like, NoorGlyph.heart, 'Unlike', 'Unlike')
-              : (_Action.like, NoorGlyph.heart, 'Like', 'Like'),
+      if (widget.onRefuse != null)
+        (_Action.refuse, NoorGlyph.trash, 'Delete', 'Do not suggest again')
+      else if (widget.list.deletes)
+        (_Action.delete, NoorGlyph.trash, 'Delete', 'Delete')
+      else
+        liked
+            ? (_Action.like, NoorGlyph.heart, 'Unlike', 'Unlike')
+            : (_Action.like, NoorGlyph.heart, 'Like', 'Like'),
     ];
   }
 
@@ -553,7 +562,7 @@ class _PlayButton extends ConsumerWidget {
   }
 }
 
-enum _Action { queue, playlist, like, delete, next, last, leave }
+enum _Action { queue, playlist, like, delete, refuse, next, last, leave }
 
 /// The three round buttons behind a row.
 class _Buttons extends StatelessWidget {
@@ -651,16 +660,18 @@ class NoorSongSliver extends StatefulWidget {
     this.similarTo = '',
     this.onPlaySimilar,
     this.onAddSimilar,
+    this.onRefuseSimilar,
     this.hints = const {},
   });
 
   final List<Song> songs;
 
   /// Suggested songs: they stand behind the second song, each with a plus that
-  /// puts it into the list, called [similarTo].
+  /// puts it into the list, called [similarTo], and a Delete behind it that
+  /// takes it away for good.
   final List<Song> similar;
   final String similarTo;
-  final void Function(Song song)? onPlaySimilar, onAddSimilar;
+  final void Function(Song song)? onPlaySimilar, onAddSimilar, onRefuseSimilar;
 
   /// The songs that would fit better in another playlist, by video id.
   final Map<String, PlaylistHint> hints;
@@ -858,6 +869,7 @@ class _NoorSongSliverState extends State<NoorSongSliver>
                             '${hint.playlist.name}',
                 onAdd: own ? null : () => widget.onAddSimilar?.call(song),
                 addLabel: 'Add ${song.title} to ${widget.similarTo}',
+                onRefuse: own ? null : () => widget.onRefuseSimilar?.call(song),
                 ground: ground,
                 opened: open,
                 onOpen: () => _toggle(key, context),

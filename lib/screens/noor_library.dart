@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/song.dart';
 import '../providers/home_order_provider.dart';
 import '../providers/library_provider.dart';
+import '../providers/now_playing_provider.dart';
+import '../services/daily_message.dart' show shortTitle;
 import '../providers/list_song_provider.dart';
 import '../providers/library_shows_provider.dart';
 import '../providers/local_music_provider.dart';
@@ -568,6 +570,7 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
           similarTo: card.name,
           onPlaySimilar: (song) => _playSimilar(ref, similar, song),
           onAddSimilar: (song) => _addSimilar(context, ref, into, song),
+          onRefuseSimilar: (song) => _refuseSimilar(context, ref, song),
           hints: suggests ? ref.watch(playlistCheckProvider) : const {},
         ),
       ]
@@ -575,11 +578,13 @@ class _NoorLibraryState extends ConsumerState<NoorLibrary> {
   }
 }
 
+const _similarId = 'similar';
+
 /// The suggested songs play one after the other, as a list of their own: they
 /// are not part of the list they stand in.
 void _playSimilar(WidgetRef ref, List<Song> similar, Song song) =>
     ref.read(songActionsProvider).playList(
-        PlayingList(id: 'similar', title: 'Similar songs', songs: similar),
+        PlayingList(id: _similarId, title: 'Similar songs', songs: similar),
         start: song);
 
 /// Puts a suggested song into the playlist, or into Liked songs.
@@ -594,6 +599,26 @@ Future<void> _addSimilar(
   sayDone(overlay, (
     said: done.said,
     undo: () => ref.read(likedProvider.notifier).remove(song.videoId)
+  ));
+}
+
+/// Takes a suggested song away, and it is not suggested again. The next one
+/// takes its place.
+void _refuseSimilar(BuildContext context, WidgetRef ref, Song song) {
+  final suggested = ref.read(suggestedProvider.notifier);
+  final no = SuggestedNotifier.songRefusal(song);
+  suggested.refuse(no);
+  // While the suggested songs play it does not come later on either. When it
+  // is the one that plays, it plays to its end.
+  final playing = ref.read(playingListProvider);
+  if (playing?.id == _similarId &&
+      ref.read(nowPlayingProvider).song?.videoId != song.videoId) {
+    ref.read(playingListProvider.notifier).state =
+        playing!.without((s) => s.videoId == song.videoId);
+  }
+  sayDone(Overlay.maybeOf(context, rootOverlay: true), (
+    said: '${shortTitle(song)} is not suggested again',
+    undo: () => suggested.refuse(no, no: false)
   ));
 }
 
@@ -752,6 +777,7 @@ class NoorPlaylistPage extends ConsumerWidget {
             similarTo: playlist!.name,
             onPlaySimilar: (song) => _playSimilar(ref, similar, song),
             onAddSimilar: (song) => _addSimilar(context, ref, playlist, song),
+            onRefuseSimilar: (song) => _refuseSimilar(context, ref, song),
             hints: ref.watch(playlistCheckProvider),
           ),
         SliverToBoxAdapter(child: SizedBox(height: noorPageEnd(context))),
