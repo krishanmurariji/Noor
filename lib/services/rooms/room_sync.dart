@@ -249,6 +249,7 @@ class RoomFollower {
   void resync() => _force = true;
 
   void reset() {
+    waiting = false;
     _force = false;
     _syncSeen = null;
     _last = null;
@@ -272,6 +273,10 @@ class RoomFollower {
 
   int? _offSince;
 
+  /// The song is over and the star's phone is silent: nothing plays here
+  /// until it sends something again.
+  bool waiting = false;
+
   /// The star's place is counted on from its last message. When the star's
   /// phone goes silent that place runs past the end of the song, where
   /// nothing can follow: this phone lets the song end and waits for the next
@@ -280,7 +285,7 @@ class RoomFollower {
     final song = play.song;
     if (song == null || !play.playing || player.loading) return false;
     final age = serverNow - play.at;
-    if (player.songId != song.videoId) return age > kRoomOldPlayMs;
+    if (player.songId != song.videoId) return waiting = age > kRoomOldPlayMs;
     final end = player.duration;
     if (end == null || end <= Duration.zero) return false;
     final past = (play.positionAt(serverNow) - end).inMilliseconds;
@@ -290,7 +295,8 @@ class RoomFollower {
     _settleUntil = null;
     _setSpeed(1.0);
     // Nobody is there: rest, so the phone does not stay awake for silence.
-    if (age > kRoomSilentMs && past > 3000 && player.playing) {
+    waiting = age > kRoomSilentMs && past > 3000;
+    if (waiting && player.playing) {
       log?.call('[R] the star is silent for ${age ~/ 1000}s and the song is '
           'over: waiting');
       player.pause();
@@ -302,6 +308,7 @@ class RoomFollower {
 
   void tick(RoomPlay? play,
       {required int serverNow, required int nowMs, int? clockRtt}) {
+    waiting = false;
     if (play == null) return;
     // The star asked everyone to sync.
     if (_syncSeen != null && play.sync != _syncSeen) _force = true;

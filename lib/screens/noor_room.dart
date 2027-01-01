@@ -555,6 +555,7 @@ class _Together extends ConsumerWidget {
     final rooms = ref.read(roomProvider.notifier);
     final leader = room.starName;
     final asked = rooms.askedToBeStar;
+    final silent = ref.watch(roomSilentProvider);
     return SettingsPage(
       title: 'Listen together',
       action: NoorCircleButton(
@@ -582,6 +583,22 @@ class _Together extends ConsumerWidget {
             line: 'If someone hears it early or late',
             arrow: false,
             onTap: rooms.syncEveryone,
+          ),
+        ] else if (silent) ...[
+          // Syncing and asking need the leader's phone, so they are not here.
+          Semantics(
+            liveRegion: true,
+            child: SettingsNote(
+                "$leader isn't answering. Their phone may be asleep or "
+                'without internet. The music goes on when it is back.',
+                top: 22),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+            child: NoorPill('Leave the room', onTap: () {
+              HapticFeedback.mediumImpact();
+              rooms.leave();
+            }),
           ),
         ] else ...[
           SettingsNote(
@@ -622,6 +639,7 @@ class _People extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.read(roomProvider.notifier).uid;
+    final silent = ref.watch(roomSilentProvider);
     final many = room.members.length > 3;
     // You in second place, so you are in the middle of three.
     final others = room.members.where((m) => m.uid != me).toList();
@@ -645,7 +663,8 @@ class _People extends ConsumerWidget {
                     _Person(
                       name: m.uid == me ? 'You' : m.name,
                       leads: m.uid == room.starUid,
-                      away: state.away.contains(m.uid),
+                      away: state.away.contains(m.uid) ||
+                          (silent && m.uid == room.starUid),
                       size: m.uid == room.starUid
                           ? (many ? 78 : 92)
                           : (many ? 62 : 72),

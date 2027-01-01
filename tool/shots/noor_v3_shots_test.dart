@@ -59,6 +59,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:noor/providers/suggestions_provider.dart';
 import 'package:noor/widgets/noor3/song_row.dart';
+import 'package:noor/widgets/noor_toast.dart';
 import 'package:noor/services/suggestions.dart';
 import '../../test/support/fake_account.dart';
 import '../../test/support/noor_frame.dart' as frame;
@@ -210,6 +211,20 @@ void main() {
       'the player: a room',
       (t) => _frame(t, 'player-room', 1,
           room: _room(['Aisha', 'Krishan', 'Rohan']), me: 'krishan'));
+  testWidgets(
+      'room: silent player',
+      (t) => _frame(t, 'player-room-silent', 1,
+              status: NebulaPlayerStatus.paused,
+              room: _room(['Aisha', 'Krishan', 'Rohan']),
+              me: 'krishan',
+              more: [roomSilentProvider.overrideWith((ref) => true)],
+              then: () async {
+            NoorToast.show(
+                t.element(find.byType(NoorDock)), "Aisha isn't answering",
+                action: 'Leave');
+            await t.pump(const Duration(milliseconds: 50));
+            await t.pump(const Duration(milliseconds: 400));
+          }));
   testWidgets(
       'the queue: a song swiped',
       (t) => _frame(t, 'queue-swiped', 2, then: () async {
@@ -577,6 +592,17 @@ void main() {
       'room: someone else leads',
       (t) => _roomPage(t, 'room-guest', const ['Aisha', 'You', 'Rohan'],
           role: RoomRole.listener));
+  testWidgets(
+      'room: silent',
+      (t) => _roomPage(t, 'room-silent', const ['Aisha', 'You', 'Rohan'],
+          role: RoomRole.listener, silent: true));
+  testWidgets(
+      'room: silent small',
+      (t) => _roomPage(t, 'room-silent-small', const ['Aisha', 'You', 'Rohan'],
+          role: RoomRole.listener,
+          silent: true,
+          size: const Size(280, 653),
+          text: 1.6));
   testWidgets(
       'room: small',
       (t) => _roomPage(t, 'room-small', const ['You', 'Aisha', 'Rohan', 'Zara'],
@@ -1033,6 +1059,7 @@ Future<void> _roomPage(WidgetTester t, String name, List<String> names,
     {RoomRole role = RoomRole.star,
     List<String> knocks = const [],
     bool song = false,
+    bool silent = false,
     Future<void> Function()? then,
     Size size = const Size(393, 852),
     double text = 1}) {
@@ -1046,6 +1073,7 @@ Future<void> _roomPage(WidgetTester t, String name, List<String> names,
         'room_my_name': 'Krishan'
       },
       more: [
+        if (silent) roomSilentProvider.overrideWith((ref) => true),
         roomProvider.overrideWith((ref) => frame.FakeRoom(
             ref,
             RoomState(

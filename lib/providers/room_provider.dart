@@ -100,6 +100,10 @@ final roomEventsProvider = StreamProvider<RoomEvent>((ref) {
   return ref.read(roomProvider.notifier).events;
 });
 
+/// A listener waits for a leader whose phone does not answer: the player and
+/// the room page say so for as long as it lasts.
+final roomSilentProvider = StateProvider<bool>((ref) => false);
+
 /// Keeps this phone and the room together: the star's playback goes up to
 /// the room, a listener's player follows it.
 class RoomNotifier extends StateNotifier<RoomState> {
@@ -211,6 +215,8 @@ class RoomNotifier extends StateNotifier<RoomState> {
       if (s.role == RoomRole.none) _ensureHome();
       _publisher.failed(); // a new star sends at once
       _follower?.reset();
+      _waitingSince = null;
+      _setSilent(false);
       _tick?.cancel();
       _tick = null;
       _lockPlayer(s.isListener);
@@ -349,12 +355,48 @@ class RoomNotifier extends StateNotifier<RoomState> {
     final tune = _ref.read(roomTuneProvider);
     f.tick(state.room?.play,
         serverNow: c.serverNow() + tune, nowMs: _nowMs, clockRtt: c.clockRtt);
+    noteSilence(f.waiting, _nowMs);
     // What plays next in the room downloads ahead on this phone.
     final h = _handler;
     final room = state.room;
     if (h != null && room != null && room.play?.song == h.currentSong) {
       h.followQueue(room.queue);
     }
+  }
+
+  int? _waitingSince;
+
+  /// Says it once when the leader's phone stays silent, and once when it is
+  /// back. A few seconds of patience: after this phone itself was without
+  /// internet the leader's message is still on its way.
+  @visibleForTesting
+  void noteSilence(bool waiting, int nowMs) {
+    if (!waiting) {
+      _waitingSince = null;
+      if (_setSilent(false)) _events.add(RoomEvent('$_leader is back'));
+      return;
+    }
+    if (_ref.read(connectionProvider) == Connection.offline) {
+      // It is this phone that can't be reached, and the app says that.
+      _waitingSince = null;
+      _setSilent(false);
+      return;
+    }
+    _waitingSince ??= nowMs;
+    if (nowMs - _waitingSince! >= 8000 && _setSilent(true)) {
+      nlog('[R] the leader does not answer: said so');
+      _events.add(RoomEvent("$_leader isn't answering", leave: true));
+    }
+  }
+
+  String get _leader => state.room?.starName ?? 'Your friend';
+
+  /// True when this changed it.
+  bool _setSilent(bool on) {
+    final now = _ref.read(roomSilentProvider.notifier);
+    if (now.state == on) return false;
+    now.state = on;
+    return true;
   }
 
   // ── Actions (the room sheet) ──────────────────────────────────────────

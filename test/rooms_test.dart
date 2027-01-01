@@ -467,9 +467,11 @@ void main() {
       const last = RoomPlay(_song, 170000, true, 0);
       follow(f, p, last, 500, 10 * 60 * 1000);
       expect(p.did, ['pause'], reason: 'no jumping past the end');
+      expect(f.waiting, isTrue);
       // The star is back with the next song.
       follow(f, p, const RoomPlay(_other, 0, true, 600000), 600000, 601000);
       expect(p.did.last, 'load ${_other.videoId}');
+      expect(f.waiting, isFalse);
     });
 
     test('the star is back and plays the same song again: it plays here too',
@@ -488,6 +490,7 @@ void main() {
       final f = RoomFollower(p);
       follow(f, p, const RoomPlay(_song, 175000, true, 5000), 5500, 20000);
       expect(p.did, isEmpty);
+      expect(f.waiting, isFalse);
     });
 
     test('back in a room whose star left long ago: the old song stays off', () {

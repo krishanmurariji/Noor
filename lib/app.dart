@@ -172,6 +172,9 @@ class NebulaApp extends ConsumerWidget {
       if (ask != null) {
         NoorToast.showIn(overlay, e.text,
             action: 'Ask', onAction: () => rooms.askForSong(ask));
+      } else if (e.leave) {
+        NoorToast.showIn(overlay, e.text,
+            action: 'Leave', onAction: () => rooms.leave());
       } else if (e.openRequests) {
         // Someone wants in, or asked for something: "See" answers it in a
         // pop-up in the middle of the screen.

@@ -452,6 +452,11 @@ top. `kEqPresets`, `kEqCustom` ("Your own").
   in the app: message "Ask Aisha to play Kesariya?" with **Ask**. Sliding the
   cover: "Aisha picks the songs in this room". Moving the dot: "Aisha decides
   where the song is".
+* **The leader's phone is silent** (asleep, closed, no internet) and the song
+  is over: once the message "Aisha isn't answering" with **Leave**. Until it is
+  back the player says it on top, and the room page has the reason and "Leave
+  the room" in place of "Sync now" and "Ask to lead". Then "Aisha is back".
+  Not while this phone itself is offline.
 * Requests reach you anywhere as a message with **See**, which opens this page
   (`openRequests`, `openRoom`).
 * Keep all today's texts for problems: room full (20), wrong or own code, no

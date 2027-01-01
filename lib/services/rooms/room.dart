@@ -308,7 +308,7 @@ class RoomState {
 /// Something worth saying in the capsule.
 class RoomEvent {
   const RoomEvent(this.text,
-      {this.openRoom = false, this.openRequests = false});
+      {this.openRoom = false, this.openRequests = false, this.leave = false});
 
   /// Its "See" button opens the requests to answer (someone wants in, a
   /// song or the star asked for).
@@ -317,6 +317,9 @@ class RoomEvent {
 
   /// Its "See" button opens the room.
   final bool openRoom;
+
+  /// It has a "Leave" button.
+  final bool leave;
 }
 
 /// One phone's side of a room: starting, knocking, letting people in and

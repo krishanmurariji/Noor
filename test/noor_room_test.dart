@@ -216,6 +216,57 @@ void main() {
     });
   });
 
+  group('the leader does not answer', () {
+    final r = room(['Aisha', 'Me', 'Rohan']);
+    final listening = RoomState(role: RoomRole.listener, code: r.code, room: r);
+
+    testWidgets('said after a few seconds, with Leave, and gone when back',
+        (t) async {
+      await start(t, listening);
+      final said = <String>[];
+      final sub = rooms.events
+          .listen((e) => said.add('${e.text}${e.leave ? ' + Leave' : ''}'));
+      addTearDown(sub.cancel);
+      rooms.noteSilence(true, 0);
+      rooms.noteSilence(true, 7000);
+      await rest(t, 3);
+      expect(said, isEmpty);
+      rooms.noteSilence(true, 8000);
+      rooms.noteSilence(true, 60000);
+      await rest(t, 3);
+      expect(said, ["Aisha isn't answering + Leave"]);
+      expect(find.text('leading'), findsNothing);
+      expect(find.text('away'), findsOneWidget);
+      // Nothing that needs Aisha's phone.
+      expect(find.textContaining('Their phone may be asleep'), findsOneWidget);
+      expect(find.text('Sync now'), findsNothing);
+      expect(find.text('Ask to lead'), findsNothing);
+      rooms.noteSilence(false, 9000);
+      await rest(t, 3);
+      expect(said.skip(1), ['Aisha is back']);
+      expect(find.text('Sync now'), findsOneWidget);
+      await rest(t);
+    });
+
+    testWidgets('leaving from the page', (t) async {
+      await start(t, listening);
+      rooms.noteSilence(true, 0);
+      rooms.noteSilence(true, 8000);
+      await rest(t, 3);
+      await tap(t, find.text('Leave the room'));
+      expect(rooms.did, ['leave']);
+    });
+
+    testWidgets('this phone is offline: Aisha is not blamed', (t) async {
+      await start(t, listening, offline: true);
+      rooms.noteSilence(true, 0);
+      rooms.noteSilence(true, 60000);
+      await rest(t, 3);
+      expect(box(t).read(roomSilentProvider), isFalse);
+      expect(find.text('Sync now'), findsOneWidget);
+    });
+  });
+
   testWidgets('the page follows the room by itself', (t) async {
     await start(t, lead(room(['Me'])));
     rooms.show(lead(room(['Me', 'Aisha'])));

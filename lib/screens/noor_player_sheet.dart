@@ -481,6 +481,7 @@ class _Header extends ConsumerWidget {
     final state = ref.watch(roomProvider);
     final room = state.room;
     final together = state.inRoom && room != null && room.members.length > 1;
+    final silent = ref.watch(roomSilentProvider);
     return Row(children: [
       if (details)
         NoorCircleButton(
@@ -502,7 +503,9 @@ class _Header extends ConsumerWidget {
                     ? 'Now playing'
                     : state.isStar
                         ? 'You lead the room'
-                        : '${room.starName} leads',
+                        : silent
+                            ? "${room.starName} isn't answering"
+                            : '${room.starName} leads',
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
