@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/services.dart';
+import 'mixed_queue.dart';
 import 'youtube_search_service.dart';
 import 'voice_requests.dart';
 import 'dart:async';
@@ -248,6 +249,21 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
   Song? _current;
   List<Song> _queue = [];
   int _idx = 0;
+
+  /// While shuffled: the mixed order. [_queue] is then its list, with the
+  /// song that plays first ([_idx] 0).
+  MixedQueue? _mix;
+
+  /// Songs the listener put in the queue that have not played yet, and all
+  /// that this handler was told about ([setQueued]).
+  final _waiting = <String>{};
+  final _toldQueued = <String>{};
+
+  /// The ones that came in since the last [setQueueOrder].
+  final _newQueued = <String>[];
+
+  @visibleForTesting
+  Random random = Random();
   int _tok = 0;
 
   /// The load token while a new song is being prepared (from the tap until
@@ -474,6 +490,10 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
   AudioPlayer get player => _player;
   int get cachedSongCount => _cache?.count ?? 0;
 
+  /// Done once Noor knows which songs are saved; before that [isCached] says
+  /// no to all of them.
+  Future<void> get cacheReady => _ensureCache();
+
   /// True when [videoId] is fully downloaded on this device.
   bool isCached(String videoId) => _cache?.contains(videoId) ?? false;
   int get cacheSizeBytes => _cache?.totalBytes ?? 0;
@@ -561,12 +581,86 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
   void setPlayMode(PlayMode mode) {
     _playMode = mode;
     nlog('[N] playMode → $mode');
+    final current = _current;
+    if (following || current == null || _queue.isEmpty) return;
+    if (mode == PlayMode.shuffle) {
+      if (_mix != null) return;
+      _mixUp(_queue, current);
+    } else {
+      if (_mix == null) return;
+      _unmix(current);
+    }
+    _publishQueue();
+    _scheduleNextPrefetch(_tok);
+  }
+
+  // ── Shuffle ───────────────────────────────────────────────────────────────
+
+  void _mixUp(List<Song> list, Song current) {
+    final mix =
+        _mix = MixedQueue(list, current, front: {..._waiting}, random: random);
+    _queue = mix.songs;
+    _idx = 0;
+  }
+
+  /// The list's own order again, around the song that plays. What the
+  /// listener queued and has not heard still comes next.
+  void _unmix(Song current) {
+    final waiting = _queue
+        .where((s) => s != current && _waiting.contains(s.videoId))
+        .toList();
+    _queue = [..._mix!.ordered]..removeWhere(waiting.contains);
+    _mix = null;
+    _idx = max(0, _queue.indexOf(current));
+    _queue.insertAll(_idx + 1, waiting);
+  }
+
+  /// [index] of the queue plays now.
+  void _goTo(int index) {
+    final mix = _mix;
+    if (mix == null) {
+      _idx = index;
+    } else {
+      mix.go(index);
+      _idx = 0;
+    }
+  }
+
+  void _forgetQueued() {
+    _waiting.clear();
+    _toldQueued.clear();
+    _newQueued.clear();
+  }
+
+  /// The songs the listener has put in the queue ("Add to queue"), told
+  /// before [setQueueOrder] brings the list with them in it. Shuffle keeps
+  /// them in front until they have played.
+  void setQueued(Iterable<String> ids) {
+    final all = ids.toSet();
+    final fresh = all.difference(_toldQueued)..remove(_current?.videoId);
+    _toldQueued
+      ..clear()
+      ..addAll(all);
+    _waiting
+      ..retainAll(all)
+      ..addAll(fresh);
+    _newQueued
+      ..removeWhere((id) => !all.contains(id))
+      ..addAll(fresh);
   }
 
   // ── Play / Load ───────────────────────────────────────────────────────────
 
   Future<void> playSong(Song song, {List<Song>? queue, int index = 0}) {
-    if (queue != null && queue.isNotEmpty) {
+    final mix = _mix;
+    final same = queue != null && MixedQueue.same(_queue, queue);
+    if (mix != null && same && _queue.contains(song)) {
+      // Another song of the shuffled queue: it goes on from there.
+      mix.go(_queue.indexOf(song));
+      _idx = 0;
+    } else if (queue != null && queue.isNotEmpty) {
+      _mix = null;
+      if (!same) _forgetQueued();
       _queue = List.from(queue);
       // Trust the song itself, not the caller's index: if it is not in the
       // list (stale UI, deleted entry) it is put in front so the queue and
@@ -578,6 +672,13 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
       } else {
         _idx = at;
       }
+      if (_playMode == PlayMode.shuffle && !following) _mixUp(_queue, song);
+    } else if (mix != null) {
+      if (!_queue.contains(song)) {
+        _queue.add(song);
+        mix.ordered.add(song);
+      }
+      _goTo(_queue.indexOf(song));
     } else if (!_queue.contains(song)) {
       _queue.add(song);
       _idx = _queue.length - 1;
@@ -607,6 +708,7 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
     // Stop moving bytes for whatever the user just left behind.
     _acquirer.cancelAll();
     _current = song;
+    _waiting.remove(song.videoId);
 
     // Still "playing" while the next song loads: telling Android "not
     // playing" takes away the music notification's protection, and in the
@@ -750,7 +852,8 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
       _mediaRefusals++;
       if (_mediaRefusals >= 2) {
         if (_tok != req.tok) return;
-        _notices.add('YouTube refused the audio download (HTTP 403) for this '
+        _notices.add(
+            'The music server refused the audio download (HTTP 403) for this '
             'device or network. Nothing is wrong with your connection.');
         _setError();
         return;
@@ -801,8 +904,9 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
     if (kind == FailureKind.network) {
       // We can reach the internet in general (checked above) but not YouTube:
       // typically broken DNS on this Wi-Fi. Skipping songs would not help.
-      _notices.add("Can't reach YouTube from this network (DNS/connection "
-          'failed). Try mobile data or a different DNS.');
+      _notices
+          .add("Can't reach the music server from this network (DNS/connection "
+              'failed). Try mobile data or a different DNS.');
       _setError();
       return;
     }
@@ -813,7 +917,7 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
         _waitFor(req, wait);
         return;
       }
-      _notices.add('YouTube is limiting requests from your network'
+      _notices.add('The music server is limiting requests from your network'
           '${wait > 0 ? ' — retrying in ${wait}s' : ''}');
       _setError();
       return;
@@ -869,9 +973,9 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
         if (cache.contains(_queue[i].videoId)) {
           nlog('[N] offline → playing downloaded "${_queue[i].title}"');
           _notices.add('Offline — playing downloaded songs');
-          _idx = i;
+          _goTo(i);
           _resetFailureCounters();
-          _requestLoad(_queue[i]);
+          _requestLoad(_queue[_idx]);
           _queueChanged.add(null);
           return;
         }
@@ -899,17 +1003,18 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
     final tok = req.tok;
     _waitTok = tok;
     _loadingTok = tok; // keep reporting "loading" while the player is idle
-    nlog('[N] YouTube busy → "${req.song.title}" waits ${seconds}s, '
+    nlog('[N] The music server busy → "${req.song.title}" waits ${seconds}s, '
         'then starts by itself (round $_waitRounds)');
-    _notices.add('YouTube is busy for your network. This song starts by '
-        'itself in ${seconds}s.');
+    _notices
+        .add('The music server is busy for your network. This song starts by '
+            'itself in ${seconds}s.');
     playbackState.add(playbackState.value.copyWith(
         processingState: AudioProcessingState.loading, playing: false));
     _retryTimer?.cancel();
     _retryTimer = Timer(Duration(seconds: seconds, milliseconds: 300), () {
       if (_tok != tok || _current != req.song) return;
       _waitTok = null;
-      nlog('[N] YouTube pause over → starting "${req.song.title}"');
+      nlog('[N] The music server pause over → starting "${req.song.title}"');
       _requestLoad(req.song, resumeAt: req.resumeAt);
     });
   }
@@ -919,7 +1024,7 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
     _retryTimer?.cancel();
     _waitTok = null;
     _loadingTok = null;
-    nlog('[N] waiting for YouTube cancelled (paused)');
+    nlog('[N] waiting for the music server cancelled (paused)');
     _setError();
   }
 
@@ -1022,6 +1127,8 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
     _current = null;
     _queue = [];
     _idx = 0;
+    _mix = null;
+    _forgetQueued();
     mediaItem.add(null);
     queue.add(const []);
     _queueChanged.add(null);
@@ -1039,13 +1146,8 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
       case PlayMode.repeatOne:
         return true;
       case PlayMode.shuffle:
-        if (_queue.length > 1) {
-          int next;
-          do {
-            next = Random().nextInt(_queue.length);
-          } while (next == _idx);
-          _idx = next;
-        }
+        // The order was decided before: the next one is the one shown.
+        if (_queue.length > 1) _goTo((_idx + 1) % _queue.length);
         return true;
       case PlayMode.sequential:
         if (_idx < _queue.length - 1) {
@@ -1078,7 +1180,11 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
   Future<void> skipToPrevious() async {
     if (_queue.isEmpty) return;
     _resetFailureCounters();
-    _idx = (_idx - 1 + _queue.length) % _queue.length;
+    if (_mix case final mix?) {
+      mix.back();
+    } else {
+      _idx = (_idx - 1 + _queue.length) % _queue.length;
+    }
     _requestLoad(_queue[_idx]);
     _queueChanged.add(null);
   }
@@ -1092,9 +1198,32 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
   void setQueueOrder(List<Song> songs) {
     final current = _current;
     if (current == null || !songs.contains(current)) return;
-    _queue = List.of(songs);
-    _idx = _queue.indexOf(current);
+    if (_mix case final mix?) {
+      mix.follow(songs, queued: [..._newQueued], waiting: _waiting);
+    } else {
+      _queue = List.of(songs);
+      _idx = _queue.indexOf(current);
+    }
+    _newQueued.clear();
     _publishQueue();
+  }
+
+  /// Only what comes after the current song, in the order of [songs]. The
+  /// list's own order (what "in order" brings back) stays.
+  void setUpcoming(List<Song> songs) {
+    final current = _current;
+    if (current == null || following) return;
+    final after = songs.where((s) => s != current).toList();
+    if (_mix case final mix?) {
+      mix.arrange(after);
+    } else {
+      // As many as before stay in front of it: they come after the last one.
+      final behind = max(0, after.length - _idx);
+      _queue = [...after.skip(behind), current, ...after.take(behind)];
+      _idx = after.length - behind;
+    }
+    _publishQueue();
+    _scheduleNextPrefetch(_tok);
   }
 
   /// Listening in a room: the star picks every song, so this phone never
@@ -1111,6 +1240,7 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
         Iterable.generate(next.length).every((i) => next[i] == _queue[i])) {
       return;
     }
+    _mix = null;
     _queue = next;
     _idx = 0;
     _publishQueue();
@@ -1123,6 +1253,9 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
     final current = _current;
     if (current != null) _idx = max(0, _queue.indexOf(current));
     _queue.insert(_queue.isEmpty ? 0 : _idx + 1, song);
+    if (_mix case final mix? when !mix.ordered.contains(song)) {
+      mix.ordered.insert(mix.ordered.indexOf(mix.current) + 1, song);
+    }
     _publishQueue();
   }
 
@@ -1130,6 +1263,7 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
   void append(Song song) {
     if (_queue.contains(song)) return;
     _queue.add(song);
+    _mix?.ordered.add(song);
     _publishQueue();
   }
 
@@ -1148,7 +1282,8 @@ class NebulaAudioHandler extends BaseAudioHandler with SeekHandler {
   void removeFromQueue(int index) {
     if (index < 0 || index >= _queue.length) return;
     final removingCurrent = index == _idx;
-    _queue.removeAt(index);
+    final removed = _queue.removeAt(index);
+    _mix?.ordered.remove(removed);
 
     if (_queue.isEmpty) {
       _idx = 0;

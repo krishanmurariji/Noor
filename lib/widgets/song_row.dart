@@ -372,7 +372,8 @@ class _NoorSongRowState extends ConsumerState<NoorSongRow>
     final playlistsNotifier = ref.read(playlistProvider.notifier);
     if (!playlistsNotifier.isLoaded) await playlistsNotifier.loaded;
     if (!mounted || _stage != _Stage.open || _menu != null) return;
-    final overlay = Overlay.of(context);
+    // The app's own overlay: the menu lies over the bar of the new frame too.
+    final overlay = Overlay.of(context, rootOverlay: true);
     final overlayBox = overlay.context.findRenderObject() as RenderBox?;
     final button =
         _playlistKey.currentContext?.findRenderObject() as RenderBox?;

@@ -118,7 +118,7 @@ class SongDetailsPanel extends ConsumerWidget {
               backgroundColor: t.ac.withOpacity(0.12)),
         ),
         const SizedBox(height: 8),
-        Text('Getting the details from YouTube…', style: note),
+        Text('Getting the details from the music server…', style: note),
       ];
     } else if (d == null) {
       body = [

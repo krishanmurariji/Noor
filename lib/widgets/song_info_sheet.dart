@@ -282,8 +282,8 @@ class _SongInfoSheetState extends ConsumerState<SongInfoSheet>
       if (stats.isEmpty) {
         return Text(
             d == null
-                ? 'More details could not be loaded right now (no connection or YouTube is busy).'
-                : 'YouTube gives no numbers for this one.',
+                ? 'More details could not be loaded right now (no connection or the music server is busy).'
+                : 'The music server gives no numbers for this one.',
             style: note);
       }
       return Column(

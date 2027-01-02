@@ -218,7 +218,8 @@ void main() {
       await t.pump(const Duration(milliseconds: 100));
     }
 
-    testWidgets('a liked song: My Favorites, headed Queue, with the same cards as Home',
+    testWidgets(
+        'a liked song: My Favorites, headed Queue, with the same cards as Home',
         (t) async {
       final songs = [
         song('a', 'First'),
@@ -234,8 +235,7 @@ void main() {
       expect(find.byType(NoorSongCard), findsNWidgets(3));
     });
 
-    testWidgets('a song in a playlist: the playlist, headed Queue',
-        (t) async {
+    testWidgets('a song in a playlist: the playlist, headed Queue', (t) async {
       final songs = [song('a', 'First'), song('b', 'Second')];
       SharedPreferences.setMockInitialValues({
         'nebula_liked': jsonEncode([songs[0].toMap()]),
@@ -253,8 +253,7 @@ void main() {
       expect(find.byType(NoorSongCard), findsNWidgets(2));
     });
 
-    testWidgets('nothing played before: just the playing song',
-        (t) async {
+    testWidgets('nothing played before: just the playing song', (t) async {
       await open(
           t,
           NebulaPlayerState(

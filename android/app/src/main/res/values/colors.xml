@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="launch_background">#FFFFFF</color>
-	<color name="ic_launcher_background">#F6EFE8</color>
+    <!-- Both are the page colour, NoorLook.page. -->
+    <color name="launch_background">#DFDDD8</color>
+    <color name="ic_launcher_background">#DFDDD8</color>
 </resources>

@@ -159,7 +159,7 @@ class _BackupSourcesDialogState extends State<_BackupSourcesDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Used automatically when YouTube blocks or breaks. None are built in: '
+              'Used automatically when the music server blocks or breaks. None are built in: '
               'public Piped/Invidious servers are often blocked or shut down, so '
               'add one that works for you (or your own), one https address per '
               'line. Leave empty to turn this off.',

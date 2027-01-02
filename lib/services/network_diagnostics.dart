@@ -17,9 +17,9 @@ class DiagnosticResult {
 
 /// Hosts whose DNS the app depends on, with the reason.
 const diagnosticHosts = <String, String>{
-  'www.youtube.com': 'YouTube (search, video info)',
-  'youtubei.googleapis.com': 'YouTube player API',
-  'redirector.googlevideo.com': 'YouTube audio servers',
+  'www.youtube.com': 'Music server (search, song info)',
+  'youtubei.googleapis.com': 'Player server',
+  'redirector.googlevideo.com': 'Audio server',
   'github.com': 'solver script download',
   'www.google.com': 'general internet',
 };
@@ -94,7 +94,7 @@ String adviceFor(List<DiagnosticResult> results) {
   }
   final failedYoutubeDns = [youtube, api, media].any((r) => r != null && !r.ok);
   if (google != null && google.ok && failedYoutubeDns) {
-    return 'Your network resolves general sites but NOT YouTube. This is a DNS '
+    return 'Your network resolves general sites but NOT the music server. This is a DNS '
         'problem on this Wi-Fi/ISP. Fix: Settings → Connections → More '
         'connection settings → Private DNS → "Private DNS provider hostname" → '
         'dns.google. Or switch to mobile data.';
@@ -105,16 +105,16 @@ String adviceFor(List<DiagnosticResult> results) {
   }
   if (http != null && !http.ok) {
     if (http.detail.contains('429')) {
-      return 'YouTube is rate limiting this network (HTTP 429). Wait an hour or '
+      return 'The music server is rate limiting this network (HTTP 429). Wait an hour or '
           'switch to mobile data.';
     }
     if (http.detail.contains('403')) {
-      return 'YouTube refuses requests from this network (HTTP 403). Try mobile '
+      return 'The music server refuses requests from this network (HTTP 403). Try mobile '
           'data.';
     }
-    return 'DNS works but YouTube does not answer over HTTPS (${http.detail}). '
+    return 'DNS works but the music server does not answer over HTTPS (${http.detail}). '
         'Try mobile data.';
   }
-  return 'The network looks fine. If songs still fail, YouTube is refusing the '
+  return 'The network looks fine. If songs still fail, the music server is refusing the '
       'audio download for this IP (look for "403" or "unplayable" in the log).';
 }

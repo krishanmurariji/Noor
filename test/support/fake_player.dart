@@ -46,7 +46,6 @@ class FakePlayer extends AudioPlayerPlatform {
   Duration buffered = Duration.zero;
   bool playing = false;
 
-
   void _emit() => _events.add(PlaybackEventMessage(
         processingState: state,
         updateTime: DateTime.now(),
@@ -138,13 +137,15 @@ class FakePlayer extends AudioPlayerPlatform {
   Future<SetPitchResponse> setPitch(SetPitchRequest r) async =>
       SetPitchResponse();
   @override
-  Future<SetSkipSilenceResponse> setSkipSilence(SetSkipSilenceRequest r) async =>
+  Future<SetSkipSilenceResponse> setSkipSilence(
+          SetSkipSilenceRequest r) async =>
       SetSkipSilenceResponse();
   @override
   Future<SetLoopModeResponse> setLoopMode(SetLoopModeRequest r) async =>
       SetLoopModeResponse();
   @override
-  Future<SetShuffleModeResponse> setShuffleMode(SetShuffleModeRequest r) async =>
+  Future<SetShuffleModeResponse> setShuffleMode(
+          SetShuffleModeRequest r) async =>
       SetShuffleModeResponse();
   @override
   Future<SetShuffleOrderResponse> setShuffleOrder(

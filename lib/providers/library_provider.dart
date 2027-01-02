@@ -101,11 +101,24 @@ class LikedNotifier extends StateNotifier<List<Song>> {
   /// Completes when the saved list has been read from the device.
   late final Future<void> loaded;
 
+  /// The saved list was there but could not be read: what is missing here was
+  /// not removed by anybody.
+  bool unreadable = false;
+
+  /// What phone and account have together (signed in with Google).
+  Future<void> replace(List<Song> songs) async {
+    state = songs;
+    await _save();
+    unreadable = false;
+  }
+
   Future<void> _load() async {
     final p = await SharedPreferences.getInstance();
     final raw = p.getString(_kLiked);
-    final loaded = decodeList<Song>(raw, _parseSong,
-        onCorrupt: (_) => _backupCorrupt(p, _kLiked, raw));
+    final loaded = decodeList<Song>(raw, _parseSong, onCorrupt: (_) {
+      unreadable = true;
+      _backupCorrupt(p, _kLiked, raw);
+    });
     if (!mounted) return;
     // Merge: keep anything the user liked while this was still loading.
     // Merge: keep anything the user liked while this was still loading
@@ -210,12 +223,26 @@ class PlaylistNotifier extends StateNotifier<List<Playlist>> {
   /// True once the saved playlists have been read.
   bool isLoaded = false;
 
+  /// The saved list was there but could not be read: what is missing here was
+  /// not removed by anybody.
+  bool unreadable = false;
+
+  /// What phone and account have together (signed in with Google).
+  Future<void> replace(List<Playlist> playlists) async {
+    state = playlists;
+    await _save();
+    unreadable = false;
+  }
+
   Future<void> _load() async {
     final p = await SharedPreferences.getInstance();
     final raw = p.getString(_kPlaylists);
     final loaded = decodeList<Playlist>(
         raw, (m) => Playlist.fromMap(m).id.isEmpty ? null : Playlist.fromMap(m),
-        onCorrupt: (_) => _backupCorrupt(p, _kPlaylists, raw));
+        onCorrupt: (_) {
+      unreadable = true;
+      _backupCorrupt(p, _kPlaylists, raw);
+    });
     if (!mounted) return;
     state = [
       for (final l in [
@@ -263,11 +290,34 @@ class PlaylistNotifier extends StateNotifier<List<Playlist>> {
 
   Future<Playlist> create(String name) async {
     if (isFull) throw const PlaylistLimitException();
-    final pl = Playlist(
-        id: '${DateTime.now().microsecondsSinceEpoch}', name: keptName(name));
+    // Some clocks tick slowly: two playlists made in the same tick would share
+    // an id, and a song put into one would show up in both.
+    var id = DateTime.now().microsecondsSinceEpoch;
+    while (state.any((p) => p.id == '$id')) {
+      id++;
+    }
+    final pl = Playlist(id: '$id', name: keptName(name));
     state = [...state, pl];
     await _save();
     return pl;
+  }
+
+  /// A new playlist with [song] in it. Playlists without songs show nowhere,
+  /// so one of them must not keep its name or its place from a new one.
+  Future<Playlist> createWith(String name, Song song) async {
+    final kept = keptName(name).toLowerCase();
+    final filled = state.where((p) => p.songs.isNotEmpty).toList();
+    if (isFull) {
+      if (filled.length < state.length) state = filled;
+    } else {
+      state = [
+        for (final p in state)
+          if (p.songs.isNotEmpty || p.name.trim().toLowerCase() != kept) p
+      ];
+    }
+    final made = await create(name);
+    await addSong(made.id, song);
+    return state.firstWhere((p) => p.id == made.id, orElse: () => made);
   }
 
   Future<void> delete(String id) async {

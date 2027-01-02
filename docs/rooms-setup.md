@@ -29,6 +29,18 @@ in this build of Noor yet."
 Neither value is a password. Every Firebase app ships both inside the APK.
 The rules decide who may read or write.
 
+## Signing in with Google (optional)
+
+1. **Authentication → Sign-in method → Google → Enable.**
+2. **Project settings → General → Your apps:** add the Android app
+   `com.noor.music` with the SHA-1 of the release key.
+3. **Paste the rules again** (step 4 above) whenever
+   `firebase/database.rules.json` has changed.
+
+Each person has one library at `users/{uid}/library`. Only they can read,
+write or delete it, and only when signed in with Google. A write must name the
+version it replaces, so two phones never overwrite each other.
+
 ## What the rules allow
 
 - Only people in a room can read it. Anyone signed in can read a room's
@@ -44,6 +56,7 @@ The rules decide who may read or write.
 ## Data
 
 ```
+users/{uid}/library {v, rev, was, at, liked, playlists, singers, albums}
 rooms/{CODE}/info      {name, star, starName, at}
             /members   {uid: {name, at, seen}}
             /knocks    {uid: {name, at, answer?}}   answer: "no" | "blocked"

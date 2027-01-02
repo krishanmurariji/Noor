@@ -29,8 +29,8 @@ npx firebase-tools emulators:exec --only database --project noor-rules-test "npm
 | Responsive | Overflow on small/large screens and large text | `responsive_test`, `new_screens_responsive_a11y_test` | every push |
 | Accessibility | TalkBack users locked out | `accessibility_test`, `new_screens_responsive_a11y_test` | every push |
 | Performance | Slowness with a big library | `performance_test`, `perf_new_features_test` | every push |
-| Compatibility | Android versions and devices | `compatibility_test`, emulator runs | every push / branch pushes |
-| End to end on Android | The real app on a real Android system | `integration_test/` | branch pushes (Emulator tests) |
+| Compatibility | Android versions and devices | `compatibility_test`, emulator runs | every push / when the phone side changes |
+| End to end on Android | The real app on a real Android system | `integration_test/` | branch pushes that change `lib/services`, `android` or packages (Emulator tests); by hand before a release |
 | Manual | Sound, Bluetooth, battery, several phones | `docs/ACCEPTANCE.md` | by hand, after big changes |
 
 ## Security

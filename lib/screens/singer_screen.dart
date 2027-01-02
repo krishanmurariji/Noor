@@ -19,6 +19,9 @@ import '../theme/noor_song_card.dart';
 import '../widgets/album_sleeve.dart';
 import '../widgets/song_row.dart';
 import 'mini_player.dart';
+import 'noor_library.dart' show openAlbumPage;
+import 'noor_singers.dart' show openSingerPage;
+import 'noor_stage_scope.dart';
 import 'search_screen.dart';
 
 /// The album being played (its record turns in lists).
@@ -42,15 +45,21 @@ _From _ofSinger(String id, String name) => (id: id, title: name);
 /// Opens a singer's page. With only a [name] (the player's artist line), the
 /// page finds the singer first.
 void openSinger(BuildContext context, {ArtistRef? artist, String? name}) {
+  if (NoorStageScope.showing != null) {
+    return openSingerPage(context, artist: artist, name: name);
+  }
   HapticFeedback.selectionClick();
-  Navigator.of(context).push(MaterialPageRoute(
+  NoorStageScope.pages(context).push(MaterialPageRoute(
+      settings: NoorPage.singer.route,
       builder: (_) => SingerScreen(artist: artist, name: name)));
 }
 
 void openAlbum(BuildContext context, AlbumRef album) {
+  if (NoorStageScope.showing != null) return openAlbumPage(context, album);
   HapticFeedback.selectionClick();
-  Navigator.of(context)
-      .push(MaterialPageRoute(builder: (_) => AlbumScreen(album: album)));
+  NoorStageScope.pages(context).push(MaterialPageRoute(
+      settings: NoorPage.list.route,
+      builder: (_) => AlbumScreen(album: album)));
 }
 
 final _singerByNameProvider =
@@ -71,7 +80,8 @@ class _Frame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = NoorTheme.of(context);
-    return Scaffold(
+    return NoorOldPage(
+        child: Scaffold(
       backgroundColor: t.bg,
       body: Column(children: [
         SizedBox(height: MediaQuery.paddingOf(context).top + 14),
@@ -93,7 +103,7 @@ class _Frame extends StatelessWidget {
           ]),
         ),
       ]),
-    );
+    ));
   }
 }
 
@@ -130,7 +140,9 @@ class _Failed extends ConsumerWidget {
                   _Pill('Search "${name!.trim()}"', filled: true, onTap: () {
                     ref.read(searchProvider.notifier).search(name!);
                     Navigator.of(context).pushReplacement(MaterialPageRoute(
-                        builder: (_) => SearchPage(initialQuery: name)));
+                        settings: NoorPage.search.route,
+                        builder: (_) => NoorOldPage(
+                            child: SearchPage(initialQuery: name))));
                   }),
               ]),
         ]),
@@ -283,7 +295,7 @@ class SingerScreen extends ConsumerWidget {
       loading: () => _Frame(child: _loading(t)),
       error: (e, _) => _Frame(
           child: _Failed(
-              message: 'Could not reach YouTube Music.',
+              message: 'Could not reach the music server.',
               retry: () => ref.invalidate(_singerByNameProvider(name!)),
               name: name)),
       data: (a) => a == null
@@ -418,6 +430,7 @@ class _SingerPage extends ConsumerWidget {
                 key: const ValueKey('see-all-songs'),
                 icon: Icons.queue_music_rounded,
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    settings: NoorPage.songs.route,
                     builder: (_) => SingerSongsScreen(page: page)))),
           ),
         ],
@@ -1163,7 +1176,7 @@ class SavedSingerSongs extends ConsumerWidget {
       error: (e, _) => _Failed(
           message: e is YtMusicException
               ? e.message
-              : 'Could not reach YouTube Music.',
+              : 'Could not reach the music server.',
           retry: () => ref.invalidate(singerPageProvider(singer.id)),
           name: singer.name),
       data: (p) => _savedSongs(

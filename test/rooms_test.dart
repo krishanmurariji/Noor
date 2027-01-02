@@ -29,6 +29,59 @@ class _P extends StateNotifier<NebulaPlayerState> implements PlayerNotifier {
   dynamic noSuchMethod(Invocation i) => null;
 }
 
+/// A player with a song of three minutes that stops at its end, as the
+/// real one does.
+class _EndingPlayer implements FollowPlayer {
+  _EndingPlayer({this.id, this.at = 0, this.on = false});
+  String? id;
+  int at;
+  bool on;
+  final did = <String>[];
+
+  void run(int ms) {
+    if (on) at = (at + ms).clamp(0, 180000);
+  }
+
+  @override
+  String? get songId => id;
+  @override
+  Duration get position => Duration(milliseconds: at);
+  @override
+  Duration? get duration => id == null ? null : const Duration(minutes: 3);
+  @override
+  bool get playing => on;
+  @override
+  bool get loading => false;
+  @override
+  void load(Song song) {
+    did.add('load ${song.videoId}');
+    id = song.videoId;
+    at = 0;
+    on = true;
+  }
+
+  @override
+  void seek(Duration to) {
+    did.add('seek');
+    at = to.inMilliseconds.clamp(0, 180000);
+  }
+
+  @override
+  void play() {
+    did.add('play');
+    on = true;
+  }
+
+  @override
+  void pause() {
+    did.add('pause');
+    on = false;
+  }
+
+  @override
+  void setSpeed(double speed) {}
+}
+
 class _FakePlayer implements FollowPlayer {
   double pos = 35000;
   final seeks = <Duration>[];
@@ -36,6 +89,8 @@ class _FakePlayer implements FollowPlayer {
   String? get songId => _song.videoId;
   @override
   Duration get position => Duration(milliseconds: pos.round());
+  @override
+  Duration? get duration => null;
   @override
   bool get playing => true;
   @override
@@ -229,8 +284,8 @@ void main() {
       expect(rohan.state.isStar, isTrue);
       expect(aanya.state.isListener, isTrue);
       expect(rohan.state.room!.asks, isEmpty);
-      expect(events['r'], contains("You're the star now"));
-      expect(events['a'], contains('Rohan is the star now'));
+      expect(events['r'], contains('You lead the room now'));
+      expect(events['a'], contains('Rohan leads the room now'));
     });
 
     test('the star leaving hands the room on; the last one out ends it',
@@ -394,6 +449,60 @@ void main() {
       expect(p.seeks, hasLength(2));
       f.tick(at(1), serverNow: 6000, nowMs: 9000);
       expect(p.seeks, hasLength(2));
+    });
+
+    // Runs a listener from [from] to [to] (the room's time), twice a second.
+    void follow(
+        RoomFollower f, _EndingPlayer p, RoomPlay play, int from, int to) {
+      for (var t = from; t < to; t += 500) {
+        p.run(500);
+        f.tick(play, serverNow: t, nowMs: t);
+      }
+    }
+
+    test('the star goes silent: the song ends once, then the phone rests', () {
+      final p = _EndingPlayer(id: _song.videoId, at: 170000, on: true);
+      final f = RoomFollower(p);
+      // The last message: ten seconds before the end. Then nothing.
+      const last = RoomPlay(_song, 170000, true, 0);
+      follow(f, p, last, 500, 10 * 60 * 1000);
+      expect(p.did, ['pause'], reason: 'no jumping past the end');
+      expect(f.waiting, isTrue);
+      // The star is back with the next song.
+      follow(f, p, const RoomPlay(_other, 0, true, 600000), 600000, 601000);
+      expect(p.did.last, 'load ${_other.videoId}');
+      expect(f.waiting, isFalse);
+    });
+
+    test('the star is back and plays the same song again: it plays here too',
+        () {
+      final p = _EndingPlayer(id: _song.videoId, at: 170000, on: true);
+      final f = RoomFollower(p);
+      follow(f, p, const RoomPlay(_song, 170000, true, 0), 500, 120000);
+      expect(p.on, isFalse);
+      follow(f, p, const RoomPlay(_song, 1000, true, 120000), 120000, 123000);
+      expect(p.on, isTrue);
+      expect(p.at, lessThan(10000));
+    });
+
+    test('the star is a moment late with the next song: nothing is paused', () {
+      final p = _EndingPlayer(id: _song.videoId, at: 175000, on: true);
+      final f = RoomFollower(p);
+      follow(f, p, const RoomPlay(_song, 175000, true, 5000), 5500, 20000);
+      expect(p.did, isEmpty);
+      expect(f.waiting, isFalse);
+    });
+
+    test('back in a room whose star left long ago: the old song stays off', () {
+      final p = _EndingPlayer();
+      final f = RoomFollower(p);
+      const old = RoomPlay(_song, 170000, true, 0);
+      const later = 105 * 60 * 1000;
+      follow(f, p, old, later, later + 60000);
+      expect(p.did, isEmpty);
+      follow(f, p, const RoomPlay(_song, 5000, true, later + 60000),
+          later + 60000, later + 61000);
+      expect(p.did.first, 'load ${_song.videoId}');
     });
 
     RoomPlay play({bool playing = true, int pos = 30000, Song? song}) =>

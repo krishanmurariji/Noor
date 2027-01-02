@@ -9,7 +9,10 @@ void main() {
   test('last session comes back under a divider, this one is kept too',
       () async {
     final dir = await Directory.systemTemp.createTemp('noor_log');
-    addTearDown(() => dir.delete(recursive: true));
+    addTearDown(() {
+      AppLog.instance.closeFile();
+      return dir.delete(recursive: true);
+    });
     File('${dir.path}/noor_log.txt').writeAsStringSync(
         '10:00:00.000  [N] playing\n10:00:01.000  [R] sync\n');
     final log = AppLog.instance..clear();

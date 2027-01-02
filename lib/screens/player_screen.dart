@@ -401,7 +401,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
 
     final status = loading || _swapping
         ? (loading && ps.cooldownSeconds > 0
-            ? 'YouTube is busy for your network · plays in ${ps.cooldownSeconds}s'
+            ? 'The music server is busy for your network · plays in ${ps.cooldownSeconds}s'
             : 'Loading…')
         : isError
             ? (ps.cooldownSeconds > 0

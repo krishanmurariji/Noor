@@ -1,12 +1,14 @@
 name: Android APK
 
 # What triggers a build, and what it produces:
-#   push to master / claude/**  → a release "build-<number>", marked latest
+#   push to master              → a release "build-<number>", marked latest
+#   push to claude/**           → a test version "build-<number>", marked
+#                                 pre-release: never the public download
 #   push of a tag like v1.2.0   → a permanent, versioned GitHub Release
 #   manual "Run workflow"       → same as a branch push
 #
 # Stable download link for the phone / the future website:
-#   https://github.com/<owner>/<repo>/releases/latest/download/noor.apk   (newest build)
+#   https://github.com/<owner>/<repo>/releases/latest/download/noor.apk   (newest master build)
 
 on:
   push:
@@ -14,8 +16,14 @@ on:
     tags: ["v*"]
     # The website alone is not a new version of the app (phones would
     # otherwise update to an identical build).
-    paths-ignore: ["website/**", ".github/workflows/pages.yml", "tool/probes/**",
-                   ".github/workflows/artist-probe.yml"]
+    # Nor are the design files, the guides and the other checks.
+    paths-ignore: ["website/**", "design/**", "docs/**", "**/*.md",
+                   "tool/probes/**", "integration_test/**", "firebase/**",
+                   ".github/workflows/pages.yml",
+                   ".github/workflows/artist-probe.yml",
+                   ".github/workflows/ci.yml",
+                   ".github/workflows/security.yml",
+                   ".github/workflows/emulator.yml"]
   workflow_dispatch:
 
 permissions:
@@ -49,6 +57,11 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+
+      # On claude/** this is the only place the code is checked (ci.yml would
+      # do the same work a second time). Nothing is published when it fails.
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Test
         run: flutter test
@@ -160,13 +173,20 @@ jobs:
             echo
             echo "SHA-256: \`$(cut -d' ' -f1 noor.apk.sha256)\`"
           } > notes.md
-          # Each build is its own release (build-<number>), marked "latest", so
+          # Each build is its own release (build-<number>). Only master is
+          # marked "latest", so
           #   https://github.com/<owner>/<repo>/releases/latest/download/noor.apk
-          # always serves the newest APK. This works with "immutable releases"
-          # turned on (a release tag can never be reused, so none is).
+          # always serves the newest master APK, never a test version. This
+          # works with "immutable releases" turned on (a release tag can never
+          # be reused, so none is).
+          if [ "$GITHUB_REF_NAME" = "master" ]; then
+            KIND=(--latest)
+          else
+            KIND=(--prerelease --latest=false)
+          fi
           TAG="build-${{ steps.ver.outputs.number }}"
           gh release create "$TAG" noor.apk noor.apk.sha256 \
-            --latest \
+            "${KIND[@]}" \
             --target "$GITHUB_SHA" \
             --title "Noor build #${{ steps.ver.outputs.number }} (${SHORT})" \
             --notes-file notes.md

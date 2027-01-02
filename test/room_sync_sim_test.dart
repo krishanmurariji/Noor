@@ -54,6 +54,8 @@ class _Player implements FollowPlayer {
   Duration get position => Duration(
       milliseconds: (pos + (rng.nextDouble() * 2 - 1) * noiseMs).round());
   @override
+  Duration? get duration => null; // the simulated songs never end
+  @override
   bool get playing => isPlaying && loadedAt < 0;
   @override
   bool get loading => loadedAt >= 0;
@@ -328,14 +330,15 @@ void main() {
       }
     });
 
-    test('a shaky connection (a 2 s drop-out every 20 s): still together',
-        () {
+    test('a shaky connection (a 2 s drop-out every 20 s): still together', () {
       for (var seed = 400; seed < 420; seed++) {
         final rng = Random(seed);
         final r = simulate(seed,
             up: _Net(rng, 15, 60),
             down: _Net(rng, 15, 60),
-            outages: [for (var t = 20000; t < 160000; t += 20000) (t, t + 2000)]);
+            outages: [
+              for (var t = 20000; t < 160000; t += 20000) (t, t + 2000)
+            ]);
         expect(r.pct(.95), lessThan(60), reason: 'seed $seed: ${r.describe()}');
       }
     });
@@ -381,6 +384,5 @@ void main() {
             reason: 'seed $seed: ${r.describe()}');
       }
     });
-
   });
 }

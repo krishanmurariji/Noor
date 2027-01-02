@@ -22,6 +22,7 @@ import '../theme/noor_palette.dart';
 import '../theme/noor_artwork.dart';
 import '../providers/singer_provider.dart';
 import '../services/ytmusic_service.dart';
+import 'noor_stage_scope.dart';
 import 'singer_screen.dart';
 import '../theme/noor_song_card.dart';
 import '../theme/ripple_ring_clipper.dart';
@@ -123,7 +124,10 @@ List<String> mergeHomeOrder(List<String> saved, List<String> tabIds) {
 }
 
 class HomeScreen extends ConsumerStatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.tab = HomeTab.library});
+
+  /// The slider it starts on.
+  final HomeTab tab;
 
   @override
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
@@ -135,7 +139,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   /// Which slider the switch on top shows, and the card each one was last
   /// left on (so switching back lands where you were).
-  HomeTab _tab = HomeTab.library;
+  late HomeTab _tab = widget.tab;
   final Map<HomeTab, String> _lastCard = {};
 
   /// Picks which song's artwork fills each slider card; new every launch.
@@ -158,6 +162,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 
   void _openSearch() {
+    // In the new frame search is a page of its own.
+    if (NoorStageScope.of(context) case final stage?) {
+      return stage.open(NoorPage.search);
+    }
     HapticFeedback.selectionClick();
     setState(() => _searching = true);
     Future.delayed(const Duration(milliseconds: 280), () {
@@ -167,6 +175,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   void _openSettings() {
     HapticFeedback.selectionClick();
+    if (NoorStageScope.of(context) case final stage?) {
+      return stage.open(NoorPage.settings);
+    }
     Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
   }
@@ -1243,7 +1254,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             ),
             // A soft fade under the bottom card, so it reads as floating
             // above the list.
-            if (ps.displaySong != null || ref.watch(lastPlayedProvider) != null)
+            if (NoorStageScope.of(context) == null &&
+                (ps.displaySong != null ||
+                    ref.watch(lastPlayedProvider) != null))
               Positioned(
                 left: 0,
                 right: 0,

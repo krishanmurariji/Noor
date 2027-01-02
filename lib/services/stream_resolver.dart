@@ -137,7 +137,7 @@ class StreamResolver<T> {
     final secs = min(20 * pow(2, _rateLimitStreak - 1).toInt(), 600);
     _rateLimitedUntil = _now().add(Duration(seconds: secs));
     log?.call(
-        'YouTube is rate limiting this network: pausing lookups for ${secs}s');
+        'The music server is rate limiting this network: pausing lookups for ${secs}s');
   }
 
   void _onHardFail(int i) {

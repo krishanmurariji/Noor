@@ -26,6 +26,10 @@ class NoorArtwork extends StatelessWidget {
   @visibleForTesting
   static ImageProvider? Function(String url)? debugImageFor;
 
+  /// The picture at [url] itself, to know when it has come.
+  static ImageProvider providerFor(String url) =>
+      debugImageFor?.call(url) ?? CachedNetworkImageProvider(url);
+
   @override
   Widget build(BuildContext context) {
     if (url.isEmpty) return const SizedBox.expand();
@@ -82,6 +86,7 @@ class _PhoneArt extends StatelessWidget {
           if (bytes == null || bytes.isEmpty) return const SizedBox.expand();
           return Image.memory(bytes,
               fit: fit,
+              filterQuality: FilterQuality.medium,
               width: double.infinity,
               height: double.infinity,
               gaplessPlayback: true);

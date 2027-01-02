@@ -72,6 +72,9 @@ abstract class FollowPlayer {
 
   /// Where the song is now, by the player.
   Duration get position;
+
+  /// How long the song is; null while that is not known.
+  Duration? get duration;
   bool get playing;
 
   /// Loading a song (nothing to measure yet).
@@ -125,6 +128,13 @@ const kRoomSettleMs = 1500;
 /// there by speed for many seconds.
 const kRoomStuckMs = 250;
 const kRoomStuckForMs = 3000;
+
+/// A star that plays sends its place every 5 s. Nothing for this long: its
+/// phone is asleep, closed or without internet.
+const kRoomSilentMs = 30000;
+
+/// A message this old says nothing about now: its song is not started.
+const kRoomOldPlayMs = 10 * 60 * 1000;
 
 /// What a listener's player should do to match the star's [play].
 ///
@@ -239,6 +249,7 @@ class RoomFollower {
   void resync() => _force = true;
 
   void reset() {
+    waiting = false;
     _force = false;
     _syncSeen = null;
     _last = null;
@@ -262,12 +273,47 @@ class RoomFollower {
 
   int? _offSince;
 
+  /// The song is over and the star's phone is silent: nothing plays here
+  /// until it sends something again.
+  bool waiting = false;
+
+  /// The star's place is counted on from its last message. When the star's
+  /// phone goes silent that place runs past the end of the song, where
+  /// nothing can follow: this phone lets the song end and waits for the next
+  /// message, instead of jumping to the end again and again.
+  bool _songIsOver(RoomPlay play, int serverNow) {
+    final song = play.song;
+    if (song == null || !play.playing || player.loading) return false;
+    final age = serverNow - play.at;
+    if (player.songId != song.videoId) return waiting = age > kRoomOldPlayMs;
+    final end = player.duration;
+    if (end == null || end <= Duration.zero) return false;
+    final past = (play.positionAt(serverNow) - end).inMilliseconds;
+    if (past < 0) return false;
+    driftMs = null;
+    _offSince = null;
+    _settleUntil = null;
+    _setSpeed(1.0);
+    // Nobody is there: rest, so the phone does not stay awake for silence.
+    waiting = age > kRoomSilentMs && past > 3000;
+    if (waiting && player.playing) {
+      log?.call('[R] the star is silent for ${age ~/ 1000}s and the song is '
+          'over: waiting');
+      player.pause();
+      // Whatever the star does next is new, also the same song once more.
+      _last = null;
+    }
+    return true;
+  }
+
   void tick(RoomPlay? play,
       {required int serverNow, required int nowMs, int? clockRtt}) {
+    waiting = false;
     if (play == null) return;
     // The star asked everyone to sync.
     if (_syncSeen != null && play.sync != _syncSeen) _force = true;
     _syncSeen = play.sync;
+    if (_songIsOver(play, serverNow)) return;
     final settling = _settleUntil != null && nowMs < _settleUntil!;
     final step = followStep(
       play: play,
@@ -290,7 +336,10 @@ class RoomFollower {
     }
     driftMs = step.driftMs;
     final off = step.driftMs;
-    if (off != null && off.abs() > kRoomStuckMs && !player.loading && !settling) {
+    if (off != null &&
+        off.abs() > kRoomStuckMs &&
+        !player.loading &&
+        !settling) {
       _offSince ??= nowMs;
       if (nowMs - _offSince! >= kRoomStuckForMs && !_force) {
         _force = true;

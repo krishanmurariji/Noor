@@ -1,19 +1,26 @@
 # Building and releasing the Android app
 
 Every push to `master` or a `claude/**` branch builds a release APK in GitHub
-Actions and publishes it as its own release, `build-<number>`, marked
-**latest**. Pushing a tag like `v1.0.0` publishes a versioned release (also
+Actions and publishes it as its own release, `build-<number>`. A build from
+`master` is marked **latest**: it is the public download and what phones update
+to. A build from any other branch is a test version, marked **Pre-release**:
+it is on the releases page, but it never becomes the download and no phone
+updates to it. Pushing a tag like `v1.0.0` publishes a versioned release (also
 marked latest). No release tag is ever reused, so this works with GitHub's
 *immutable releases* setting on.
 
 | What | Link (replace `OWNER/REPO`) |
 |---|---|
-| Newest build | `https://github.com/OWNER/REPO/releases/latest/download/noor.apk` |
-| Every build | `https://github.com/OWNER/REPO/releases` |
+| Newest `master` build | `https://github.com/OWNER/REPO/releases/latest/download/noor.apk` |
+| Every build, test versions too | `https://github.com/OWNER/REPO/releases` |
 
 Open the link on the phone, download, install. Or install
 [Obtainium](https://github.com/ImranR98/Obtainium) and add the repo URL: it
-watches the releases and offers every new build as an update.
+watches the releases and offers every new `master` build as an update (test
+versions only if you turn on "Include prereleases").
+
+A test version is signed with the same key and has the same name, so it
+installs over Noor and keeps your library.
 
 ## One-time setup: the signing key
 
@@ -54,8 +61,11 @@ Until the secrets exist, branch builds still work (debug key, with a warning in
 the run log) but **tag builds refuse to publish**, so a versioned release can
 never be signed with a throwaway key.
 
-The first time you install a CI build, uninstall any copy you installed with
-`flutter run` first: it was signed with your local debug key.
+`flutter run` installs a second app, "Noor dev" (`com.noor.music.dev`), beside
+the real Noor. It has its own, empty library. Never uninstall the real Noor to
+try something: that deletes its library. (Copies that `flutter run` made
+before "Noor dev" existed are signed with your local debug key; a CI build
+cannot install over those.)
 
 ## Cutting a versioned release
 

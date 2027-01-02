@@ -40,7 +40,7 @@ IslandKind islandKindFor(String message) {
   final m = message.toLowerCase();
   bool has(List<String> words) => words.any(m.contains);
   if (m.startsWith('back online')) return IslandKind.online;
-  if (has(['offline', 'no connection', "can't reach youtube"])) {
+  if (has(['offline', 'no connection', "can't reach the music server"])) {
     return IslandKind.offline;
   }
   if (has(['updating noor', 'update'])) return IslandKind.update;

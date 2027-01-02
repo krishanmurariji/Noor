@@ -11,13 +11,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app.dart';
 import 'app_version.dart';
 import 'providers/library_provider.dart';
-import 'theme/noor_palette.dart';
+import 'theme/noor_licenses.dart';
 import 'services/app_log.dart';
 import 'services/exit_reasons.dart';
 import 'services/cpu_watch.dart';
+import 'services/music_guard.dart';
 import 'package:path_provider/path_provider.dart';
 import 'services/audio_handler.dart';
 import 'services/launch_requests.dart';
+import 'widgets/noor3/noor_mark.dart';
 
 /// Platforms the audio stack (just_audio + audio_service) really supports.
 bool get isSupportedPlatform {
@@ -34,6 +36,7 @@ bool get isSupportedPlatform {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  addNoorLicenses();
 
   // Nothing may fail silently: every uncaught error lands in the Playback Log
   // (Settings → Playback Log) instead of vanishing or killing the app.
@@ -70,6 +73,7 @@ Future<void> main() async {
   nlog('[N] Noor ${AppVersion.label} started');
   unawaited(logPastExits());
   unawaited(CpuWatch.instance.start());
+  unawaited(MusicGuard.instance.start());
 
   unawaited(_removeLegacyApiKey());
   runApp(const _Bootstrap());
@@ -141,17 +145,8 @@ class _BootstrapState extends State<_Bootstrap> {
                 FilledButton(onPressed: _retry, child: const Text('Try again')),
           );
         }
-        // While the audio service starts: the same white screen with the
-        // Noor girl as the launch screen, so the two join up seamlessly.
-        return const ColoredBox(
-          color: NoorColors.ivory,
-          child: Center(
-            child: Image(
-              image: AssetImage('assets/images/noor_girl.png'),
-              height: 152,
-            ),
-          ),
-        );
+        // While the audio service starts: the launch screen goes on.
+        return const NoorOpening();
       },
     );
   }
@@ -163,7 +158,8 @@ class _UnsupportedPlatformApp extends StatelessWidget {
   Widget build(BuildContext context) => const _MessageApp(
         icon: Icons.phone_android_rounded,
         title: 'Run Nebula on Android or iOS',
-        message: 'Browsers block requests to YouTube and this platform has no '
+        message:
+            'Browsers block requests to the music server and this platform has no '
             'audio backend, so Nebula only works as a phone app.',
       );
 }

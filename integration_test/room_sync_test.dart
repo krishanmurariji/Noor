@@ -70,6 +70,8 @@ class _Follow implements FollowPlayer {
   @override
   Duration get position => p.position;
   @override
+  Duration? get duration => p.duration;
+  @override
   bool get playing => p.playing && p.processingState == ProcessingState.ready;
   @override
   bool get loading =>

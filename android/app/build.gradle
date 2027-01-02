@@ -34,7 +34,10 @@ android {
         targetSdk 36
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName
+        manifestPlaceholders += [appLabel: "Noor"]
     }
+    // The .dev app has its own shortcuts.xml: they name the app they open.
+    sourceSets { profile.res.srcDirs += "src/debug/res" }
     signingConfigs {
         release {
             if (keystorePropertiesFile.exists()) {
@@ -46,6 +49,16 @@ android {
         }
     }
     buildTypes {
+        // `flutter run` puts "Noor dev" beside the real Noor, so nobody has to
+        // uninstall Noor (and lose their library) to try something.
+        debug {
+            applicationIdSuffix ".dev"
+            manifestPlaceholders += [appLabel: "Noor dev"]
+        }
+        profile {
+            applicationIdSuffix ".dev"
+            manifestPlaceholders += [appLabel: "Noor dev"]
+        }
         release {
             signingConfig keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug
             minifyEnabled false

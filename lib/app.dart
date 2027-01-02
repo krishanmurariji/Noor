@@ -2,26 +2,33 @@ import 'dart:math' as math;
 import 'widgets/room_capsule.dart' show RoomZoom;
 import 'widgets/noor_toast.dart';
 import 'widgets/offline_pill.dart';
-import 'widgets/buds_popup.dart';
+import 'widgets/noor3/buds_sheet.dart';
+import 'screens/noor_welcome.dart';
 import 'widgets/room_sheet.dart';
 import 'providers/room_provider.dart';
+import 'screens/noor_stage_scope.dart';
 import 'services/rooms/room.dart';
 import 'services/audio_devices.dart';
 import 'services/updater.dart';
 import 'services/app_log.dart';
 import 'services/cpu_watch.dart';
+import 'services/music_guard.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'models/song.dart';
+import 'providers/account_provider.dart';
 import 'providers/last_played_provider.dart';
 import 'providers/library_provider.dart';
+import 'providers/list_song_provider.dart';
+import 'providers/listening_provider.dart';
 import 'providers/player_provider.dart';
 import 'providers/queue_rules.dart';
 import 'theme/noor_palette.dart';
 import 'providers/theme_provider.dart';
-import 'screens/main_shell.dart';
+import 'screens/noor_stage.dart';
+import 'theme/noor_page_turn.dart';
 
 final GlobalKey<ScaffoldMessengerState> _messengerKey =
     GlobalKey<ScaffoldMessengerState>();
@@ -68,7 +75,7 @@ class _BudsAnnouncer {
 
   void _show(AudioDeviceEvent e) {
     final overlay = _navigatorKey.currentState?.overlay;
-    if (overlay != null) BudsPopup.showIn(overlay, e);
+    showBuds(e, overlay: overlay);
   }
 }
 
@@ -86,8 +93,9 @@ final _queueContextKeyProvider = Provider<String>((ref) {
       queued: ref.watch(userQueueProvider));
   if (source.kind == 'history') return '${song.videoId}|history';
   final list = ref.read(playQueueProvider)(song);
+  final queued = ref.read(userQueueProvider)?.added ?? const {};
   return '${song.videoId}|${source.kind}|${source.playlistId}|'
-      '${list.map((s) => s.videoId).join(',')}';
+      '${list.map((s) => s.videoId).join(',')}|${queued.join(',')}';
 });
 
 class NebulaApp extends ConsumerWidget {
@@ -97,7 +105,7 @@ class NebulaApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeProvider);
     // What Noor is up to, for the processor watchdog's log line.
-    CpuWatch.instance.playing =
+    CpuWatch.instance.playing = MusicGuard.instance.playing =
         () => ref.read(playerProvider).status == NebulaPlayerStatus.playing;
     CpuWatch.instance.describe = () {
       final p = ref.read(playerProvider).status.name;
@@ -122,7 +130,14 @@ class NebulaApp extends ConsumerWidget {
       if (album != null && !album.has(song) && !inQueue) {
         ref.read(playingListProvider.notifier).state = null;
       }
+      // The card of the list it plays in shows its picture from now on.
+      ref.read(listSongsProvider.notifier).played(song);
     });
+    ref.listen(playingListAgainProvider, (_, __) {});
+    // Signed in with Google: the library follows its changes.
+    ref.listen(accountProvider, (_, __) {});
+    // What was really listened to, for the message on Home.
+    ref.watch(listenCounterProvider);
     // The queue follows the song's own list: when the playing song joins or
     // leaves a playlist or My Favorites (or that list changes), what plays
     // next becomes that list. History reordering itself as songs play does
@@ -137,7 +152,9 @@ class NebulaApp extends ConsumerWidget {
       if (song == null) return;
       final queue = ref.read(playQueueProvider)(song);
       if (queue.contains(song)) {
-        ref.read(playerProvider.notifier).setQueueOrder(queue);
+        ref.read(playerProvider.notifier)
+          ..setQueued(ref.read(userQueueProvider)?.added ?? const {})
+          ..setQueueOrder(queue);
       }
     });
     ref.listen<String?>(playerProvider.select((s) => s.notice), (_, n) {
@@ -155,17 +172,29 @@ class NebulaApp extends ConsumerWidget {
       if (ask != null) {
         NoorToast.showIn(overlay, e.text,
             action: 'Ask', onAction: () => rooms.askForSong(ask));
+      } else if (e.leave) {
+        NoorToast.showIn(overlay, e.text,
+            action: 'Leave', onAction: () => rooms.leave());
       } else if (e.openRequests) {
         // Someone wants in, or asked for something: "See" answers it in a
         // pop-up in the middle of the screen.
         NoorToast.showIn(overlay, e.text, action: 'See', onAction: () {
           final ctx = _navigatorKey.currentContext;
-          if (ctx != null) showRoomRequests(ctx);
+          // The page has the requests; the old look a pop-up.
+          if (NoorStageScope.showing case final stage?) {
+            stage.open(NoorPage.room);
+          } else if (ctx != null) {
+            showRoomRequests(ctx);
+          }
         });
       } else if (e.openRoom) {
         NoorToast.showIn(overlay, e.text, action: 'See', onAction: () {
           final ctx = _navigatorKey.currentContext;
-          if (ctx != null) showRoomSheet(ctx);
+          if (NoorStageScope.showing case final stage?) {
+            stage.open(NoorPage.room);
+          } else if (ctx != null) {
+            showRoomSheet(ctx);
+          }
         });
       } else {
         NoorToast.showIn(overlay, e.text);
@@ -199,8 +228,9 @@ class NebulaApp extends ConsumerWidget {
       themeMode: themeMode,
       theme: _light(),
       darkTheme: _dark(),
-      // Going offline / back online is said once, in the top capsule.
-      home: const NoorOfflineAnnouncer(child: MainShell()),
+      // Going offline / back online is said once, in a message.
+      home: const NoorOfflineAnnouncer(
+          child: NoorWelcomeGate(child: NoorStage())),
     );
   }
 
@@ -214,9 +244,11 @@ class NebulaApp extends ConsumerWidget {
         canvasColor: t.bg,
         splashFactory: NoSplash.splashFactory,
         // Back, everywhere: Android's predictive back. The page shrinks into
-        // a rounded card while the system's arrow pill follows the finger.
+        // a rounded card while the system's arrow pill follows the finger. A
+        // new page fades in while it rises a little.
         pageTransitionsTheme: const PageTransitionsTheme(builders: {
-          TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+          TargetPlatform.android:
+              NoorPageTurn(PredictiveBackPageTransitionsBuilder()),
         }),
         highlightColor: Colors.transparent,
         textTheme:

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"> 
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <!-- Noor updates itself from its GitHub releases (Settings → Updates). -->
@@ -16,6 +17,9 @@
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32"/>
+    <!-- Google's sign-in brings these for passkeys. Noor has no use for them. -->
+    <uses-permission tools:node="remove" android:name="android.permission.USE_BIOMETRIC"/>
+    <uses-permission tools:node="remove" android:name="android.permission.USE_FINGERPRINT"/>
 
     <queries>
         <intent>
@@ -26,10 +30,14 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" android:host="github.com" />
         </intent>
+        <!-- The phone's own speech window, for searching by voice. -->
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
     </queries>
 
     <application
-        android:label="Noor"
+        android:label="${appLabel}"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon"
         android:allowBackup="false"

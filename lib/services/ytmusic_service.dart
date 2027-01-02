@@ -157,36 +157,38 @@ class YtMusicService {
   static const _artistsOnly = 'EgWKAQIgAWoKEAkQChAFEAMQBA==';
   static const _albumsOnly = 'EgWKAQIYAWoKEAkQChAFEAMQBA==';
 
-  Future<Map<String, dynamic>> _post(
-      String path, Map<String, dynamic> body) async {
+  Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body,
+      {String agent = 'Mozilla/5.0'}) async {
     final http.Response r;
     try {
       r = await _client
           .post(Uri.parse('$_base$path?prettyPrint=false'),
-              headers: const {
+              headers: {
                 'Content-Type': 'application/json',
                 'Origin': 'https://music.youtube.com',
-                'User-Agent': 'Mozilla/5.0',
+                'User-Agent': agent,
               },
               body: jsonEncode({'context': _context, ...body}))
           .timeout(const Duration(seconds: 15));
     } on TimeoutException {
-      throw const YtMusicException('YouTube Music took too long to answer.');
+      throw const YtMusicException('The music server took too long to answer.');
     } catch (_) {
-      throw const YtMusicException('Could not reach YouTube Music.');
+      throw const YtMusicException('Could not reach the music server.');
     }
     if (r.statusCode != 200) {
-      throw YtMusicException('YouTube Music answered ${r.statusCode}.');
+      throw YtMusicException('The music server answered ${r.statusCode}.');
     }
     // A login wall, an error page or a cut-off answer: not JSON at all.
     final Object? d;
     try {
       d = jsonDecode(utf8.decode(r.bodyBytes));
     } on FormatException {
-      throw const YtMusicException('YouTube Music sent something unexpected.');
+      throw const YtMusicException(
+          'The music server sent something unexpected.');
     }
     if (d is! Map<String, dynamic>) {
-      throw const YtMusicException('YouTube Music sent something unexpected.');
+      throw const YtMusicException(
+          'The music server sent something unexpected.');
     }
     return d;
   }
@@ -208,10 +210,10 @@ class YtMusicService {
   }
 
   Future<ArtistPage> artist(String id) async {
-    if (!isArtistId(id)) throw const YtMusicException('Not a singer.');
+    if (!isArtistId(id)) throw const YtMusicException('Not an artist.');
     final page = parseArtistPage(id, await _post('browse', {'browseId': id}));
     if (page == null) {
-      throw const YtMusicException('Could not read this singer\'s page.');
+      throw const YtMusicException('Could not read this artist\'s page.');
     }
     return page;
   }
@@ -236,6 +238,19 @@ class YtMusicService {
         'browse', next == null ? {'browseId': listId} : {'continuation': next});
     return parseSongsPage(d);
   }
+
+  /// Songs like the one with [videoId], best first: what would play after it.
+  /// The server only packs its answer for who has "gzip" in the name too:
+  /// 40 kB in place of 470.
+  Future<List<Song>> similarSongs(String videoId) async =>
+      parseSimilarSongs(await _post(
+          'next',
+          {
+            'videoId': videoId,
+            'playlistId': 'RDAMVM$videoId',
+            'isAudioOnly': true,
+          },
+          agent: 'Mozilla/5.0 (gzip)'));
 
   void close() => _client.close();
 }
@@ -410,6 +425,35 @@ Song? _songRow(Object? it,
     isOfficial: true,
   );
   return song.isPlayable ? song : null;
+}
+
+/// The songs of a song's radio, without cuttings and hour long mixes.
+List<Song> parseSimilarSongs(Map<String, dynamic> d) {
+  final out = <Song>[];
+  final seen = <String>{};
+  for (final r in _all(d, 'playlistPanelVideoRenderer')) {
+    final id = _at(r, ['videoId']);
+    final title = _short(_text(_at(r, ['title'])));
+    // "Arijit Singh & Sachin-Jigar • Apna Bana Le • 2022"
+    final by =
+        _short(_text(_at(r, ['longBylineText'])).split(' • ').first.trim());
+    if (id is! String || title.isEmpty || by.isEmpty || !seen.add(id)) continue;
+    final time =
+        _text(_at(r, ['lengthText'])).split(':').map(int.tryParse).toList();
+    if (time.length > 1 && !time.contains(null)) {
+      final seconds = time.fold(0, (s, n) => s * 60 + n!);
+      if (seconds < 95 || seconds > 720) continue;
+    }
+    final song = Song(
+      videoId: id,
+      title: title,
+      artist: by,
+      thumbnailUrl: sizedImage(_thumb(_at(r, ['thumbnail'])), 544),
+      isOfficial: true,
+    );
+    if (song.isPlayable) out.add(song);
+  }
+  return out;
 }
 
 AlbumRef? _albumTile(Object? it, String artist) {

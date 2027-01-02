@@ -64,6 +64,14 @@ void main() {
         'android.permission.READ_MEDIA_AUDIO',
         'android.permission.READ_EXTERNAL_STORAGE',
       });
+      // Brought by a package, and taken out again.
+      for (final p in ['USE_BIOMETRIC', 'USE_FINGERPRINT']) {
+        expect(
+            manifest,
+            contains('<uses-permission tools:node="remove" '
+                'android:name="android.permission.$p"/>'));
+      }
+      expect('tools:node='.allMatches(manifest), hasLength(2));
       // Nothing that reads contacts, location, the camera, the microphone
       // or SMS.
       expect(

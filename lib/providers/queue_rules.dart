@@ -10,7 +10,24 @@ import 'library_provider.dart';
 class PlayingList {
   const PlayingList(
       {required this.id, required this.title, required this.songs});
-  final String id; // an album (MPREb…) or a singer (UC…)
+  final String id; // an album (MPREb…), a singer (UC…) or one of these
+
+  /// The listener's own lists, started with Play or Shuffle.
+  static const history = 'history', liked = 'liked', local = 'local';
+
+  /// Never kept as the playing list: a song knows its playlist by itself.
+  static const playlist = 'playlist';
+
+  /// One of the listener's lists together with the songs suggested in it, as
+  /// it stands on the screen: a suggested song was tapped.
+  static const similar = 'similar';
+  bool get own => id == history || id == liked || id == local;
+
+  /// A song that is deleted leaves it.
+  bool get follows => own || id == similar;
+  PlayingList without(bool Function(Song) gone) => PlayingList(
+      id: id, title: title, songs: songs.where((s) => !gone(s)).toList());
+
   final String title;
   final List<Song> songs;
   bool has(Song song) => songs.any((s) => s.videoId == song.videoId);
@@ -180,11 +197,15 @@ final playQueueProvider = Provider<List<Song> Function(Song)>((ref) {
   final onDevice = ref.watch(myMusicProvider);
   final album = ref.watch(playingListProvider);
   final queued = ref.watch(userQueueProvider);
+  // Liked songs as they are now: one that is liked meanwhile plays too.
+  final now = album?.id == PlayingList.liked
+      ? PlayingList(id: album!.id, title: album.title, songs: liked)
+      : null;
   return (song) => contextListFor(song,
       playlists: playlists,
       liked: liked,
       history: history,
       onDevice: onDevice,
-      album: album,
+      album: now != null && now.has(song) ? now : album,
       queued: queued);
 });

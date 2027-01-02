@@ -22,6 +22,7 @@ dependencies:
   font_awesome_flutter: ^11.0.0
   flutter_volume_controller: ^1.3.4 # <-- Fixed version!
   permission_handler: ^12.0.1
+  google_sign_in: ^7.2.0 # the account window; the library goes over REST
   # Pinned: 4.10+ needs a newer Android Gradle/Kotlin than this project uses.
   webview_flutter: 4.9.0
 
@@ -45,7 +46,7 @@ flutter_launcher_icons:
   ios: true
   image_path: "assets/images/noor_app_icon.png"
   # Ensures the icon fits perfectly on modern Android circles/squares
-  adaptive_icon_background: "#F6EFE8"
+  adaptive_icon_background: "#DFDDD8"
   adaptive_icon_foreground: "assets/images/noor_icon_foreground.png"
 
 flutter:
@@ -63,6 +64,21 @@ flutter:
           weight: 600
         - asset: assets/fonts/DancingScript-Bold.ttf
           weight: 700
+    # The look of version 3 (lib/theme/noor_look.dart).
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Light.ttf
+          weight: 300
+        - asset: assets/fonts/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+    - family: Fascinate
+      fonts:
+        - asset: assets/fonts/Fascinate-Regular.ttf
   assets:
     - assets/images/
+    - assets/licenses/
     - assets/images/app_logo_final.png

@@ -85,6 +85,22 @@ Every swipe that has a button or tap doing the same can be switched off in **Set
 
 <img src="docs/readme/divider.svg" width="100%" alt="">
 
+## 🔐 An account, if you want one
+
+Noor works without an account. If you sign in with Google (in the Welcome, or at the top of Settings), your library is also kept in your account, so it is there on your next phone.
+
+| | |
+| --- | --- |
+| **Kept in your account** | Liked songs, playlists, saved singers and albums: names, ids and picture addresses |
+| **Only on your phone** | The listening history, saved audio, music files of the phone, settings |
+| **Kept by the sign-in itself** | Your name, photo and email address, in Firebase Authentication (Google). Noor shows the name and photo and does nothing with the address |
+
+The library is stored in the Firebase database that also holds the rooms, and its rules let only you read or change it. Signing in adds to what is on the phone; it never replaces it. What you remove on one phone is removed on the others.
+
+**To delete it:** Settings → your name → **Delete my account**. That deletes the library in the account and the account itself. The music on your phones stays. **Sign out** leaves both as they are.
+
+<img src="docs/readme/divider.svg" width="100%" alt="">
+
 ## 🧠 How it works
 
 The interface reads and changes state through **Riverpod** providers. One **audio handler** (built on `audio_service` and `just_audio`) owns playback, so the notification, lock screen and headphone buttons always agree with the app.
@@ -188,7 +204,7 @@ Noor/
 ├─ test/            unit and widget tests (services, gestures, screens)
 ├─ tool/readme/     makes the README art, screenshots and GIFs from the real widgets
 ├─ docs/            releasing guide, acceptance checklist, README graphics
-└─ android/         launcher icons, the girl on the launch screen
+└─ android/         launcher icons, the logo on the launch screen
 ```
 
 <img src="docs/readme/divider.svg" width="100%" alt="">
@@ -268,11 +284,12 @@ flowchart LR
   SIGN -- yes --> S1["Signed: installs<br/>over earlier builds"]
   SIGN -- no --> S2["Throwaway key:<br/>uninstall first"]
   S1 & S2 --> PUB{"Branch or tag?"}
-  PUB -- branch --> DEV["Release build-N,<br/>marked latest"]
+  PUB -- master --> DEV["Release build-N,<br/>marked latest"]
+  PUB -- "claude/**" --> TEST["Test version build-N,<br/>marked pre-release"]
   PUB -- tag --> REL["Versioned release"]
 ```
 
-- Every push to `master` or a `claude/**` branch publishes a release `build-<number>` and marks it **latest**, so `releases/latest/download/noor.apk` always gives the newest APK. This works with GitHub's *immutable releases* setting on, because no release tag is ever reused.
+- Every push to `master` publishes a release `build-<number>` and marks it **latest**, so `releases/latest/download/noor.apk` always gives the newest `master` APK. A push to a `claude/**` branch publishes a test version, marked **pre-release**, which never becomes the download. This works with GitHub's *immutable releases* setting on, because no release tag is ever reused.
 - A tag such as `v1.2.0` publishes a permanent release, and refuses to publish without the signing key.
 - One-time signing setup, step by step: [`docs/RELEASING.md`](docs/RELEASING.md).
 

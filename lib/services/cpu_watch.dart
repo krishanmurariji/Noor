@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'app_log.dart';
+import 'music_guard.dart';
 import 'native_ready.dart';
 
 const _channel = MethodChannel('noor/exits');
@@ -22,6 +24,10 @@ class CpuWatch {
   Map<String, int> _lastThreads = {};
   bool? _wasProtected;
 
+  /// Since the last look: how often the screen was drawn and touched. Drawn
+  /// thousands of times without a touch means something moves by itself.
+  int _frames = 0, _touches = 0;
+
   /// Whether music is meant to be playing (set by the app).
   bool Function()? playing;
 
@@ -32,6 +38,10 @@ class CpuWatch {
     if (_timer != null) return;
     if (!await nativeReady()) return;
     await _sample(log: false);
+    WidgetsBinding.instance.addTimingsCallback((t) => _frames += t.length);
+    GestureBinding.instance.pointerRouter.addGlobalRoute((e) {
+      if (e is PointerDownEvent) _touches++;
+    });
     _timer = Timer.periodic(const Duration(minutes: 1), (_) => _sample());
   }
 
@@ -67,6 +77,9 @@ class CpuWatch {
     } else if (!away0) {
       _wasProtected = null;
     }
+    if (away0 && importance > 0 && !protected) {
+      await MusicGuard.instance.renew();
+    }
     final lastTotal = _lastTotal, lastAt = _lastAt;
     if (log && lastTotal != null && lastAt != null) {
       final wall = now.difference(lastAt).inMilliseconds;
@@ -92,9 +105,11 @@ class CpuWatch {
             '${(wall / 1000).round()}s (${(share * 100).round()}%)'
             '${describe == null ? '' : ' · ${describe!()}'}'
             ' · rank $importance'
+            ' · drawn $_frames times, touched $_touches times'
             ' · busiest: $busiest');
       }
     }
+    _frames = _touches = 0;
     _lastTotal = total;
     _lastAt = now;
     _lastThreads = threads;

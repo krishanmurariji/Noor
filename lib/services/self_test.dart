@@ -131,20 +131,20 @@ Future<List<int>> _readHead(File f) async {
 String _resolveAdvice(FailureKind k) {
   switch (k) {
     case FailureKind.rateLimited:
-      return 'YouTube is rate limiting this network. Wait, or use mobile data.';
+      return 'The music server is rate limiting this network. Wait, or use mobile data.';
     case FailureKind.network:
-      return "can't reach YouTube (DNS/connection). Run Network check.";
+      return "can't reach the music server (DNS/connection). Run Network check.";
     case FailureKind.permanent:
-      return 'YouTube refused every client for this video.';
+      return 'The music server refused every client for this video.';
     default:
-      return 'no client could find a stream. YouTube may have changed; see the log.';
+      return 'no client could find a stream. The music server may have changed; see the log.';
   }
 }
 
 String _downloadAdvice(Object cause) {
   final status = httpStatusInCause(cause);
   if (status == 403) {
-    return 'YouTube refused the download (HTTP 403). The client definitions may '
+    return 'The music server refused the download (HTTP 403). The client definitions may '
         'need updating.';
   }
   return 'download failed: ${cause.toString().split(';').first}';

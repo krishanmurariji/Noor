@@ -9,6 +9,7 @@ import android.app.PendingIntent
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import java.io.File
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -46,6 +47,7 @@ import java.util.concurrent.Executors
 class MainActivity : AudioServiceActivity() {
     companion object {
         @Volatile private var crashesKept = false
+        private const val SPEECH = 7302
     }
 
     private val io = Executors.newSingleThreadExecutor()
@@ -70,6 +72,21 @@ class MainActivity : AudioServiceActivity() {
             "play" -> (data.getQueryParameter("q") ?: "").take(200)
             else -> null
         }
+    }
+
+    /// Waits for what is said in the phone's speech window.
+    private var heard: MethodChannel.Result? = null
+
+    @Deprecated("Android's newer way needs another kind of activity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != SPEECH) {
+            @Suppress("DEPRECATION")
+            return super.onActivityResult(requestCode, resultCode, data)
+        }
+        val words = if (resultCode != RESULT_OK) null else
+            data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        heard?.success(words?.take(150))
+        heard = null
     }
 
     /// How Noor was opened, for the playback log (which app asked, and how).
@@ -122,6 +139,26 @@ class MainActivity : AudioServiceActivity() {
             } catch (ignored: Throwable) {}
             before?.uncaughtException(thread, e)
         }
+    }
+
+    /**
+     * Asks Android again to keep Noor alive while it plays, with the music
+     * notification that is there. The audio service does this by itself only
+     * when a paused song starts, and has no public way to repeat it, so its
+     * own step is called by name (test/music_guard_test.dart checks that the
+     * names still exist). Null when it worked, else what Android said.
+     */
+    private fun protectMusic(): String? = try {
+        val service = com.ryanheise.audioservice.AudioService::class.java
+        val running = service.getDeclaredField("instance")
+            .apply { isAccessible = true }.get(null)
+        if (running == null) "the music service is not running" else {
+            service.getDeclaredMethod("enterPlayingState")
+                .apply { isAccessible = true }.invoke(running)
+            null
+        }
+    } catch (e: Exception) {
+        (e.cause ?: e).toString().take(200)
     }
 
     /// Processor time Noor has used so far (ms), and each of its threads'
@@ -240,6 +277,7 @@ class MainActivity : AudioServiceActivity() {
                 when (call.method) {
                     "recent" -> result.success(recentExits())
                     "cpu" -> result.success(cpuNow())
+                    "protect" -> result.success(protectMusic())
                     "crash" -> {
                         val f = File(filesDir, "last_crash.txt")
                         val text = if (f.exists()) f.readText().take(4000) else null
@@ -262,6 +300,26 @@ class MainActivity : AudioServiceActivity() {
                     result.success(true)
                 } catch (e: Exception) {
                     result.success(false)
+                }
+            }
+        // Searching by voice: Android's own speech window listens, so Noor
+        // needs no microphone permission.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noor/speech")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "listen") return@setMethodCallHandler result.notImplemented()
+                heard?.success(null)
+                heard = result
+                try {
+                    val listen = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                        .putExtra(RecognizerIntent.EXTRA_PROMPT, call.argument<String>("prompt"))
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(listen, SPEECH)
+                } catch (e: Exception) {
+                    heard = null
+                    result.error("none", "This phone has no speech window", null)
                 }
             }
         val app = applicationContext
